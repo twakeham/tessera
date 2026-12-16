@@ -7,3 +7,6 @@ coverage/
 !.env.example
 # local PGlite databases
 .data/
+# Playwright
+test-results/
+playwright-report/

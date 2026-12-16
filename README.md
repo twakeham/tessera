@@ -26,7 +26,11 @@ The development database is [PGlite](https://pglite.dev): Postgres running insid
 ## Checks
 
 ```sh
+pnpm check        # everything below, in order: run it after every change
 pnpm typecheck    # TypeScript in every package
 pnpm test         # vitest across every package (tests use an in-memory database)
 pnpm build        # production build of the web app
+pnpm e2e          # Playwright end-to-end tests against the build (run `pnpm build` first)
 ```
+
+The end-to-end tests start the server on a fresh in-memory database and the built web app (`vite preview` on :4173), so stop `pnpm dev` first if ports 3000 or 4173 are in use. They use the installed Microsoft Edge, so no browser download is needed; set `PW_CHANNEL` to use another (for example `chrome`).

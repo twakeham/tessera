@@ -10,11 +10,14 @@
 	"scripts": {
 		"dev": "pnpm --parallel --filter ./apps/* dev",
 		"build": "pnpm --recursive build",
-		"typecheck": "pnpm --recursive typecheck",
+		"typecheck": "pnpm --recursive typecheck && tsc -p e2e --noEmit",
 		"test": "vitest run",
-		"test:watch": "vitest"
+		"test:watch": "vitest",
+		"e2e": "playwright test",
+		"check": "pnpm typecheck && pnpm test && pnpm build && pnpm e2e"
 	},
 	"devDependencies": {
+		"@playwright/test": "^1.66.0",
 		"@types/node": "^26.6.12",
 		"typescript": "^7.0.2",
 		"vitest": "^5.1.2"
