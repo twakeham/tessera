@@ -1,0 +1,112 @@
+# Tessera: design
+
+Tessera is a web app for building your own business apps without code. You define **types** of records and how they relate, then build **views**, **forms**, **dashboards** and **workflows** over them. The result is packaged as an **app** that other people use.
+
+It grows out of the Obsidian Entities plugin (`obs-entity`), without the notes: records and their fields only.
+
+This document is deliberately high-level. It records what's been decided and lists what's still open. Detailed design comes later, area by area, as each one is built.
+
+---
+
+## 1. Who it's for
+
+- **Small teams and individuals**: 1–50 people per workspace.
+- **Uses:** project and portfolio tracking, CRMs, registers (risks, assets, suppliers), and hobby uses such as TTRPG campaigns.
+- **Builders** are "spreadsheet power users": comfortable with formulas, but not programmers. They design the apps.
+- **App users** just use a published app: they fill in forms, work through views and press workflow buttons. They never see the builder.
+
+**Not aimed at:**
+- large enterprises (SSO, compliance and audit at scale);
+- developers who want to write code;
+- public-facing websites.
+
+## 2. Decisions so far
+
+| Area | Decision |
+|---|---|
+| **Hosting** | A hosted web app (SaaS) first, multi-tenant: many workspaces share one deployment, each workspace's data kept separate. Built so it can be self-hosted later from one Docker image and a Postgres database. It works on phones and tablets in the browser. There are no offline, desktop or native mobile apps for now. |
+| **Stack** | One TypeScript monorepo (pnpm workspaces): `packages/core` (logic, no UI), `apps/web` (React 19, Vite, TanStack Router and Query), `apps/server` (Node, Hono, Postgres with Drizzle, Better Auth). Tests use vitest and Playwright. |
+| **Database in development** | [PGlite](https://pglite.dev): Postgres running inside Node, so there's nothing to install. It's kept in a folder for `pnpm dev`, and in memory for tests. Production uses an ordinary Postgres server through the same Drizzle code. |
+| **Plugin code** | Copied and then adapted, with no shared package. The plugin's model (and its tests) seeds `packages/core`, and its React UI is ported as the builder is built. Tessera can import the plugin's pack and app files, so its packs become Tessera's first app templates. |
+| **Workspaces and apps** | A workspace is a team's space: members, apps and data. A person can belong to several. An app is a bundle inside a workspace: its types (and their records), views, dashboards, forms, workflows and navigation. Types belong to one app, but other apps in the same workspace can link to them, with the owning app's permissions still applying. |
+| **Building and publishing** | Builders switch an app into **Edit app**. Changes are a draft: users keep the published version until a builder publishes. Publishing previews the effect on existing data and applies it. Each publish is a version that can be rolled back (the design, not the data). Records are always live. |
+| **Permissions** | Design the full model, but build it in stages (see §4). |
+| **App layout** | Each app designs its own: navigation style (sidebar, top bar or none), branding (name, icon or logo, accent colour), home page, how records open (full page or side drawer) and density. Free-form page design is wanted too: see the open questions. |
+
+## 3. The main pieces
+
+- **Workspace home:** the apps you can open, plus **New app** (blank, from a template, or by importing a file).
+- **The app (use mode):**
+  - the app's navigation and pages (views, dashboards, forms, the record browser);
+  - record pages built from the type's layout, with related records;
+  - search;
+  - **New** for the types you can create.
+- **The builder (edit mode):**
+  - types and fields, with validation, formulas and roll-ups;
+  - record layouts;
+  - views (table, board, calendar, Gantt) and dashboards;
+  - workflows;
+  - app layout and navigation;
+  - roles;
+  - publish and history.
+- **The server:**
+  - storage, the API and sign-in;
+  - enforcing permissions;
+  - running workflows (record triggers and schedules);
+  - applying schema changes when an app is published.
+
+## 4. Permissions, in stages
+
+**The full model:**
+- **Workspace roles:** Owner, Admin, Member and Guest.
+- **App roles:** each app has Builder, Editor and Viewer, plus custom roles a builder can add (such as "Project manager" or "Player"). For each role:
+  - **per type:** create, read, edit and delete, each All, None, or only where a rule matches ("Owner is me");
+  - **per field:** hidden or read-only;
+  - **pages:** which ones appear in the role's navigation;
+  - **workflow buttons:** which roles can run each one. Workflows run with the app's own rights.
+- **Enforced on the server:** the browser never receives records or fields a user can't see.
+
+**MVP:** the workspace roles, and fixed Builder, Editor and Viewer roles per app. Custom roles and row, field, page and workflow rules come after.
+
+## 5. Architecture sketch
+
+- **Data:** Postgres.
+  - A `records` table: id, workspace, type, name, status, the fields as JSON, and who and when it was created and updated.
+  - A `links` table for relations: from, field, to and label, indexed both ways so inverses are cheap.
+  - App definitions are stored as versioned JSON (draft and published).
+  - There's no table per type: schema edits then don't need database migrations.
+- **Relations** hold record IDs, not the plugin's `[[Name]]` links.
+- **Queries:** to start with, the browser loads an app's records and reuses the plugin's in-memory filtering, sorting, formulas and roll-ups. The server applies permissions before sending anything. Filtering moves into SQL if workspaces outgrow this.
+- **Shared logic:** `packages/core` runs in both the browser and the server, so validation, formulas and workflows give the same answers in both.
+
+## 6. Open questions
+
+To settle before or while building the area concerned:
+
+1. **Free-form pages:**
+   - Are they a grid canvas built on dashboards, or something else?
+   - Can record pages be redesigned as canvases?
+   - Which components are needed beyond today's dashboard components (forms, record details, containers, images)?
+2. **Record pages:** what do they show by default, and how do they relate to the plugin's form layouts and Connections panel?
+3. **Files and images:** a file field kind, and where uploads are stored.
+4. **Integrations:** email, webhooks, outgoing HTTP from workflows, and a public API.
+5. **Data in and out:** CSV import and export, and importing from other tools.
+6. **History:** a per-record change log, undo, and audit.
+7. **Collaboration:**
+   - real-time updates when someone else edits;
+   - comments on records;
+   - notifications.
+8. **Templates and sharing:**
+   - a gallery of app templates;
+   - sharing apps between workspaces;
+   - upgrading installed copies when a template changes.
+9. **Business model:** pricing and plans, limits, and billing.
+10. **Sign-in:** which methods are offered at launch (email and password, magic links, Google, others).
+11. **Scale:** the largest workspace to support before filtering has to move into SQL.
+
+## 7. Next steps
+
+1. **Set up the monorepo** ✅: the three packages, TypeScript, vitest, and a health check from the web app through the server to PGlite.
+2. **Copy the plugin's model into `packages/core`:** adapt it to record IDs and drop note-only parts (folders, templates, Markdown, note items), keeping its tests passing.
+3. **A spike** to test the architecture: the server with Postgres and sign-in, and one page showing a type's records as a table with inline editing and a record page.
+4. Then detailed design area by area, starting with the open questions the spike runs into.

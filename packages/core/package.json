@@ -1,0 +1,13 @@
+{
+	"name": "@tessera/core",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Tessera's logic: types, fields, validation, formulas, views and workflows. No UI; runs in the browser and on the server.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit"
+	}
+}

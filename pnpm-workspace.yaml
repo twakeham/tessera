@@ -1,0 +1,7 @@
+packages:
+  - packages/*
+  - apps/*
+
+# Install scripts are blocked unless listed here. esbuild (used by Vite and tsx) sets up its binary in one.
+allowBuilds:
+  esbuild: true
