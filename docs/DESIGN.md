@@ -146,3 +146,28 @@ To settle before or while building the area concerned:
 
    The UI is deliberately lean: no component library, CSS variables named like the plugin's, and light and dark themes that follow the system. The plugin's richer pieces are ported later.
 4. Then detailed design area by area, starting with the open questions the spike runs into.
+5. **The builder, first round.** First the server checks record values with the core's validation, as the browser does. Then:
+   - **Draft and publish.**
+     - **Edit app** (for workspace owners and admins, until app roles exist) switches you into the app's draft: one per app, shared by its builders.
+     - Builders see the draft working on the real records; everyone else keeps the published app.
+     - A bar shows "Editing draft · N changes" with **Publish** and **Discard**.
+     - Publishing saves the old definition as a numbered version (rolling back comes later).
+     - Records stay live throughout.
+   - **Publishing never rewrites data:**
+     - Field and type keys are fixed once published; labels can change freely.
+     - A deleted field's values stay in the records, hidden.
+     - Values that no longer fit a changed field, and statuses that were removed, show as problems with the core's fixes.
+     - Deleting a type deletes its records, recoverably.
+     - Publish first shows a summary: each change and the records it affects.
+   - **The editor:**
+     - In edit mode the sidebar gets ⚙ buttons, **+ Add type** and **+ Add group**, drag to reorder, and the app's settings.
+     - A type opens as a full page with the tabs General, Fields, Relationships and Display, each at its own address.
+     - Changes save into the draft as you make them, with undo and redo for the session.
+     - The core's validation runs as you edit, and errors block Publish.
+   - **In order, one commit each:**
+     1. draft and publish, the app's settings and groups;
+     2. types' General tab;
+     3. the Fields tab;
+     4. the Relationships and Display tabs.
+
+     The form designer (Layout tab) and workflow editing come later.

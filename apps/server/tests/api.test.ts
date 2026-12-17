@@ -1,7 +1,9 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { createAuth } from "../src/auth";
 import { openDb, type Db } from "../src/db";
+import { record } from "../src/db/schema";
 
 const ORIGIN = "http://localhost:5173";
 let db: Db;
@@ -98,6 +100,31 @@ describe("the API", () => {
 		expect((await sam.patch(`/api/records/${id}`, { name: "Y" })).status).toBe(404);
 		expect((await sam.post(`/api/records/${id}/restore`)).body).toMatchObject({ id, name: "Plan the launch" });
 		expect(((await sam.get(base)).body as { id: string }[]).some((r) => r.id === id)).toBe(true);
+	});
+
+	it("checks values with the core's validation, only on what's being changed", async () => {
+		const kim = await signUp("kim@example.com", "Kim");
+		const ws = (await kim.get("/api/me")).body.workspaces[0].id;
+		const appId = (await kim.post(`/api/workspaces/${ws}/apps`, { pack: "project-delivery" })).body.id;
+		const base = `/api/apps/${appId}/records`;
+		const records = (await kim.get(base)).body as { id: string; name: string; type: string }[];
+		const person = records.find((r) => r.type === "person")!;
+		const project = records.find((r) => r.type === "project")!;
+
+		expect((await kim.post(base, { type: "task", name: "X", fields: { estimate: "lots" } })).body.error).toBe("“lots” isn't a number.");
+		expect((await kim.post(base, { type: "task", name: "X", fields: { priority: "Urgent" } })).body.error).toBe("“Urgent” isn't one of the options for Priority.");
+		expect((await kim.post(base, { type: "task", name: "X", fields: { assignee: project.id } })).body.error).toMatch(/is a project, but Assignee links to people/);
+		expect((await kim.post(base, { type: "task", name: "X", fields: { assignee: "rec_nothere" } })).body.error).toBe("Assignee links to “rec_nothere”, which isn't a record in this app.");
+
+		// An empty required field is a warning: it saves.
+		const made = await kim.post(base, { type: "milestone", name: "Kick-off" });
+		expect(made.status).toBe(201);
+
+		// A value that stopped fitting (written before a change to the type) doesn't block changing something else.
+		const task = await kim.post(base, { type: "task", name: "Y", fields: { assignee: person.id } });
+		await db.update(record).set({ fields: { assignee: person.id, estimate: "lots" } }).where(eq(record.id, task.body.id));
+		expect((await kim.patch(`/api/records/${task.body.id}`, { fields: { priority: "High" } })).status).toBe(200);
+		expect((await kim.patch(`/api/records/${task.body.id}`, { fields: { estimate: "more" } })).body.error).toBe("“more” isn't a number.");
 	});
 
 	it("keeps each workspace's apps and records to its members", async () => {

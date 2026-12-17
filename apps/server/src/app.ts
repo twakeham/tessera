@@ -10,6 +10,7 @@ import type { Db } from "./db";
 import { app as appTable, member, record, workspace } from "./db/schema";
 import { exampleRecords, resolveRefs } from "./examples";
 import { newId } from "./ids";
+import { valuesProblem } from "./validate";
 
 /** An app's definition, stored as one JSON document. */
 export interface AppDefinition {
@@ -130,6 +131,27 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 		return out;
 	};
 
+	/** The app's records, for checking links and "unique" rules. */
+	const otherRecords = (appId: string) =>
+		db.select({ id: record.id, type: record.type, name: record.name, fields: record.fields }).from(record).where(and(eq(record.appId, appId), isNull(record.deletedAt)));
+
+	/** The core's check of values being changed (see validate.ts), with the record as it will be. */
+	const checkValues = async (
+		def: AppDefinition,
+		appId: string,
+		type: EntityTypeDef,
+		before: { status: string | null; tags: string[]; fields: Record<string, unknown> },
+		v: { status?: string | null; tags?: string[]; fields?: Record<string, unknown> },
+		id?: string,
+	) => {
+		const fields = { ...before.fields, ...v.fields };
+		const values = { ...fields, status: v.status !== undefined ? v.status : before.status, tags: v.tags ?? before.tags };
+		const changed = [...Object.keys(v.fields ?? {}), ...(v.status !== undefined ? ["status"] : []), ...(v.tags !== undefined ? ["tags"] : [])];
+		if (!changed.length) return null;
+		const records = (await otherRecords(appId)).filter((r) => r.id !== id);
+		return valuesProblem(type, values, before.fields, changed, { types: def.types, groups: def.groups, records, id });
+	};
+
 	api.get("/api/me", async (c) => {
 		const user = c.get("user");
 		const rows = await db
@@ -202,6 +224,9 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 		if (!type) return bad(c, `“${String(body.type)}” isn't one of this app's types.`);
 		const v = readValues(body, type, a.definition, false);
 		if ("error" in v) return bad(c, v.error!);
+		const status = v.status !== undefined ? v.status : (statusesFor(type, a.definition.groups)[0] ?? null);
+		const problem = await checkValues(a.definition, a.id, type, { status: null, tags: [], fields: {} }, { ...v, status });
+		if (problem) return bad(c, problem);
 		const [row] = await db
 			.insert(record)
 			.values({
@@ -210,7 +235,7 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 				appId: a.id,
 				type: type.key,
 				name: v.name!,
-				status: v.status !== undefined ? v.status : (statusesFor(type, a.definition.groups)[0] ?? null),
+				status,
 				tags: v.tags ?? [],
 				fields: v.fields ?? {},
 				createdBy: user.id,
@@ -230,6 +255,8 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 		const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
 		const v = readValues(body, type, found.app.definition, true);
 		if ("error" in v) return bad(c, v.error!);
+		const problem = await checkValues(found.app.definition, found.app.id, type, found.record, v, found.record.id);
+		if (problem) return bad(c, problem);
 		const [row] = await db
 			.update(record)
 			.set({ ...v, ...(v.fields ? { fields: { ...found.record.fields, ...v.fields } } : {}), updatedBy: user.id })
