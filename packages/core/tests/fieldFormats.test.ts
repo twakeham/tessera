@@ -15,7 +15,7 @@ import {
 	type FormatEnv,
 } from "../src/model/fieldFormats";
 import type { MomentLike } from "../src/model/formats";
-import { mergeSettings } from "../src/model/settings";
+import { readPrefs } from "../src/model/settings";
 import { typeIssues } from "../src/model/validation";
 import { defaultFormat, formatCell, type ResolvedColumn } from "../src/model/views";
 import type { EntityTypeDef, FieldDef } from "../src/model/types";
@@ -114,10 +114,10 @@ describe("field display formats", () => {
 		expect(typeIssues(t, { typeKeys: [], groupKeys: ["g"] }).some((i) => i.at === "field:0:format")).toBe(true);
 	});
 
-	it("starts the Date display format setting at DD/MM/YYYY", () => {
-		expect(mergeSettings(null).dateFormat).toBe("DD/MM/YYYY");
-		expect(mergeSettings({ dateFormat: "" } as never).dateFormat).toBe("DD/MM/YYYY");
-		expect(mergeSettings({ dateFormat: "relative" } as never).dateFormat).toBe("relative");
+	it("starts the Date display format preference at DD/MM/YYYY", () => {
+		expect(readPrefs(null).dateFormat).toBe("DD/MM/YYYY");
+		expect(readPrefs({ dateFormat: "" }).dateFormat).toBe("DD/MM/YYYY");
+		expect(readPrefs({ dateFormat: "relative" }).dateFormat).toBe("relative");
 	});
 
 	it("labels date presets by example, adding the pattern where two look the same", () => {

@@ -4,11 +4,9 @@ import { isoDateAdapter } from "../src/model/dates";
 import { buildFrontmatter, defaultFieldValue, fieldDisplay, fromFormFields, mergeFrontmatter, toFormFields, toYamlValue } from "../src/model/frontmatter";
 import { asArray, parseLabelledEntry, parseLink, toLabelledRef, toLinkRef } from "../src/model/links";
 import { CRM_PACK, STARTER_PACK, installPack, parsePack } from "../src/model/packs";
-import { propertyTypeFor, propertyTypes } from "../src/model/propertyTypes";
 import { DEFAULT_FOLDER_PATTERN, effectiveFolderPattern, expandFolderPattern, joinPath, resolveEntityFolder, sanitizeFileName, uniquePath, unknownPlaceholders } from "../src/model/paths";
 import { findTypeByPrefix, parseTypedQuery } from "../src/model/search";
-import { defaultSettings, isPristine, mergeSettings } from "../src/model/settings";
-import { defaultTemplate, renderTemplate } from "../src/model/templates";
+import { defaultPrefs, FIRST_GROUP, readConfig, readPrefs } from "../src/model/settings";
 import {
 	COMMON_KEYS,
 	cloneGroup,
@@ -238,7 +236,7 @@ describe("paths", () => {
 		const base = expandFolderPattern(effectiveFolderPattern(DEFAULT_FOLDER_PATTERN, project), project, GROUPS[1]);
 		expect(resolveEntityFolder(project, "Apollo", base)).toBe("Work/Projects/Apollo");
 		expect(cloneType(person).folderPattern).toBe("Contacts/{entity}");
-		expect(mergeSettings({ types: [person] }).types[0].folderPattern).toBe("Contacts/{entity}");
+		expect(readConfig({ types: [person] }).types[0].folderPattern).toBe("Contacts/{entity}");
 	});
 
 	it("resolves folders for each folder mode", () => {
@@ -436,49 +434,6 @@ describe("dates", () => {
 	});
 });
 
-describe("property types", () => {
-	it("maps field kinds to Obsidian property types", () => {
-		const f = (kind: string, extra = {}) => ({ key: "k", label: "K", kind, ...extra }) as never;
-		expect(propertyTypeFor(f("date"))).toBe("date");
-		expect(propertyTypeFor(f("number"))).toBe("number");
-		expect(propertyTypeFor(f("boolean"))).toBe("checkbox");
-		expect(propertyTypeFor(f("list"))).toBe("multitext");
-		expect(propertyTypeFor(f("multiselect"))).toBe("multitext");
-		expect(propertyTypeFor(f("relation", { multiple: true }))).toBe("multitext");
-		expect(propertyTypeFor(f("relation", { labelled: true }))).toBe("multitext");
-		expect(propertyTypeFor(f("relation"))).toBeNull();
-		expect(propertyTypeFor(f("text"))).toBeNull();
-		expect(propertyTypeFor(f("url"))).toBeNull();
-	});
-
-	it("covers every starter type and skips keys used for different kinds", () => {
-		const { types, conflicts } = propertyTypes(STARTER);
-		expect(types).toMatchObject({ birthday: "date", due: "date", start: "date", noted_on: "date", knows: "multitext", team: "multitext", about: "multitext", related: "multitext", order: "number" });
-		expect(types).not.toHaveProperty("role");
-		expect(types).not.toHaveProperty("works_for");
-		expect(conflicts).toEqual([]);
-		const clash: EntityTypeDef = { ...T("place"), key: "x", fields: [{ key: "due", label: "Due", kind: "text" }, { key: "budget", label: "Budget", kind: "number" }] };
-		const r = propertyTypes([...STARTER, clash]);
-		expect(r.conflicts).toEqual(["due"]);
-		expect(r.types).not.toHaveProperty("due");
-		expect(r.types.budget).toBe("number");
-	});
-});
-
-describe("templates", () => {
-	const tctx = { name: "Apollo", type: T("project"), fields: { description: "Moonshot" }, formatDate: (f: string) => `<${f}>` };
-
-	it("renders placeholders and leaves unknown ones", () => {
-		const out = renderTemplate("# {{name}} ({{type}}) {{ description }} {{date}} {{date:YYYY}} {{summary}} {{unknown}} <% tp.x %>", tctx);
-		expect(out).toBe("# Apollo (Project) Moonshot <YYYY-MM-DD> <YYYY> {{summary}} {{unknown}} <% tp.x %>");
-	});
-
-	it("uses the type's sections or generic ones", () => {
-		expect(defaultTemplate(T("project"))).toBe("## Goal\n\n## Scope\n\n## Plan\n\n## Decisions\n\n## Risks\n\n## Notes\n");
-		expect(defaultTemplate({ ...T("project"), sections: undefined })).toBe("## Overview\n\n## Details\n\n## Notes\n");
-	});
-});
-
 describe("search", () => {
 	it("parses colon prefixes", () => {
 		expect(parseTypedQuery("person: ada", STARTER)).toMatchObject({ type: { key: "person" }, text: "ada", via: "colon" });
@@ -503,69 +458,38 @@ describe("search", () => {
 });
 
 describe("settings", () => {
-	it("ribbon icons: a new install shows the browser and side panel; settings from before keep every icon", () => {
-		expect(mergeSettings(null).ribbonIcons).toEqual({ create: false, browser: true, "side-panel": true, types: false, workflows: false });
-		expect(mergeSettings({ openInNewTab: true }).ribbonIcons).toEqual({ create: true, browser: true, "side-panel": true, types: true, workflows: true });
-		// Saved choices win; icons added since take the new-install default.
-		expect(mergeSettings({ ribbonIcons: { create: true, browser: false } as never }).ribbonIcons).toEqual({ create: true, browser: false, "side-panel": true, types: false, workflows: false });
+	it("reads workspace preferences, replacing missing or invalid ones with defaults", () => {
+		expect(readPrefs(null)).toEqual(defaultPrefs());
+		expect(defaultPrefs()).toEqual({ defaultCurrency: "AUD", dateFormat: "DD/MM/YYYY", fyStart: 1, weekStart: 1 });
+		expect(readPrefs({ defaultCurrency: "usd", dateFormat: "YYYY-MM-DD", fyStart: 7, weekStart: 0 })).toEqual({ defaultCurrency: "USD", dateFormat: "YYYY-MM-DD", fyStart: 7, weekStart: 0 });
+		expect(readPrefs({ defaultCurrency: "dollars", dateFormat: " ", fyStart: 13, weekStart: 1.5 })).toEqual(defaultPrefs());
 	});
 
-	it("starts a new vault empty: one group, no types, the starter types not added on their own", () => {
-		const s = mergeSettings(null);
-		expect(s).toEqual(defaultSettings());
-		expect(s.types).toEqual([]);
-		expect(s.groups.map((g) => g.key)).toEqual(["entities"]);
-		expect(isPristine(s)).toBe(true);
-		// Saved like that, it stays empty when read again.
-		expect(mergeSettings(JSON.parse(JSON.stringify(s))).types).toEqual([]);
-		// Settings from before the picker still get the starter types they're missing.
-		expect(mergeSettings({ openInNewTab: true }).types.map((t) => t.key)).toEqual(["person", "organisation", "place", "project", "note"]);
-		expect(mergeSettings({ openInNewTab: true }).types.every((t) => t.pack === "starter")).toBe(true);
-		expect(isPristine(mergeSettings({ openInNewTab: true }))).toBe(false);
-	});
-
-	it("keeps saved types and groups and adds missing starter types unless deleted", () => {
-		const custom: EntityTypeDef = { ...T("place"), key: "ship", name: "Ship", plural: "Ships", builtIn: false };
-		const s = mergeSettings({
-			openInNewTab: true,
-			groups: [GROUPS[0]],
-			types: [{ ...T("person"), color: "#000000" }, custom],
-			deletedPackTypes: ["note"],
-		});
-		expect(s.openInNewTab).toBe(true);
-		expect(s.types.find((t) => t.key === "person")?.color).toBe("#000000");
-		expect(s.types.map((t) => t.key)).toEqual(["person", "ship", "organisation", "place", "project"]);
-		expect(s.groups.map((g) => g.key)).toEqual(["directory", "work"]);
-	});
-
-	it("always has a group with statuses, and a folder pattern", () => {
-		const s = mergeSettings({ groups: [], types: [], deletedPackTypes: STARTER.map((t) => t.key) });
+	it("always has a group with statuses", () => {
+		const s = readConfig({ groups: [], types: [] });
 		expect(s.groups).toEqual([{ key: "entities", name: "Entities", icon: "shapes", statuses: ["draft", "active", "done"] }]);
-		expect(s.folderPattern).toBe("Entities/{group}/{entity}");
-		const t = mergeSettings({ groups: [{ ...GROUPS[0], statuses: [] }] });
+		expect(readConfig(null).groups).toEqual([FIRST_GROUP()]);
+		const t = readConfig({ groups: [{ ...GROUPS[0], statuses: [] }] });
 		expect(t.groups[0].statuses).toEqual(["draft", "active", "done"]);
-		expect(mergeSettings({ folderPattern: "Notes/{entity}" }).folderPattern).toBe("Notes/{entity}");
 	});
 
-	it("replaces the info card settings with the properties form (version 3)", () => {
-		expect(mergeSettings(null).useForm).toBe(true);
-		const s = mergeSettings({ showCard: true, cardCollapsed: true, settingsVersion: 2 } as never);
-		expect(s.useForm).toBe(true);
-		expect(s).not.toHaveProperty("showCard");
-		expect(s).not.toHaveProperty("cardCollapsed");
-		expect(s.settingsVersion).toBe(3);
-		expect(mergeSettings({ useForm: false, settingsVersion: 3 }).useForm).toBe(false);
+	it("keeps saved types and groups as they are", () => {
+		const custom: EntityTypeDef = { ...T("place"), key: "ship", name: "Ship", plural: "Ships", builtIn: false };
+		const s = readConfig({ groups: [GROUPS[0]], types: [{ ...T("person"), color: "#000000" }, custom] });
+		expect(s.types.map((t) => t.key)).toEqual(["person", "ship"]);
+		expect(s.types[0].color).toBe("#000000");
+		expect(s.groups.map((g) => g.key)).toEqual(["directory"]);
 	});
 
-	it("drops info card options from saved types, keeping the subtitle", () => {
-		const s = mergeSettings({ types: [{ ...T("person"), card: { subtitle: ["role"], fields: ["role"], incoming: false, show: false } } as EntityTypeDef] });
+	it("drops the plugin's old info card options from imported types, keeping the subtitle", () => {
+		const s = readConfig({ types: [{ ...T("person"), card: { subtitle: ["role"], fields: ["role"], incoming: false, show: false } } as EntityTypeDef] });
 		expect(s.types[0].card).toEqual({ subtitle: ["role"] });
-		const t = mergeSettings({ types: [{ ...T("person"), card: { fields: ["role"] } } as EntityTypeDef] });
+		const t = readConfig({ types: [{ ...T("person"), card: { fields: ["role"] } } as EntityTypeDef] });
 		expect(t.types[0]).not.toHaveProperty("card");
 	});
 
-	it("drops folders saved before the folder pattern existed", () => {
-		const s = mergeSettings({
+	it("drops the plugin's old per-type folders and per-group roots", () => {
+		const s = readConfig({
 			groups: [{ ...GROUPS[0], root: "Old" } as GroupDef],
 			types: [{ ...T("person"), folder: "Humans" } as EntityTypeDef],
 		});
@@ -573,15 +497,14 @@ describe("settings", () => {
 		expect(s.types[0]).not.toHaveProperty("folder");
 	});
 
-	it("does not share objects with the defaults", () => {
-		const a = mergeSettings({});
+	it("does not share objects with what it read", () => {
+		const a = readConfig({ groups: STARTER_PACK.groups, types: STARTER_PACK.types });
 		a.types[0].fields.push({ key: "x", label: "x", kind: "text" });
 		a.groups[0].statuses.push("x");
-		expect(mergeSettings({}).types[0].fields.some((f) => f.key === "x")).toBe(false);
 		expect(STARTER_PACK.groups![0].statuses).not.toContain("x");
 		expect(STARTER_PACK.types[0].fields.some((f) => f.key === "x")).toBe(false);
-		mergeSettings(null).groups[0].statuses.push("y");
-		expect(mergeSettings(null).groups[0].statuses).not.toContain("y");
+		readConfig(null).groups[0].statuses.push("y");
+		expect(readConfig(null).groups[0].statuses).not.toContain("y");
 	});
 });
 

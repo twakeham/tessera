@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fieldSlots, nodeAt, type FormLayout, type LayoutNode } from "../src/model/formLayout";
 import { clipOfNode, clipOfTab, clipSummary, clipText, placeNode, placeTab, planPaste, preparePaste, readClip, readComponents } from "../src/model/layoutClipboard";
-import { mergeSettings } from "../src/model/settings";
+import { readConfig } from "../src/model/settings";
 import type { EntityTypeDef, FieldDef } from "../src/model/types";
 
 const fld = (key: string, label: string, kind: FieldDef["kind"] = "text", extra: Partial<FieldDef> = {}): FieldDef => ({ key, label, kind, ...extra });
@@ -111,12 +111,12 @@ describe("layout clipboard", () => {
 		expect(preparePaste(clip, plan, { add: true, move: true }).node).toBeUndefined();
 	});
 
-	it("keeps saved components in settings, dropping unusable ones", () => {
+	it("keeps saved components in the configuration, dropping unusable ones", () => {
 		const clip = clipOfNode(contact, person);
-		const saved = mergeSettings({ layoutComponents: [{ id: "c1", name: "Contact", icon: "phone", clip }, { id: "c2", name: "Broken", clip: { node: { kind: "?" } } }, "junk"] } as never);
+		const saved = readConfig({ layoutComponents: [{ id: "c1", name: "Contact", icon: "phone", clip }, { id: "c2", name: "Broken", clip: { node: { kind: "?" } } }, "junk"] } as never);
 		expect(saved.layoutComponents.map((c) => c.name)).toEqual(["Contact"]);
 		expect(saved.layoutComponents[0].clip.node).toEqual(contact);
-		expect(mergeSettings(null).layoutComponents).toEqual([]);
+		expect(readConfig(null).layoutComponents).toEqual([]);
 		expect(readComponents([{ id: "x", name: "No icon", clip }])[0].icon).toBe("package");
 	});
 });

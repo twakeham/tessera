@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { appContents, appFileName, exportApp, installApp, mergeComponents, type AppConfig } from "../src/model/apps";
 import type { SavedComponent } from "../src/model/layoutClipboard";
-import { parsePack, STARTER_PACK } from "../src/model/packs";
-import { mergeSettings } from "../src/model/settings";
+import { parsePack } from "../src/model/packs";
+import { readConfig } from "../src/model/settings";
 import type { EntityTypeDef, FieldDef, GroupDef } from "../src/model/types";
 import { newWorkflow, type WorkflowDef } from "../src/model/workflows";
 
@@ -16,7 +16,7 @@ const TASK = type("task", "work", [f("project", "Project", "relation", { targets
 const PROJECT = type("project", "work");
 const comp = (id: string, name: string): SavedComponent => ({ id, name, icon: "package", clip: { node: { kind: "heading", text: name }, fields: [] } });
 const wf = (id: string, on: boolean, views?: string[]): WorkflowDef => ({ ...newWorkflow(["task"]), id, name: id, on, ...(views ? { views } : {}) });
-const CONFIG: AppConfig = { groups: GROUPS, types: [TASK, PROJECT], workflows: [wf("wf-a", true), wf("wf-b", false)], layoutComponents: [comp("c1", "Header")], deletedPackTypes: [] };
+const CONFIG: AppConfig = { groups: GROUPS, types: [TASK, PROJECT], workflows: [wf("wf-a", true), wf("wf-b", false)], layoutComponents: [comp("c1", "Header")] };
 let n = 0;
 const newId = () => `new${++n}`;
 
@@ -41,20 +41,19 @@ describe("apps", () => {
 		expect(appFileName({ name: "A/B: c" })).toBe("A B c.json");
 	});
 
-	it("replace: keys and ids as they are, starter types marked deleted, workflows off unless kept on", () => {
+	it("replace: keys and ids as they are, workflows off unless kept on", () => {
 		const pack = exported();
-		const here: AppConfig = { groups: [{ key: "other", name: "Other", icon: "x", statuses: ["x"] }], types: [type("task", "other"), type("person", "other")], workflows: [wf("wf-a", true)], layoutComponents: [comp("c9", "Mine")], deletedPackTypes: ["note"] };
+		const here: AppConfig = { groups: [{ key: "other", name: "Other", icon: "x", statuses: ["x"] }], types: [type("task", "other"), type("person", "other")], workflows: [wf("wf-a", true)], layoutComponents: [comp("c9", "Mine")] };
 		const off = installApp(pack, here, "replace", false, newId);
 		expect(off.types.map((t) => t.key)).toEqual(["task", "project"]);
 		expect(off.renamed).toEqual({});
 		expect(off.groups.map((g) => g.key)).toEqual(["work", "empty"]);
 		expect(off.allWorkflows.map((w) => [w.id, w.on])).toEqual([["wf-a", false], ["wf-b", false]]);
 		expect(off.components.map((c) => c.id)).toEqual(["c1"]);
-		expect(new Set(off.deletedPackTypes)).toEqual(new Set(STARTER_PACK.types.map((t) => t.key).filter((k) => k !== "project")));
 		const on = installApp(pack, here, "replace", true, newId);
 		expect(on.allWorkflows.map((w) => w.on)).toEqual([true, false]);
-		// The starter types don't come back when the settings are read again.
-		const read = mergeSettings({ groups: on.groups, types: on.types, workflows: on.allWorkflows, deletedPackTypes: on.deletedPackTypes });
+		// Read back, it's the app's configuration and nothing else.
+		const read = readConfig({ groups: on.groups, types: on.types, workflows: on.allWorkflows });
 		expect(read.types.map((t) => t.key)).toEqual(["task", "project"]);
 	});
 
@@ -94,8 +93,8 @@ describe("apps", () => {
 		expect(ok.ok && ok.pack.components?.length).toBe(1);
 	});
 
-	it("keep the last app details in settings", () => {
-		expect(mergeSettings({ appDetails: { name: " T ", version: "1", author: 5 as unknown as string } }).appDetails).toEqual({ name: "T", version: "1" });
-		expect(mergeSettings({ appDetails: { name: "" } }).appDetails).toBeUndefined();
+	it("keep the app's details when reading its configuration", () => {
+		expect(readConfig({ appDetails: { name: " T ", version: "1", author: 5 as unknown as string } }).appDetails).toEqual({ name: "T", version: "1" });
+		expect(readConfig({ appDetails: { name: "" } }).appDetails).toBeUndefined();
 	});
 });
