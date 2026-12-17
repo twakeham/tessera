@@ -141,7 +141,6 @@ const CRM: TypePack = {
 				name: '{format(today(), "YYYY-MM-DD")} call with {[Name]}',
 				fields: [{ field: "kind", value: "", fixed: "Call" }],
 				link: { dir: "from-new", field: "contacts" },
-				template: true,
 				open: "tab",
 				exists: "new",
 				as: "New interaction",
@@ -357,12 +356,10 @@ const DELIVERY: TypePack = {
 						{ field: "outcome", value: "[Summary]" },
 						{ field: "status", value: "", fixed: "held" },
 					],
-					template: true,
 					open: "no",
 					exists: "new",
 					as: "New meeting",
 				},
-				{ kind: "append", text: '- {format([Date], "D MMM YYYY")}: [[{name(first([New meeting]))}]]: {[Summary]}', where: "heading", heading: "## Meetings", on: "Project" },
 				{ kind: "notice", text: "Logged {name(first([New meeting]))}." },
 			],
 			{ command: true },
@@ -436,7 +433,7 @@ const READING: TypePack = {
 		stamp("wf-rd-started", "Started reading", "book", "reading", "started"),
 		stamp("wf-rd-finished", "Finished reading", "book", "finished", "finished"),
 		wf("wf-rd-quote", "Add a quote", ["book"], { kind: "manual", label: "Add a quote", icon: "quote" }, [
-			{ kind: "create", type: "quote", name: "{[Name]} quote", fields: [], link: { dir: "from-new", field: "book" }, template: true, open: "tab", exists: "new", as: "New quote" },
+			{ kind: "create", type: "quote", name: "{[Name]} quote", fields: [], link: { dir: "from-new", field: "book" }, open: "tab", exists: "new", as: "New quote" },
 		]),
 	],
 };
@@ -501,7 +498,7 @@ const RESEARCH: TypePack = {
 	workflows: [
 		stamp("wf-rs-read", "Record when a paper is read", "paper", "read", "read_on"),
 		wf("wf-rs-note", "Add a note", ["paper"], { kind: "manual", label: "Add a note", icon: "notebook-pen" }, [
-			{ kind: "create", type: "research_note", name: "{[Name]} note", fields: [{ field: "kind", value: "", fixed: "Summary" }], link: { dir: "from-new", field: "paper" }, template: true, open: "tab", exists: "new", as: "New note" },
+			{ kind: "create", type: "research_note", name: "{[Name]} note", fields: [{ field: "kind", value: "", fixed: "Summary" }], link: { dir: "from-new", field: "paper" }, open: "tab", exists: "new", as: "New note" },
 		]),
 	],
 };

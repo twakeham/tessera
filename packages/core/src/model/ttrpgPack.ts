@@ -639,30 +639,21 @@ const WORKFLOWS: WorkflowDef[] = [
 					{ field: "xp_awarded", value: "[XP each]" },
 					{ field: "status", value: "", fixed: "played" },
 				],
-				template: true,
 				open: "tab",
 				exists: "new",
 				as: "New session",
 			},
 			{ kind: "each", formula: "[Party present]", items: "notes", itemType: "pc", when: NONE, as: "Hero", steps: [{ kind: "set", field: "xp", value: "[xp] + [XP each]" }] },
 			{ kind: "each", formula: "[NPCs met]", items: "notes", itemType: "npc", when: NONE, as: "Contact", steps: [{ kind: "set", field: "last_seen", value: "[Date]" }] },
-			{ kind: "append", text: '- {format([Date], "D MMM YYYY")}: [[{name(first([New session]))}]]: {[Summary]}', where: "heading", heading: "## Session log", on: "Campaign" },
 			{ kind: "notice", text: "Logged {name(first([New session]))}: {count([Party present])} heroes got {[XP each]} XP." },
 		],
 		{ command: true, ribbon: true, isolated: true, views: [VIEW("Session log")] },
 	),
-	// When a field changes: a variable, loops over linked notes, adding text to another note.
+	// When a field changes: variables and a loop over linked notes.
 	wf("wf-tt-wrap-up", "Session wrap-up", ["session"], { kind: "changed", field: "status", to: ["played"] }, [
 		{ kind: "var", name: "Session title", value: "[Name]" },
 		{ kind: "var", name: "Played on", value: "[date]" },
 		{ kind: "linked", source: { dir: "out", field: "npcs" }, when: NONE, as: "NPC", steps: [{ kind: "set", field: "last_seen", value: "[Played on]" }] },
-		{
-			kind: "linked",
-			source: { dir: "out", field: "campaign" },
-			when: NONE,
-			as: "Its campaign",
-			steps: [{ kind: "append", text: '- {format([Played on], "D MMM YYYY")}: [[{[Session title]}]]', where: "heading", heading: "## Session log" }],
-		},
 		{ kind: "notice", text: "Wrapped up {[Session title]}." },
 	]),
 	wf("wf-tt-quest-done", "Quest completed", ["quest"], { kind: "changed", field: "status", to: ["completed"] }, [
@@ -670,11 +661,10 @@ const WORKFLOWS: WorkflowDef[] = [
 		{ kind: "tag", op: "remove", tag: "lead" },
 		{ kind: "if", test: "formula", when: NONE, formula: "[xp_reward] > 0", steps: [{ kind: "notice", text: "Award {[xp_reward]} XP for {[Name]}." }], otherwise: [] },
 	]),
-	// Asking first, then moving the note.
+	// Asking first.
 	wf("wf-tt-fallen", "Lay the fallen to rest", ["npc"], { kind: "changed", field: "status", to: ["dead"] }, [
+		{ kind: "ask", text: "Lay {[Name]} to rest among the fallen?" },
 		{ kind: "tag", op: "add", tag: "fallen" },
-		{ kind: "ask", text: "Move {[Name]} to the Graveyard folder?" },
-		{ kind: "move", to: "folder", folder: "Graveyard" },
 	]),
 	// When a note is created.
 	wf("wf-tt-new-npc", "Date new NPCs", ["npc"], { kind: "created" }, [
@@ -726,7 +716,6 @@ const WORKFLOWS: WorkflowDef[] = [
 			name: "{[Name]}'s request",
 			fields: [{ field: "status", value: "", fixed: "rumoured" }],
 			link: { dir: "from-new", field: "giver" },
-			template: true,
 			open: "tab",
 			exists: "new",
 			as: "New quest",

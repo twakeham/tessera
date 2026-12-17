@@ -11,15 +11,12 @@ import {
 	dateCheckDue,
 	dateReached,
 	dueAt,
-	folderPath,
 	isBigRun,
 	isTimed,
 	linkedSources,
-	movedText,
 	nextDue,
 	NO_NOTE,
 	ON_THIS,
-	PLAIN_NOTE,
 	runsOnce,
 	SELECTION_VAR,
 	reachText,
@@ -290,31 +287,6 @@ describe("values and steps", () => {
 		expect(project.fm).not.toHaveProperty("people");
 	});
 
-	it("add text to a note: rendered, in order, on the note it's On; empty text adds nothing", () => {
-		const steps: WorkflowStep[] = [
-			{ kind: "append", text: "- {[Name]}: {[Estimate]} h", where: "end", heading: "" },
-			{ kind: "append", text: "{if([Estimate] > 9, \"big\", \"\")}", where: "start", heading: "" },
-			{ kind: "append", text: "Done", where: "heading", heading: "## {[Name]}", blank: true },
-		];
-		const w = wf({ name: "Log", trigger: { kind: "manual" }, steps });
-		expect(workflowProblems(w, ctx)).toEqual([]);
-		const res = run(w, r);
-		expect(res.error).toBeUndefined();
-		expect(res.adds).toEqual([
-			{ text: "- Write docs: 3 h", where: "end" },
-			{ text: "Done", where: "heading", heading: "## Write docs", blank: true },
-		]);
-		expect(res.changes).toEqual([]);
-		expect(runReach(res)).toEqual({ changed: 1, created: 0 });
-		expect(readWorkflows([{ ...w, steps: [{ kind: "append", text: "x", where: "nowhere", heading: 3, blank: "yes", on: "Project" }] }])[0].steps).toEqual([{ kind: "append", text: "x", where: "end", heading: "", on: "Project" }]);
-	});
-
-	it("flag add-text steps with no text or heading", () => {
-		const probs = (s: WorkflowStep) => workflowProblems(wf({ name: "x", trigger: { kind: "manual" }, steps: [s] }), ctx).map((p) => p.message);
-		expect(probs({ kind: "append", text: " ", where: "end", heading: "" })).toEqual(["Write the text to add, e.g. - {format(today(), \"D MMM\")}: {[Status]}."]);
-		expect(probs({ kind: "append", text: "x", where: "heading", heading: "" })).toEqual(["Write the heading, e.g. Log or ## Log."]);
-		expect(probs({ kind: "append", text: "{[Nope]}", where: "end", heading: "" })).toHaveLength(1);
-	});
 });
 
 describe("fixed values", () => {
@@ -397,23 +369,7 @@ describe("create a note", () => {
 		req.exists === "stop" ? { stop: `${req.name} already exists.` } : req.exists === "use" ? { path: "Write docs.md", existing: ROWS[2] } : { path: `Tasks/${req.name}.md` };
 	const runP = (w: WorkflowDef, r: ViewRow) => runSteps(w, { ctx, row: r, linkText, place });
 	const create = (over: Partial<Extract<WorkflowDef["steps"][number], { kind: "create" }>> = {}) =>
-		({ kind: "create", type: "task", name: "{[Name]} kickoff", fields: [], link: { dir: "from-new", field: "project" }, template: true, open: "no", exists: "new", as: "Kickoff", ...over }) as Extract<WorkflowDef["steps"][number], { kind: "create" }>;
-
-	it("add text to a created note and to an existing one, by name", () => {
-		const res = runP(
-			wf({
-				name: "x",
-				scope: ["project"],
-				trigger: { kind: "manual" },
-				steps: [create(), { kind: "append", text: "Kick-off for [[{[Name]}]]", where: "end", heading: "", on: "Kickoff" }, { kind: "append", text: "- kicked off", where: "heading", heading: "Log" }],
-			}),
-			apollo,
-		);
-		expect(res.error).toBeUndefined();
-		expect(res.adds).toEqual([{ text: "- kicked off", where: "heading", heading: "Log" }]);
-		expect(res.others).toHaveLength(1);
-		expect(res.others[0]).toMatchObject({ path: "Tasks/Apollo kickoff.md", created: { type: "task" }, adds: [{ text: "Kick-off for [[Apollo]]", where: "end" }] });
-	});
+		({ kind: "create", type: "task", name: "{[Name]} kickoff", fields: [], link: { dir: "from-new", field: "project" }, open: "no", exists: "new", as: "Kickoff", ...over }) as Extract<WorkflowDef["steps"][number], { kind: "create" }>;
 
 	it("offer link fields both ways, and a new step that links back", () => {
 		const o = createLinkOptions({ scope: ["project"] }, "task", TYPES);
@@ -439,13 +395,13 @@ describe("create a note", () => {
 		expect(res.error).toBeUndefined();
 		expect(res.changes).toEqual([]);
 		expect(res.others).toHaveLength(1);
-		expect(res.others[0]).toMatchObject({ path: "Tasks/Apollo kickoff.md", name: "Apollo kickoff", created: { type: "task", template: true, open: "no" } });
+		expect(res.others[0]).toMatchObject({ path: "Tasks/Apollo kickoff.md", name: "Apollo kickoff", created: { type: "task", open: "no" } });
 		expect(res.others[0].fm).toEqual({ priority: "High", due: "2026-11-07", project: "Apollo", estimate: 5 });
 		expect(res.notices).toEqual(["Apollo kickoff for High"]);
 	});
 
 	it("link this note to the new one; a default name", () => {
-		const w = wf({ scope: ["task"], steps: [{ kind: "create", type: "project", name: "", fields: [], link: { dir: "to-new", field: "project" }, template: false, open: "tab", exists: "new", as: "P" }] });
+		const w = wf({ scope: ["task"], steps: [{ kind: "create", type: "project", name: "", fields: [], link: { dir: "to-new", field: "project" }, open: "tab", exists: "new", as: "P" }] });
 		const res = runP(w, ROWS[2]);
 		expect(res.others[0].path).toBe("Tasks/New project.md");
 		expect(res.changes).toEqual([{ key: "project", before: "[[Apollo]]", after: "Tasks/New project" }]);
@@ -483,46 +439,6 @@ describe("create a note", () => {
 		expect(at([{ kind: "notice", text: "{[Kickoff]}" }, create()])).toEqual(["Unknown column [Kickoff]."]);
 	});
 
-	describe("plain notes (no type)", () => {
-		const plain = (over: Partial<Extract<WorkflowDef["steps"][number], { kind: "create" }>> = {}) => create({ type: PLAIN_NOTE, name: "Notes on {[Name]}", link: undefined, template: false, ...over });
-		const asked: PlaceRequest[] = [];
-		const placeP = (req: PlaceRequest): Placed => (asked.push(req), { path: `${req.plain?.folder && req.plain.folder !== "/" ? `${req.plain.folder}/` : ""}${req.name}.md` });
-
-		it("are placed in their folder, with their body; a typed body's formulas are worked out", () => {
-			asked.length = 0;
-			const w = wf({ name: "x", scope: ["project"], steps: [plain({ folder: "Inbox/{[Name]}", body: { from: "text", text: "# {[Name]}\nBudget: {[Budget]}" } }), { kind: "tag", op: "add", tag: "draft", on: "Kickoff" }] });
-			expect(workflowProblems(w, ctx)).toEqual([]);
-			expect(readWorkflows(JSON.parse(JSON.stringify([w])))[0].steps).toEqual(w.steps);
-			const res = runSteps(w, { ctx, row: apollo, linkText, place: placeP });
-			expect(res.error).toBeUndefined();
-			expect(asked[0]).toMatchObject({ name: "Notes on Apollo", plain: { folder: "Inbox/Apollo" }, fm: {} });
-			expect(res.others[0]).toMatchObject({ path: "Inbox/Apollo/Notes on Apollo.md", created: { type: PLAIN_NOTE, template: false, open: "no", body: { text: "# Apollo\nBudget: 10" } }, fm: { tags: ["draft"] } });
-		});
-
-		it("go where Obsidian puts new notes without a folder, or the top with /, and keep a template note's path", () => {
-			asked.length = 0;
-			runSteps(wf({ scope: ["project"], steps: [plain({ body: { from: "template", path: "Templates/Meeting" } }), plain({ as: "Top", folder: "/" })] }), { ctx, row: apollo, linkText, place: placeP });
-			expect(asked.map((r) => r.plain)).toEqual([{ folder: "" }, { folder: "/" }]);
-			const res = runSteps(wf({ scope: ["project"], steps: [plain({ body: { from: "template", path: "Templates/Meeting" } })] }), { ctx, row: apollo, linkText, place: placeP });
-			expect(res.others[0].created?.body).toEqual({ path: "Templates/Meeting" });
-		});
-
-		it("have no fields: only tags are offered on them, and fields or links on the step are left out", () => {
-			const w = wf({ name: "x", scope: ["project"], steps: [plain(), { kind: "notice", text: "x" }] });
-			const on = stepScopes(w, ctx).get("1")!.on;
-			expect(on).toEqual([expect.objectContaining({ value: "Kickoff", made: true, plain: true })]);
-			expect(workflowProblems(wf({ name: "x", scope: ["project"], steps: [plain(), { kind: "set", field: "budget", value: "", fixed: 1, on: "Kickoff" }] }), ctx).map((p) => p.message)).toEqual(["None of the types has a \u201cbudget\u201d field."]);
-			const res = runSteps(wf({ scope: ["project"], steps: [plain({ fields: [{ field: "priority", value: "", fixed: "High" }], link: { dir: "from-new", field: "project" } })] }), { ctx, row: apollo, linkText, place: placeP });
-			expect(res.others[0].fm).toEqual({});
-		});
-
-		it("report a missing template note and formula errors in the folder and body", () => {
-			const at = (s: ReturnType<typeof plain>) => workflowProblems(wf({ name: "x", scope: ["project"], steps: [s] }), ctx).map((p) => p.message);
-			expect(at(plain({ body: { from: "template", path: " " } }))).toEqual(["Choose the template note for its body."]);
-			expect(at(plain({ folder: "{[Nope]}" }))).toEqual(["Folder: Unknown column [Nope]."]);
-			expect(at(plain({ body: { from: "text", text: "{[Nope]}" } }))).toEqual(["Body: Unknown column [Nope]."]);
-		});
-	});
 });
 
 describe("loops and running other workflows", () => {
@@ -586,7 +502,7 @@ describe("loops and running other workflows", () => {
 	it("for each value: create a note per label", () => {
 		const w = wf({
 			scope: ["task"],
-			steps: [{ kind: "each", formula: "[Labels]", items: "values", itemType: "", when: { mode: "all", items: [] }, as: "Label", steps: [{ kind: "create", type: "task", name: "{[Name]} - {[Label]}", fields: [], template: false, open: "no", exists: "new", as: "Follow-up" }] }],
+			steps: [{ kind: "each", formula: "[Labels]", items: "values", itemType: "", when: { mode: "all", items: [] }, as: "Label", steps: [{ kind: "create", type: "task", name: "{[Name]} - {[Label]}", fields: [], open: "no", exists: "new", as: "Follow-up" }] }],
 		});
 		const res = run2(w, t1);
 		expect(res.error).toBeUndefined();
@@ -761,7 +677,7 @@ describe("loops and running other workflows", () => {
 				steps: [
 					{ kind: "var", name: "Total", value: "0" },
 					{ kind: "find", types: ["task"], when: { mode: "all", items: [] }, keep: "all", as: "All tasks" },
-					{ kind: "create", type: "task", name: "", fields: [], template: false, open: "no", exists: "new", as: "Kickoff" },
+					{ kind: "create", type: "task", name: "", fields: [], open: "no", exists: "new", as: "Kickoff" },
 					linkedTasks({ steps: [labelsLoop([{ kind: "notice", text: "x" }])] }),
 				],
 			});
@@ -832,7 +748,7 @@ describe("loops and running other workflows", () => {
 		});
 
 		it("keep notes created inside to the steps after them inside", () => {
-			const make: WorkflowStep = { kind: "create", type: "task", name: "Follow-up", fields: [], template: false, open: "no", exists: "new", as: "Follow-up" };
+			const make: WorkflowStep = { kind: "create", type: "task", name: "Follow-up", fields: [], open: "no", exists: "new", as: "Follow-up" };
 			const w = wf({ name: "x", scope: ["task"], steps: [iff({ when: high, steps: [make, { kind: "tag", op: "add", tag: "a", on: "Follow-up" }] }), { kind: "tag", op: "add", tag: "b", on: "Follow-up" }] });
 			expect(workflowProblems(w, ctx).map((p) => `${p.at}: ${p.message}`)).toEqual(["step:1: No earlier step creates or finds \u201cFollow-up\u201d."]);
 		});
@@ -894,7 +810,7 @@ describe("loops and running other workflows", () => {
 				name: "x",
 				scope: ["project"],
 				steps: [
-					{ kind: "create", type: "task", name: "Extra", fields: [{ field: "estimate", value: "9" }], link: { dir: "from-new", field: "project" }, template: false, open: "no", exists: "new", as: "Extra" },
+					{ kind: "create", type: "task", name: "Extra", fields: [{ field: "estimate", value: "9" }], link: { dir: "from-new", field: "project" }, open: "no", exists: "new", as: "Extra" },
 					linkedTasks({ steps: [{ kind: "set", field: "estimate", value: "[Estimate] + 10" }] }),
 					find({ sort: { by: "estimate", dir: "desc" } }),
 					{ kind: "notice", text: "{[Found]}" },
@@ -952,7 +868,7 @@ describe("big runs", () => {
 			steps: [
 				{ kind: "set", field: "budget", value: "1" },
 				{ kind: "linked", source: { dir: "in", type: "task", field: "project" }, when: { mode: "all", items: [] }, as: "Task", steps: [{ kind: "set", field: "estimate", value: "0" }] },
-				{ kind: "create", type: "task", name: "Kick-off", fields: [], template: true, open: "no", exists: "new", as: "New task" },
+				{ kind: "create", type: "task", name: "Kick-off", fields: [], open: "no", exists: "new", as: "New task" },
 			],
 		});
 		const res = runSteps(w, { ctx: ctx2, row: ROWS[0], linkText, place });
@@ -1053,56 +969,51 @@ describe("questions, moves and renames", () => {
 		});
 	});
 
-	it("plan moves and renames from templates, for this note and each linked note", () => {
-		const w = wf({
-			scope: ["project"],
-			steps: [
-				{ kind: "rename", name: "{[Name]} (closed)" },
-				{ kind: "move", to: "folder", folder: "Archive/{2026}" },
-				tasksOf([{ kind: "move", to: "folder", folder: "Archive/Tasks/{[Priority]}" }, { kind: "rename", name: "{[Task]} done" }]),
-			],
-		});
+	it("plan renames from templates, for this note and each linked note", () => {
+		const w = wf({ scope: ["project"], steps: [{ kind: "rename", name: "{[Name]} (closed)" }, tasksOf([{ kind: "rename", name: "{[Task]} done" }])] });
 		const res = go(w, ROWS[0]);
 		expect(res.error).toBeUndefined();
 		expect(res.changes).toEqual([]);
-		// A move keeps an earlier rename, and the other way round.
-		expect(res.move).toEqual({ name: "Apollo (closed)", folder: "Archive/2026" });
-		expect(res.others.map((o) => [o.path, o.changes.length, o.move])).toEqual([
-			["Build.md", 0, { folder: "Archive/Tasks/High", name: "Build done" }],
-			["Plan.md", 0, { folder: "Archive/Tasks/Low", name: "Plan done" }],
+		expect(res.rename).toBe("Apollo (closed)");
+		expect(res.others.map((o) => [o.path, o.changes.length, o.rename])).toEqual([
+			["Build.md", 0, "Build done"],
+			["Plan.md", 0, "Plan done"],
 		]);
 		expect(runReach(res)).toEqual({ changed: 3, created: 0 });
-		const byType = go(wf({ scope: ["task"], steps: [{ kind: "rename", name: "X" }, { kind: "move", to: "type", folder: "" }] }), t1);
-		expect(byType.move).toEqual({ name: "X", byType: true });
-		expect(folderPath("  Archive\\\\2026//Q1: plans?/ ")).toBe("Archive/2026/Q1 plans");
-		expect(folderPath("/")).toBe("");
 	});
 
-	it("leave created notes to their Create a note step, and check templates", () => {
-		const create: WorkflowDef["steps"][number] = { kind: "create", type: "task", name: "Kick-off", fields: [], template: true, open: "no", exists: "new", as: "New task" };
+	it("leave created notes to their Create a note step, and check renames", () => {
+		const create: WorkflowDef["steps"][number] = { kind: "create", type: "task", name: "Kick-off", fields: [], open: "no", exists: "new", as: "New task" };
 		const w = wf({ name: "x", scope: ["project"], steps: [create, { kind: "rename", name: "Other", on: "New task" }] });
-		expect(go(w, ROWS[0]).error?.message).toBe("A note this workflow creates is named and placed by its Create a note step.");
-		expect(workflowProblems(w, ctx).map((p) => p.message)).toEqual(["\u201cNew task\u201d is a note this workflow creates: its Create a note step names it, and its type's folder rules place it."]);
+		expect(go(w, ROWS[0]).error?.message).toBe("A note this workflow creates is named by its Create a note step.");
+		expect(workflowProblems(w, ctx).map((p) => p.message)).toEqual(["\u201cNew task\u201d is a note this workflow creates: its Create a note step names it."]);
 		const probs = (steps: WorkflowDef["steps"]) => workflowProblems(wf({ name: "x", scope: ["task"], steps }), ctx).map((p) => p.message);
-		expect(probs([{ kind: "move", to: "folder", folder: " " }])).toEqual(["Choose the folder, e.g. Archive or Archive/{year(today())}."]);
-		expect(probs([{ kind: "move", to: "type", folder: "" }])).toEqual([]);
 		expect(probs([{ kind: "rename", name: "" }])).toEqual(["Write the new name, e.g. {[Code]} {[Name]}."]);
 		expect(probs([{ kind: "rename", name: "{[Nope]}" }])[0]).toMatch(/Nope/);
 		expect(go(wf({ scope: ["task"], steps: [{ kind: "rename", name: "{[Labels]}" }] }), t1).error?.message).toBe("The new name is empty.");
 	});
 
-	it("read the new steps back, and say moves in words", () => {
-		const back = readWorkflows([{ id: "a", name: "A", scope: ["task"], trigger: { kind: "manual" }, steps: [{ kind: "ask", text: "Q?" }, { kind: "move", to: "type", on: "@this" }, { kind: "move", folder: "X" }, { kind: "rename", name: "N" }] }]);
+	it("read the new steps back; the plugin's note-only steps and options are left out", () => {
+		const back = readWorkflows([
+			{
+				id: "a",
+				name: "A",
+				scope: ["task"],
+				trigger: { kind: "manual" },
+				steps: [
+					{ kind: "ask", text: "Q?" },
+					{ kind: "move", to: "type", on: "@this" },
+					{ kind: "append", text: "x", where: "end", heading: "" },
+					{ kind: "rename", name: "N" },
+					{ kind: "create", type: "task", name: "T", fields: [], template: false, folder: "Inbox", body: { from: "text", text: "b" }, open: "tab", exists: "new", as: "New task" },
+				],
+			},
+		]);
 		expect(back[0].steps).toEqual([
 			{ kind: "ask", text: "Q?" },
-			{ kind: "move", to: "type", folder: "", on: "@this" },
-			{ kind: "move", to: "folder", folder: "X" },
 			{ kind: "rename", name: "N" },
+			{ kind: "create", type: "task", name: "T", fields: [], open: "tab", exists: "new", as: "New task" },
 		]);
-		expect(movedText("A/Plan.md", "A/Plan done.md")).toBe("renamed to Plan done");
-		expect(movedText("A/Plan.md", "Archive/Plan.md")).toBe("moved to Archive");
-		expect(movedText("A/Plan.md", "Plan.md")).toBe("moved to the vault's top folder");
-		expect(movedText("A/Plan.md", "B/Done.md")).toBe("moved to B/Done");
 	});
 });
 describe("schedules and dates", () => {
@@ -1218,7 +1129,7 @@ describe("once for the whole selection", () => {
 		expect(probs([{ kind: "notice", text: "{[Name]} done" }])[0]).toMatch(/no single note here/);
 		expect(probs([{ kind: "notice", text: `{count([${SELECTION_VAR}])} done` }])).toEqual([]);
 		expect(probs([eachSelected([{ kind: "set", field: "estimate", value: "[Estimate] + 1" }, { kind: "tag", op: "add", tag: "x", on: ON_THIS }])])).toEqual([`step:0.1: ${NO_NOTE}`]);
-		expect(probs([{ kind: "create", type: "project", name: "Review", fields: [], link: { dir: "to-new", field: "project" }, template: true, open: "no", exists: "new", as: "Review" }])[0]).toMatch(/no single note to link/);
+		expect(probs([{ kind: "create", type: "project", name: "Review", fields: [], link: { dir: "to-new", field: "project" }, open: "no", exists: "new", as: "Review" }])[0]).toMatch(/no single note to link/);
 		expect(probs([{ kind: "linked", source: { dir: "out", field: "project" }, when: { mode: "all", items: [] }, as: "P", steps: [{ kind: "tag", op: "add", tag: "x" }] }])[0]).toMatch(/For linked notes starts from a note/);
 		// The same steps are fine on each note.
 		expect(workflowProblems(wf({ name: "x", scope: ["task"], trigger: { kind: "manual" }, steps: [{ kind: "set", field: "estimate", value: "1" }] }), ctx)).toEqual([]);
@@ -1226,7 +1137,7 @@ describe("once for the whole selection", () => {
 
 	it("run once: one note made from the selection, then each selected note changed", () => {
 		const w = once([
-			{ kind: "create", type: "project", name: `Review of {count([${SELECTION_VAR}])} tasks`, fields: [], template: true, open: "no", exists: "new", as: "Review" },
+			{ kind: "create", type: "project", name: `Review of {count([${SELECTION_VAR}])} tasks`, fields: [], open: "no", exists: "new", as: "Review" },
 			eachSelected([
 				{ kind: "set", field: "estimate", value: "[Estimate] + 1" },
 				{ kind: "link", op: "add", field: "project", target: "[Review]" },

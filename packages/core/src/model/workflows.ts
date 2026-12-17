@@ -10,10 +10,8 @@ import { DateVal, FormulaError, isLink, rewriteRefs, toText, truthy, type FType,
 import { isEmptyValue } from "./frontmatter";
 import { asArray, parseLink, toLinkRef } from "./links";
 import type { DateAdapter } from "./dates";
-import { joinPath } from "./paths";
 import { normaliseLayout, type FormLayout } from "./formLayout";
 import { typeIssues, type TypeIssue } from "./validation";
-import type { AddWhere, BodyAdd } from "./noteBody";
 import { COMMON_KEYS, FIELD_KINDS, FORM_TYPE_KEY, isCalculated, isListValued, statusesFor, typeExplicitlyTargeted, typeMatchesTarget, type EntityTypeDef, type FieldDef, type GroupDef } from "./types";
 import { compileFormula, dateValue, emptyView, evaluateFormula, formulaRefColumns, filterFields, runView, withThisNote, type FilterGroup, type LinkValue, type SortLevel, type VarSpec, type ViewContext, type ViewDef, type ViewRow } from "./views";
 
@@ -98,12 +96,6 @@ export interface CreateLink {
 	dir: "from-new" | "to-new";
 	field: string;
 }
-/** A plain note's body (unset: empty): a template note's text ({{title}}, {{date}}, {{time}}), or text with {formula} parts. */
-export type CreateBody = { from: "template"; path: string } | { from: "text"; text: string };
-/** "Create a note" with no type: a plain note, placed in `folder`, its body `body`; no fields or link. */
-export const PLAIN_NOTE = "";
-/** What a plain note is for the rows runs work on: a type with no fields, which nothing else has. */
-export const PLAIN_TYPE: EntityTypeDef = { key: PLAIN_NOTE, name: "Note", plural: "Notes", icon: "file", color: "", group: "", template: "", fields: [], builtIn: false };
 
 /** `on` for the workflow's own note, inside a loop (where unset means each linked note). */
 export const ON_THIS = "@this";
@@ -172,17 +164,12 @@ export type NoteStep =
 	| { kind: "tag"; op: "add" | "remove"; tag: string; on?: string }
 	| { kind: "link"; op: "add" | "remove"; field: string; target: string; fixed?: string[]; on?: string }
 	| { kind: "notice"; text: string }
-	| { kind: "create"; type: string; name: string; fields: CreateField[]; link?: CreateLink; template: boolean; open: CreateOpen; exists: CreateExists; as: string; folder?: string; body?: CreateBody }
+	| { kind: "create"; type: string; name: string; fields: CreateField[]; link?: CreateLink; open: CreateOpen; exists: CreateExists; as: string }
 	| { kind: "run"; workflow: string; on?: string }
 	| { kind: "ask"; text: string }
 	| { kind: "input"; text: string; as: string; default?: string; multiline?: true }
-	| { kind: "move"; to: MoveTo; folder: string; on?: string }
 	| { kind: "rename"; name: string; on?: string }
-	| { kind: "append"; text: string; where: AddWhere; heading: string; blank?: true; on?: string }
 	| { kind: "var"; name: string; value: string };
-
-/** "Move the note": to a folder (a template, e.g. "Archive/{year(today())}"), or where its type's folder rules put it now. */
-export type MoveTo = "folder" | "type";
 
 /**
  * Loops, with steps inside (loops too, to any depth). "For linked notes": the notes in a link field of the note steps
@@ -253,9 +240,7 @@ export const STEP_LABELS: Record<StepKind, string> = {
 	tag: "Add or remove a tag",
 	link: "Add or remove a link",
 	notice: "Show a notice",
-	move: "Move the note",
 	rename: "Rename the note",
-	append: "Add text to a note",
 	create: "Create a note",
 	linked: "For linked notes",
 	each: "For each",
@@ -391,12 +376,8 @@ function readStep(raw: unknown): WorkflowStep | null {
 			return { kind: "ask", text: str(raw.text) };
 		case "input":
 			return { kind: "input", text: str(raw.text), as: str(raw.as), ...(str(raw.default) ? { default: str(raw.default) } : {}), ...(raw.multiline === true ? { multiline: true as const } : {}) };
-		case "move":
-			return { kind: "move", to: raw.to === "type" ? "type" : "folder", folder: str(raw.folder), ...on };
 		case "rename":
 			return { kind: "rename", name: str(raw.name), ...on };
-		case "append":
-			return { kind: "append", text: str(raw.text), where: raw.where === "start" || raw.where === "heading" ? raw.where : "end", heading: str(raw.heading), ...(raw.blank === true ? { blank: true as const } : {}), ...on };
 		case "var":
 			return { kind: "var", name: str(raw.name), value: str(raw.value) };
 		case "if":
@@ -420,22 +401,13 @@ function readStep(raw: unknown): WorkflowStep | null {
 				name: str(raw.name),
 				fields,
 				...(link ? { link } : {}),
-				template: raw.template !== false,
 				open: raw.open === "tab" || raw.open === "current" ? raw.open : "no",
 				exists: raw.exists === "use" || raw.exists === "stop" ? raw.exists : "new",
 				as: str(raw.as),
-				...(str(raw.type) === PLAIN_NOTE ? plainParts(raw) : {}),
 			};
 		}
 	}
 	return null;
-}
-
-/** A plain note's folder and body, as saved. */
-function plainParts(raw: Record<string, unknown>): { folder?: string; body?: CreateBody } {
-	const b = raw.body;
-	const body: CreateBody | undefined = isObj(b) && b.from === "template" ? { from: "template", path: str(b.path) } : isObj(b) && b.from === "text" ? { from: "text", text: typeof b.text === "string" ? b.text : "" } : undefined;
-	return { ...(str(raw.folder) ? { folder: str(raw.folder) } : {}), ...(body ? { body } : {}) };
 }
 
 function readGroup(raw: unknown): FilterGroup {
@@ -685,7 +657,7 @@ export function mapTemplate(src: string, fn: (formula: string) => string): strin
 
 /**
  * Every formula (`formula`) and text with `{formula}` parts (`text`) in some steps, rewritten, at any depth: values,
- * link targets, notices, questions, names, folders, bodies, loops' lists and If formulas.
+ * link targets, notices, questions, names, loops' lists and If formulas.
  */
 export function mapStepTexts(steps: WorkflowStep[], formula: (src: string) => string, text: (src: string) => string): WorkflowStep[] {
 	const map = (s: WorkflowStep): WorkflowStep => {
@@ -700,20 +672,10 @@ export function mapStepTexts(steps: WorkflowStep[], formula: (src: string) => st
 				return { ...s, text: text(s.text) };
 			case "input":
 				return { ...s, text: text(s.text), ...(s.default ? { default: text(s.default) } : {}) };
-			case "move":
-				return { ...s, folder: text(s.folder) };
 			case "rename":
 				return { ...s, name: text(s.name) };
-			case "append":
-				return { ...s, text: text(s.text), heading: text(s.heading) };
 			case "create":
-				return {
-					...s,
-					name: text(s.name),
-					fields: s.fields.map((r) => ({ ...r, value: formula(r.value) })),
-					...(s.folder ? { folder: text(s.folder) } : {}),
-					...(s.body?.from === "text" ? { body: { ...s.body, text: text(s.body.text) } } : {}),
-				};
+				return { ...s, name: text(s.name), fields: s.fields.map((r) => ({ ...r, value: formula(r.value) })) };
 			case "linked":
 				return { ...s, steps: s.steps.map(map) };
 			case "each":
@@ -792,8 +754,8 @@ export interface StepScope {
 	vars: VarSpec[];
 	/** which of `vars` have no value until the run: variables and answers ("Set a variable", "Ask a question" before this step) */
 	variables?: string[];
-	/** "On" choices besides the default: stored value, label, the note''s types; `made`: a note this run creates (`plain`: with no type); `found`: a "Find notes" step's first; `answer`: a note the form picks */
-	on: { value: string; label: string; types: EntityTypeDef[]; made?: true; plain?: true; found?: true; answer?: true }[];
+	/** "On" choices besides the default: stored value, label, the note's types; `made`: a note this run creates; `found`: a "Find notes" step's first; `answer`: a note the form picks */
+	on: { value: string; label: string; types: EntityTypeDef[]; made?: true; found?: true; answer?: true }[];
 	/** the default note in the On picker: "This note", or "Each <name>" in a loop of notes */
 	defaultLabel: string;
 	/** inside a loop (of notes, or of values) */
@@ -822,7 +784,7 @@ export function stepScopes(wf: Pick<WorkflowDef, "scope" | "when" | "steps"> & P
 			: { def: workflowDef(wf), scope: wf.scope, types: scopeTypes(wf, all), fields: workflowFields(wf, all), vars: [{ name: THIS_NOTE_VAR, type: "links", role: "this" }], on: [], defaultLabel: "This note" };
 	const withCreated = (sc: StepScope, s: WorkflowStep): StepScope =>
 		s.kind === "create" && s.as.trim()
-			? { ...sc, vars: [...sc.vars, { name: s.as.trim(), type: "links", role: "created" }], on: [...sc.on, { value: s.as.trim(), label: s.as.trim(), types: all.filter((t) => t.key === s.type), made: true, ...(s.type === PLAIN_NOTE ? { plain: true as const } : {}) }] }
+			? { ...sc, vars: [...sc.vars, { name: s.as.trim(), type: "links", role: "created" }], on: [...sc.on, { value: s.as.trim(), label: s.as.trim(), types: all.filter((t) => t.key === s.type), made: true }] }
 			: sc;
 	/** The scope inside a loop. */
 	const loopScope = (s: LoopStep, cur: StepScope): StepScope => {
@@ -910,8 +872,6 @@ export function stepTarget(s: WorkflowStep, sc: StepScope, all: EntityTypeDef[])
 	if (on === undefined) return { scope: sc.scope, types: sc.types, fields: sc.fields };
 	const o = sc.on.find((x) => x.value === on);
 	if (!o) return null;
-	// A plain note has no fields: only tags.
-	if (o.plain) return { scope: [PLAIN_NOTE], types: [], fields: [{ key: COMMON_KEYS.tags, label: "Tags", kind: "tags" }] };
 	const scope = keysOf(o.types, all);
 	return { scope, types: o.types, fields: workflowFields({ scope }, all) };
 }
@@ -962,7 +922,7 @@ export function newCreateStep(wf: Pick<WorkflowDef, "scope" | "steps" | "trigger
 	const base = `New ${(type?.name ?? "note").toLowerCase()}`;
 	let as = base;
 	for (let n = 2; used.has(as.toLowerCase()); n++) as = `${base} ${n}`;
-	return { kind: "create", type: type?.key ?? PLAIN_NOTE, name: "", fields: [], template: true, open: "no", exists: "new", as };
+	return { kind: "create", type: type?.key ?? "", name: "", fields: [], open: "no", exists: "new", as };
 }
 
 /** Whether a `changed` trigger on this field can list from / to values (status, choices, checkboxes). */
@@ -1239,8 +1199,8 @@ export function workflowProblems(wf: WorkflowDef, lookup: Lookup & { workflows?:
 		const tFields = target.fields;
 		const fErr = (src: string) => formulaError(src, sc.def, lookup, sc.vars, sc.noNote ? noNoteFormula : false);
 		const tErr = (src: string) => templateError(src, sc.def, lookup, sc.vars, sc.noNote ? noNoteFormula : false);
-		if (sc.noNote && !("on" in s && s.on !== undefined) && (s.kind === "set" || s.kind === "clear" || s.kind === "tag" || s.kind === "link" || s.kind === "append" || s.kind === "move" || s.kind === "rename" || s.kind === "run" || (s.kind === "if" && s.test === "filter"))) add(at, noNoteMsg);
-		if (sc.noNote && s.kind === "create" && s.link && s.type !== PLAIN_NOTE) add(at, alone ? "The form has no note to link the new note to: leave Link empty, and set its link fields under Fields (e.g. to [Campaign])." : "There's no single note to link the new note to: link it inside a For each over [Selected notes], or leave Link empty.");
+		if (sc.noNote && !("on" in s && s.on !== undefined) && (s.kind === "set" || s.kind === "clear" || s.kind === "tag" || s.kind === "link" || s.kind === "rename" || s.kind === "run" || (s.kind === "if" && s.test === "filter"))) add(at, noNoteMsg);
+		if (sc.noNote && s.kind === "create" && s.link) add(at, alone ? "The form has no note to link the new note to: leave Link empty, and set its link fields under Fields (e.g. to [Campaign])." : "There's no single note to link the new note to: link it inside a For each over [Selected notes], or leave Link empty.");
 		if (sc.noNote && s.kind === "linked") add(at, alone ? "For linked notes starts from a note, and the form has none: use For each over a note the form picks, e.g. For each over [Campaign]." : "For linked notes starts from a note: use For each over [Selected notes] instead.");
 		const fieldOk = (fkey: string, what: string) => {
 			if (!fkey) return add(at, `Choose the field to ${what}.`);
@@ -1346,29 +1306,11 @@ export function workflowProblems(wf: WorkflowDef, lookup: Lookup & { workflows?:
 				}
 				break;
 			}
-			case "append": {
-				if (!s.text.trim()) add(at, "Write the text to add, e.g. - {format(today(), \"D MMM\")}: {[Status]}.");
-				else {
-					const e = tErr(s.text);
-					if (e) add(at, e);
-				}
-				if (s.where === "heading") {
-					if (!s.heading.trim()) add(at, "Write the heading, e.g. Log or ## Log.");
-					else {
-						const e = tErr(s.heading);
-						if (e) add(at, `Heading: ${e}`);
-					}
-				}
-				break;
-			}
-			case "move":
 			case "rename": {
-				if (s.on !== undefined && sc.on.some((o) => o.value === s.on && o.made)) add(at, `“${s.on}” is a note this workflow creates: its Create a note step names it, and its type's folder rules place it.`);
-				const src = s.kind === "move" ? (s.to === "folder" ? s.folder : "") : s.name;
-				if (s.kind === "move" && s.to === "folder" && !src.trim()) add(at, "Choose the folder, e.g. Archive or Archive/{year(today())}.");
-				else if (s.kind === "rename" && !src.trim()) add(at, "Write the new name, e.g. {[Code]} {[Name]}.");
-				else if (src.trim()) {
-					const e = tErr(src);
+				if (s.on !== undefined && sc.on.some((o) => o.value === s.on && o.made)) add(at, `“${s.on}” is a note this workflow creates: its Create a note step names it.`);
+				if (!s.name.trim()) add(at, "Write the new name, e.g. {[Code]} {[Name]}.");
+				else {
+					const e = tErr(s.name);
 					if (e) add(at, e);
 				}
 				break;
@@ -1376,16 +1318,8 @@ export function workflowProblems(wf: WorkflowDef, lookup: Lookup & { workflows?:
 			case "create": {
 				const nt = lookup.types.find((x) => x.key === s.type);
 				const nameErr = s.name.trim() ? tErr(s.name) : null;
-				if (s.type === PLAIN_NOTE) {
-					if (nameErr) add(at, `Name: ${nameErr}`);
-					const fe = s.folder?.trim() ? tErr(s.folder) : null;
-					if (fe) add(at, `Folder: ${fe}`);
-					if (s.body?.from === "template" && !s.body.path.trim()) add(at, "Choose the template note for its body.");
-					if (s.body?.from === "text" && s.body.text.trim()) {
-						const be = tErr(s.body.text);
-						if (be) add(at, `Body: ${be}`);
-					}
-				} else if (!nt) add(at, `“${s.type}” isn't a type.`);
+				if (!s.type) add(at, "Choose the type of note to create.");
+				else if (!nt) add(at, `“${s.type}” isn't a type.`);
 				else {
 					if (nameErr) add(at, `Name: ${nameErr}`);
 					const nf = workflowFields({ scope: [nt.key] }, lookup.types);
@@ -1667,17 +1601,15 @@ function fixedProblem(v: FixedValue | undefined, f: WorkflowField | undefined, t
 
 // ---------------------------------------------------------------- running
 
-/** Where a "Create a note" step's note would go: the engine works it out (folder rules, names already taken). */
+/** Where a "Create a note" step's note would go: the engine works it out (names already taken). */
 export interface PlaceRequest {
 	type: EntityTypeDef;
 	name: string;
-	/** the new note's frontmatter so far (its parent link decides the folder) */
+	/** the new note's fields so far */
 	fm: Record<string, unknown>;
 	exists: CreateExists;
 	/** paths (lower case) of notes this run creates before this one */
 	taken: Set<string>;
-	/** a plain note (no type): the folder it goes in ("/": the vault's top folder; "": where Obsidian puts new notes), not a type's folder rules */
-	plain?: { folder: string };
 }
 /** The new note's path; or, with "Use the existing one", the existing note; or why the run stops. */
 export type Placed = { path: string; existing?: ViewRow } | { stop: string };
@@ -1713,13 +1645,6 @@ export interface StepEnv {
 	form?: Record<string, FValue>;
 }
 
-/** Where "Move the note" / "Rename the note" send a note: a folder (vault root ""), its type's folder rules, a new name. */
-export interface NoteMove {
-	folder?: string;
-	byType?: true;
-	name?: string;
-}
-
 export interface FieldChange {
 	key: string;
 	before: unknown;
@@ -1730,29 +1655,25 @@ export interface FieldChange {
 export interface OtherNote {
 	path: string;
 	name: string;
-	/** set when the run created it: its frontmatter is `fm`; a plain note (type "") has its body here too */
-	created?: { type: string; template: boolean; open: CreateOpen; body?: { path: string } | { text: string } };
+	/** set when the run created it: its fields are `fm` */
+	created?: { type: string; open: CreateOpen };
 	fm: Record<string, unknown>;
 	changes: FieldChange[];
-	/** text to add to its body, in order ("Add text to a note") */
-	adds?: BodyAdd[];
-	/** where it moves to (and its new name), when a step moves or renames it */
-	move?: NoteMove;
+	/** its new name, when a step renames it */
+	rename?: string;
 }
 
 export interface RunResult {
 	/** the note's frontmatter after the steps (unchanged when there's an error) */
 	fm: Record<string, unknown>;
 	changes: FieldChange[];
-	/** text to add to the note's body, in order */
-	adds: BodyAdd[];
 	notices: string[];
 	/** notes created or changed besides this one, in the order the steps reached them */
 	others: OtherNote[];
 	/** workflows "Run another workflow" ran (names) */
 	via: string[];
-	/** where this note moves to (and its new name) */
-	move?: NoteMove;
+	/** this note's new name, when a step renames it */
+	rename?: string;
 	/** the confirmations asked and answered Yes (or taken as Yes, in a test run) */
 	asked: string[];
 	/** the questions asked ("Ask a question") and their answers (the default answers, in a test run) */
@@ -1805,11 +1726,6 @@ class AskFirst extends Error {
 	}
 }
 
-/** A folder from a template: slashes tidied, each part made safe ("" is the vault root). */
-export function folderPath(raw: string): string {
-	return joinPath(...raw.split(/[\\/]+/).map((p) => p.replace(/[:*?"<>|]/g, "").trim()));
-}
-
 /** A note a run is working on: this one, one a step created, or another it changes (a linked note, an existing one). */
 interface RunNote {
 	path: string;
@@ -1817,8 +1733,7 @@ interface RunNote {
 	start: Record<string, unknown>;
 	fm: Record<string, unknown>;
 	created?: OtherNote["created"];
-	move?: NoteMove;
-	adds?: BodyAdd[];
+	rename?: string;
 }
 
 /** Where steps run: the workflow (its note, columns), the note formulas read, a loop's note, and the names in use. */
@@ -2057,43 +1972,27 @@ export function runSteps(wf: WorkflowDef, env: StepEnv): RunResult {
 				inputs.push({ question, answer });
 				return;
 			}
-			case "move":
 			case "rename": {
 				const note = targetOf(f, s.on);
-				if (note.created) throw new Error("A note this workflow creates is named and placed by its Create a note step.");
-				const text = (src: string) => renderTemplate(src, f.reader.row, f.def, { ctx, old: f.reader === f.main ? f.old : undefined, vars: varsOf(f), first });
-				if (s.kind === "rename") {
-					const name = text(s.name).trim();
-					if (!name) throw new Error("The new name is empty.");
-					note.move = { ...note.move, name };
-				} else if (s.to === "type") note.move = { ...(note.move?.name !== undefined ? { name: note.move.name } : {}), byType: true };
-				else note.move = { ...(note.move?.name !== undefined ? { name: note.move.name } : {}), folder: folderPath(text(s.folder)) };
-				return;
-			}
-			case "append": {
-				const note = targetOf(f, s.on);
-				const text = (src: string) => renderTemplate(src, f.reader.row, f.def, { ctx, old: f.reader === f.main ? f.old : undefined, vars: varsOf(f), first });
-				const body = text(s.text);
-				if (!body.trim()) return;
-				const heading = s.where === "heading" ? text(s.heading).trim() : "";
-				if (s.where === "heading" && !heading.replace(/^#+/, "").trim()) throw new Error("The heading is empty.");
-				(note.adds ??= []).push({ text: body, where: s.where, ...(heading ? { heading } : {}), ...(s.blank ? { blank: true } : {}) });
+				if (note.created) throw new Error("A note this workflow creates is named by its Create a note step.");
+				const name = renderTemplate(s.name, f.reader.row, f.def, { ctx, old: f.reader === f.main ? f.old : undefined, vars: varsOf(f), first }).trim();
+				if (!name) throw new Error("The new name is empty.");
+				note.rename = name;
 				return;
 			}
 			case "create": {
 				if (!env.place) throw new Error("Notes can't be created here.");
-				const plain = s.type === PLAIN_NOTE;
-				const type = plain ? PLAIN_TYPE : ctx.types.find((x) => x.key === s.type);
-				if (!type) throw new Error(`“${s.type}” isn't a type.`);
+				const type = ctx.types.find((x) => x.key === s.type);
+				if (!type) throw new Error(s.type ? `“${s.type}” isn't a type.` : "Choose the type of note to create.");
 				const base = f.item ?? f.main;
-				const link = plain ? undefined : s.link;
+				const link = s.link;
 				if (link && noMain && base === main) throw new Error("There's no single note to link the new note to.");
 				const text = (src: string) => renderTemplate(src, f.reader.row, f.def, { ctx, old: f.reader === f.main ? f.old : undefined, vars: varsOf(f), first });
 				const name = (s.name.trim() ? text(s.name) : "").trim() || `New ${type.name.toLowerCase()}`;
 				const fm: Record<string, unknown> = {};
 				const draft: RunNote = { path: "", row: { path: "", name, type, status: null, subtitle: null, tags: [], aliases: [], folder: "", mtime: 0, order: null, frontmatter: fm }, start: {}, fm };
 				const nf = workflowFields({ scope: [type.key] }, ctx.types);
-				for (const r of plain ? [] : s.fields) {
+				for (const r of s.fields) {
 					const wfield = nf.find((x) => x.key === r.field);
 					if (!wfield) throw new Error(`${type.name} has no “${r.field}” field.`);
 					fm[wfield.key] = valueFor(f, wfield, draft, r.fixed, r.value);
@@ -2101,8 +2000,7 @@ export function runSteps(wf: WorkflowDef, env: StepEnv): RunResult {
 				}
 				const fromNew = link?.dir === "from-new" ? type.fields.find((x) => x.key === link.field && x.kind === "relation") : undefined;
 				if (fromNew) addLink(draft, fromNew, base.path);
-				const dest = s.folder?.trim() ? text(s.folder).trim() : "";
-				const placed = env.place({ type, name, fm, exists: s.exists, taken, ...(plain ? { plain: { folder: dest === "/" ? "/" : folderPath(dest) } } : {}) });
+				const placed = env.place({ type, name, fm, exists: s.exists, taken });
 				if ("stop" in placed) throw new StopRun(placed.stop);
 				let made: RunNote;
 				if (placed.existing) {
@@ -2111,8 +2009,7 @@ export function runSteps(wf: WorkflowDef, env: StepEnv): RunResult {
 					if (fromNew) addLink(made, fromNew, base.path);
 				} else {
 					taken.add(placed.path.toLowerCase());
-					const body = !plain || !s.body ? undefined : s.body.from === "template" ? { path: s.body.path } : { text: text(s.body.text) };
-					made = { ...draft, path: placed.path, row: { ...draft.row, path: placed.path, name: baseName(placed.path) }, created: { type: type.key, template: !plain && s.template, open: s.open, ...(body ? { body } : {}) } };
+					made = { ...draft, path: placed.path, row: { ...draft.row, path: placed.path, name: baseName(placed.path) }, created: { type: type.key, open: s.open } };
 					notes.set(made.path, made);
 					order.push(made);
 				}
@@ -2202,7 +2099,7 @@ export function runSteps(wf: WorkflowDef, env: StepEnv): RunResult {
 	try {
 		exec(wf.steps, top, String);
 	} catch (e) {
-		const none = { fm: start, changes: [], adds: [], notices: [], others: [], via: [], asked, inputs };
+		const none = { fm: start, changes: [], notices: [], others: [], via: [], asked, inputs };
 		if (e instanceof AskFirst) return { ...none, pending: { step: e.step, text: e.text, ...(e.input ? { input: e.input } : {}) } };
 		if (e instanceof StopRun) return { ...none, stopped: e.message };
 		return { ...none, error: { step: at, message: e instanceof Error ? e.message : String(e) } };
@@ -2210,21 +2107,20 @@ export function runSteps(wf: WorkflowDef, env: StepEnv): RunResult {
 	return {
 		fm: main.fm,
 		changes: diffOf(start, main.fm),
-		adds: main.adds ?? [],
 		notices,
 		via: [...new Set(via)],
-		...(main.move ? { move: main.move } : {}),
+		...(main.rename !== undefined ? { rename: main.rename } : {}),
 		asked,
 		inputs,
 		others: order
-			.map((n): OtherNote => ({ path: n.path, name: n.row.name, ...(n.created ? { created: n.created } : {}), fm: n.fm, changes: diffOf(n.start, n.fm), ...(n.adds?.length ? { adds: n.adds } : {}), ...(n.move ? { move: n.move } : {}) }))
-			.filter((o) => o.created || o.changes.length || o.adds || o.move),
+			.map((n): OtherNote => ({ path: n.path, name: n.row.name, ...(n.created ? { created: n.created } : {}), fm: n.fm, changes: diffOf(n.start, n.fm), ...(n.rename !== undefined ? { rename: n.rename } : {}) }))
+			.filter((o) => o.created || o.changes.length || o.rename !== undefined),
 	};
 }
-/** How many notes a run would write: existing notes it changes, adds text to or moves (its own included) and notes it creates. */
-export function runReach(res: Pick<RunResult, "changes" | "others" | "move"> & { adds?: BodyAdd[] }): { changed: number; created: number } {
+/** How many notes a run would write: existing notes it changes or renames (its own included) and notes it creates. */
+export function runReach(res: Pick<RunResult, "changes" | "others" | "rename">): { changed: number; created: number } {
 	const created = res.others.filter((o) => o.created).length;
-	return { changed: (res.changes.length || res.adds?.length || res.move ? 1 : 0) + res.others.filter((o) => !o.created && (o.changes.length || o.adds || o.move)).length, created };
+	return { changed: (res.changes.length || res.rename !== undefined ? 1 : 0) + res.others.filter((o) => !o.created && (o.changes.length || o.rename !== undefined)).length, created };
 }
 
 /** A run that would write more than BIG_RUN notes asks first. */
@@ -2238,19 +2134,6 @@ export function reachText({ changed, created }: { changed: number; created: numb
 }
 
 // ---------------------------------------------------------------- in words
-
-/** A move in words: "renamed to X" (same folder), "moved to Archive" (same name), else "moved to Archive/X". */
-export function movedText(from: string, to: string): string {
-	const split = (p: string) => {
-		const i = p.lastIndexOf("/");
-		return { folder: i < 0 ? "" : p.slice(0, i), name: p.slice(i + 1).replace(/\.md$/, "") };
-	};
-	const a = split(from);
-	const b = split(to);
-	if (a.folder === b.folder) return `renamed to ${b.name}`;
-	if (a.name === b.name) return `moved to ${b.folder || "the vault's top folder"}`;
-	return `moved to ${to.replace(/\.md$/, "")}`;
-}
 
 const quoted =  (vs: string[]) => vs.map((v) => `“${v}”`).join(" or ");
 

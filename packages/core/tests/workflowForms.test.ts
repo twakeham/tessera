@@ -135,7 +135,7 @@ describe("form workflows", () => {
 		const steps: WorkflowStep[] = [
 			{ kind: "notice", text: "{[summary]} on {[Date]} ({{[Summary]}})" },
 			{ kind: "if", test: "formula", when: { mode: "all", items: [] }, formula: "empty([Summary])", steps: [{ kind: "var", name: "S", value: "[Summary] + \"!\"" }], otherwise: [] },
-			{ kind: "create", type: "session", name: "{[Summary]}", fields: [{ field: "date", value: "[Date]" }], template: false, open: "no", exists: "new", as: "New" },
+			{ kind: "create", type: "session", name: "{[Summary]}", fields: [{ field: "date", value: "[Date]" }], open: "no", exists: "new", as: "New" },
 		];
 		const out = renameRefs(steps, "Summary", "What happened");
 		expect(out[0]).toMatchObject({ text: "{[What happened]} on {[Date]} ({{[Summary]}})" });
@@ -213,9 +213,8 @@ describe("form workflows", () => {
 	it("run with the answers: create a note from them, act on the note picked, skip steps on one not picked", () => {
 		const place = (req: PlaceRequest): Placed => ({ path: `Sessions/${req.name}.md` });
 		const steps: WorkflowStep[] = [
-			{ kind: "create", type: "session", name: "{format([Date], \"YYYY-MM-DD\")} {[Summary]}", fields: [{ field: "date", value: "[Date]" }, { field: "campaign", value: "[Campaign]" }, { field: "attendees", value: "[People]" }], template: false, open: "no", exists: "new", as: "New session" },
+			{ kind: "create", type: "session", name: "{format([Date], \"YYYY-MM-DD\")} {[Summary]}", fields: [{ field: "date", value: "[Date]" }, { field: "campaign", value: "[Campaign]" }, { field: "attendees", value: "[People]" }], open: "no", exists: "new", as: "New session" },
 			{ kind: "link", op: "add", field: "current", target: "[New session]", on: "Campaign" },
-			{ kind: "append", text: "- {[Summary]}", where: "end", heading: "", on: "Campaign" },
 		];
 		const w = form({ steps });
 		expect(workflowProblems(w, lookup)).toEqual([]);
@@ -226,7 +225,7 @@ describe("form workflows", () => {
 		const made = res.others.find((o) => o.created)!;
 		expect(made.path).toBe("Sessions/2026-11-12 We met..md");
 		expect(made.fm).toMatchObject({ date: "2026-11-12", campaign: "Dragons", attendees: ["Ann"] });
-		expect(res.others.find((o) => o.path === "Dragons.md")).toMatchObject({ changes: [{ key: "current", after: "Sessions/2026-11-12 We met." }], adds: [{ text: "- We met.", where: "end" }] });
+		expect(res.others.find((o) => o.path === "Dragons.md")).toMatchObject({ changes: [{ key: "current", after: "Sessions/2026-11-12 We met." }] });
 		// No campaign picked: the steps on it are skipped.
 		const none = runSteps(w, { ctx, row: stand, linkText, place, noNote: true, form: formAnswers(LOG_FORM, { ...VALUES, people: [], campaign: null }, ctx, linkText) });
 		expect(none.error).toBeUndefined();
