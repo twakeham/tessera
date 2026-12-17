@@ -19,7 +19,6 @@ const PROJECT: EntityTypeDef = {
 	icon: "x",
 	color: "",
 	group: "work",
-	template: "",
 	fields: [
 		f("budget", "Budget", "number"),
 		f("due", "Due", "date"),
@@ -38,7 +37,6 @@ const TASK: EntityTypeDef = {
 	icon: "x",
 	color: "",
 	group: "work",
-	template: "",
 	fields: [f("project", "Project", "relation", { targets: ["project"] }), f("estimate", "Estimate", "number"), f("est_double", "Double estimate", "formula", { formula: "[estimate] * 2" })],
 } as EntityTypeDef;
 const TYPES = [PROJECT, TASK];

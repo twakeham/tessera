@@ -19,7 +19,6 @@ const PROJECT: EntityTypeDef = {
 	icon: "x",
 	color: "",
 	group: "work",
-	template: "",
 	fields: [
 		f("total", "Total priority", "rollup", { rollup: { via: "in:task.project", agg: "sum", field: "priority" } }),
 		f("top", "Top priority", "rollup", { rollup: { via: "in:task.project", agg: "max", field: "priority" } }),
@@ -32,7 +31,6 @@ const TASK: EntityTypeDef = {
 	icon: "x",
 	color: "",
 	group: "work",
-	template: "",
 	fields: [
 		f("project", "Project", "relation", { targets: ["project"] }),
 		PRIORITY,

@@ -3,7 +3,7 @@ import { typeMatches, viewMatches, workflowMatches, type BrowserFilter } from ".
 import type { EntityTypeDef } from "../src/model/types";
 import { newWorkflow, type WorkflowDef } from "../src/model/workflows";
 
-const type = (key: string, group = "work"): EntityTypeDef => ({ key, name: key[0].toUpperCase() + key.slice(1), plural: `${key}s`, icon: "x", color: "", group, template: "", fields: [], builtIn: false });
+const type = (key: string, group = "work"): EntityTypeDef => ({ key, name: key[0].toUpperCase() + key.slice(1), plural: `${key}s`, icon: "x", color: "", group, fields: [], builtIn: false });
 const TYPES = [type("task"), type("project"), type("person", "people")];
 const f = (over: Partial<BrowserFilter> = {}): BrowserFilter => ({ query: "", type: "", status: "", tag: "", ...over });
 const wf = (over: Partial<WorkflowDef>): WorkflowDef => ({ ...newWorkflow([]), name: "W", ...over });

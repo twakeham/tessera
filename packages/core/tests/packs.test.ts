@@ -6,7 +6,7 @@ import { newWorkflow, stepAt, type WorkflowDef } from "../src/model/workflows";
 
 const GROUPS: GroupDef[] = [{ key: "work", name: "Work", icon: "x", statuses: ["todo", "done"] }];
 const f = (key: string, label: string, kind: FieldDef["kind"], extra: Partial<FieldDef> = {}): FieldDef => ({ key, label, kind, ...extra });
-const type = (key: string, fields: FieldDef[]): EntityTypeDef => ({ key, name: key[0].toUpperCase() + key.slice(1), plural: `${key}s`, icon: "x", color: "#000000", group: "work", template: "", fields, builtIn: false });
+const type = (key: string, fields: FieldDef[]): EntityTypeDef => ({ key, name: key[0].toUpperCase() + key.slice(1), plural: `${key}s`, icon: "x", color: "#000000", group: "work", fields, builtIn: false });
 const PROJECT = type("project", [
 	f("open", "Open tasks", "rollup", { rollup: { via: "in:task.project", agg: "count", where: { mode: "all", items: [{ field: "status", op: "is-not", value: "done" }, { mode: "any", items: [{ field: "in:task.project", op: "empty" }] }] } } }),
 	f("share", "Share", "formula", { formula: "[open] / count([in:task.project])" }),
@@ -111,7 +111,7 @@ describe("packs with workflows", () => {
 	});
 });
 
-describe("packs with views and templates", () => {
+describe("packs with views", () => {
 	const VIEW = {
 		kind: "board",
 		types: ["task", "@work"],
@@ -124,19 +124,19 @@ describe("packs with views and templates", () => {
 		calendar: { dates: { task: { start: "due" } } },
 	};
 	const pack = { obsEntitiesPack: 1, types: [TASK], groups: GROUPS, views: [{ name: "Tasks", path: "Views/Tasks.md", view: VIEW }], templates: { task: "# {{title}}", other: "x" } };
+	// `templates`: a plugin pack's note templates, which are left out.
 
-	it("export carries views, and templates of the exported types only", () => {
-		const out = JSON.parse(exportPack([TASK], GROUPS, "P", [], { views: pack.views, templates: { task: "T", project: "P" } }));
+	it("export carries views", () => {
+		const out = JSON.parse(exportPack([TASK], GROUPS, "P", [], { views: pack.views }));
 		expect(out.views).toEqual(pack.views);
-		expect(out.templates).toEqual({ task: "T" });
+		expect(out).not.toHaveProperty("templates");
 		expect(JSON.parse(exportPack([TASK], GROUPS)).views).toBeUndefined();
 	});
 
-	it("rename clashing keys inside views, and key templates by the new keys", () => {
+	it("rename clashing keys inside views", () => {
 		const r = importAsDrafts(JSON.stringify(pack), GROUPS, [TASK], []);
 		if ("error" in r) throw new Error(r.error);
 		expect(r.renamed).toEqual({ task: "task_2" });
-		expect(r.templates).toEqual({ task_2: "# {{title}}" });
 		const v = r.views[0];
 		expect(v).toMatchObject({ name: "Tasks", path: "Views/Tasks.md" });
 		const d = v.def;
@@ -157,14 +157,15 @@ describe("packs with views and templates", () => {
 		const r = importAsDrafts(JSON.stringify(pack), GROUPS, [], []);
 		if ("error" in r) throw new Error(r.error);
 		expect(r.views[0].def.types).toEqual(["task", "@work"]);
-		expect(r.templates).toEqual({ task: "# {{title}}" });
+		expect(r).not.toHaveProperty("templates");
 	});
 
-	it("check views and templates when reading", () => {
+	it("check views when reading, and leave out a plugin pack's templates", () => {
 		expect(parsePack(JSON.stringify({ types: [TASK], views: {} }))).toEqual({ ok: false, error: "“views” should be a list." });
 		expect(parsePack(JSON.stringify({ types: [TASK], views: [{ view: {} }] }))).toEqual({ ok: false, error: "View #1 has no name." });
 		expect(parsePack(JSON.stringify({ types: [TASK], views: [{ name: "V" }] }))).toEqual({ ok: false, error: "View “V” has no definition." });
-		expect(parsePack(JSON.stringify({ types: [TASK], templates: { task: 1 } }))).toEqual({ ok: false, error: "“templates” should map type keys to template text." });
+		const read = parsePack(JSON.stringify({ types: [TASK], templates: { task: "# T" } }));
+		expect(read.ok && read.pack).not.toHaveProperty("templates");
 	});
 
 	it("which views show only some types", () => {

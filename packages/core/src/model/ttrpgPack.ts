@@ -1,8 +1,8 @@
 /**
  * The flagship example pack: a system-neutral fantasy campaign manager. It's meant to show what the plugin does, so it
  * uses every field kind (roll-ups and formulas too), layouts with frames, columns, tabs, conditions and workflow buttons,
- * validation rules, smart defaults, coloured and valued choices, labelled and two-way links, nesting and folder rules,
- * templates with views inside them, views of every layout with summaries, highlights, data bars and colour scales, and
+ * validation rules, smart defaults, coloured and valued choices, labelled and two-way links, nesting, views of every
+ * layout with summaries, highlights, data bars and colour scales, and
  * workflows of every trigger with most kinds of step.
  */
 import type { LayoutField, LayoutNode } from "./formLayout";
@@ -25,10 +25,6 @@ const VIEW = (name: string) => `Views/${name}.md`;
 const field = (key: string, extra: Partial<Omit<LayoutField, "kind" | "key">> = {}): LayoutField => ({ kind: "field", key, ...extra });
 const cols = (...columns: LayoutNode[][]): LayoutNode => ({ kind: "columns", columns });
 
-/** A view block in a template: the notes of a type that link to this note through `via`. */
-const embedded = (types: string[], via: string, columns: string[], extra = ""): string =>
-	["```entity-view", "kind: table", `types: [${types.join(", ")}]`, `columns: [${columns.join(", ")}]`, "filters:", "  all:", `    - field: ${via}`, "      op: links-any", '      value: ["{this}"]', ...(extra ? [extra] : []), "```"].join("\n");
-
 const LEVEL = { Low: "green", Moderate: "yellow", High: "orange", Deadly: "red" } as const;
 
 // ---------------------------------------------------------------- types
@@ -41,9 +37,7 @@ const TYPES: EntityTypeDef[] = [
 		icon: "crown",
 		color: "#9c27b0",
 		group: "table",
-		folderMode: "own",
 		shortcuts: ["camp"],
-		sections: ["Pitch", "Session log"],
 		statuses: ["planning", "active", "on-hold", "finished"],
 		statusColors: { planning: "blue", active: "green", "on-hold": "yellow", finished: "grey" },
 		card: { subtitle: ["system", "schedule"] },
@@ -68,10 +62,8 @@ const TYPES: EntityTypeDef[] = [
 		icon: "dices",
 		color: "#3f51b5",
 		group: "table",
-		folderMode: "parent",
 		parentFields: ["campaign"],
 		shortcuts: ["ses"],
-		sections: ["Prep", "Recap", "Loose threads"],
 		statuses: ["planned", "played", "cancelled"],
 		statusColors: { planned: "blue", played: "green", cancelled: "grey" },
 		card: { subtitle: ["number", "date"] },
@@ -121,7 +113,6 @@ const TYPES: EntityTypeDef[] = [
 		color: "#4caf50",
 		group: "cast",
 		shortcuts: ["pc"],
-		sections: ["Backstory", "Goals", "Notes"],
 		statuses: ["active", "retired", "dead"],
 		statusColors: { active: "green", retired: "blue", dead: "red" },
 		card: { subtitle: ["ancestry", "class", "level"] },
@@ -173,7 +164,6 @@ const TYPES: EntityTypeDef[] = [
 		color: "#ff9800",
 		group: "cast",
 		shortcuts: ["npc"],
-		sections: ["Description", "Secrets", "Notes"],
 		statuses: ["alive", "missing", "dead"],
 		statusColors: { alive: "green", missing: "yellow", dead: "grey" },
 		card: { subtitle: ["role"] },
@@ -220,7 +210,6 @@ const TYPES: EntityTypeDef[] = [
 		color: "#f44336",
 		group: "world",
 		shortcuts: ["fac"],
-		sections: ["Goals", "Resources", "Notes"],
 		statuses: ["rising", "steady", "waning", "destroyed"],
 		card: { subtitle: ["kind"] },
 		fields: [
@@ -244,7 +233,6 @@ const TYPES: EntityTypeDef[] = [
 		color: "#009688",
 		group: "world",
 		shortcuts: ["loc"],
-		sections: ["Description", "Points of interest", "Here"],
 		parentFields: ["part_of"],
 		statuses: ["unexplored", "explored", "cleared"],
 		card: { subtitle: ["kind"] },
@@ -271,10 +259,8 @@ const TYPES: EntityTypeDef[] = [
 		icon: "scroll",
 		color: "#ffc107",
 		group: "table",
-		folderMode: "parent",
 		parentFields: ["campaign"],
 		shortcuts: ["q"],
-		sections: ["Hook", "Objectives", "Outcome"],
 		statuses: ["rumoured", "active", "completed", "failed"],
 		statusColors: { rumoured: "purple", active: "blue", completed: "green", failed: "red" },
 		card: { subtitle: ["priority"] },
@@ -300,7 +286,6 @@ const TYPES: EntityTypeDef[] = [
 		color: "#e91e63",
 		group: "world",
 		shortcuts: ["it"],
-		sections: ["Description", "History"],
 		parentFields: ["holder"],
 		statuses: ["owned", "lost", "destroyed"],
 		card: { subtitle: ["rarity", "kind"] },
@@ -341,7 +326,6 @@ const TYPES: EntityTypeDef[] = [
 		color: "#795548",
 		group: "world",
 		shortcuts: ["cr"],
-		sections: ["Description", "Tactics", "Loot"],
 		statuses: ["known", "legend"],
 		card: { subtitle: ["kind", "challenge"] },
 		fields: [
@@ -361,10 +345,8 @@ const TYPES: EntityTypeDef[] = [
 		icon: "swords",
 		color: "#b71c1c",
 		group: "table",
-		folderMode: "parent",
 		parentFields: ["session"],
 		shortcuts: ["enc"],
-		sections: ["Set-up", "Tactics", "Aftermath"],
 		statuses: ["prepared", "run", "skipped"],
 		statusColors: { prepared: "blue", run: "green", skipped: "grey" },
 		card: { subtitle: ["difficulty"] },
@@ -387,7 +369,6 @@ const TYPES: EntityTypeDef[] = [
 		color: "#607d8b",
 		group: "world",
 		shortcuts: ["lore"],
-		sections: ["What's said", "What's true"],
 		statuses: ["hidden", "hinted", "revealed"],
 		statusColors: { hidden: "grey", hinted: "yellow", revealed: "green" },
 		card: { subtitle: ["category"] },
@@ -400,28 +381,6 @@ const TYPES: EntityTypeDef[] = [
 		],
 	}),
 ];
-
-// ---------------------------------------------------------------- templates (with views inside them)
-
-const TEMPLATES: Record<string, string> = {
-	campaign: [
-		"## Pitch",
-		"",
-		"## Party",
-		embedded(["pc"], "campaign", ["name", "player", "ancestry", "class", "level", "hp_percent"], "sort: [{ by: level, dir: desc }]"),
-		"",
-		"## Sessions",
-		embedded(["session"], "campaign", ["name", "number", "date", "status", "duration", "xp_awarded"], "sort: [{ by: number, dir: desc }]\nsummary: { duration: sum, xp_awarded: sum }"),
-		"",
-		"## Open quests",
-		embedded(["quest"], "campaign", ["name", "priority", "giver", "deadline", "reward_gold"], "sort: [{ by: deadline, dir: asc }]"),
-		"",
-		"## Session log",
-		"",
-	].join("\n"),
-	location: ["## Description", "", "## Points of interest", "", "## Here", embedded(["location"], "part_of", ["name", "kind", "danger", "population"]), "", "### Who lives here", embedded(["npc"], "location", ["name", "role", "attitude", "faction"]), ""].join("\n"),
-	faction: ["## Goals", "", "## Members", embedded(["npc"], "faction", ["name", "role", "attitude", "location", "status"], "sort: [{ by: name, dir: asc }]"), "", "## Notes", ""].join("\n"),
-};
 
 // ---------------------------------------------------------------- views
 
@@ -778,5 +737,4 @@ export const TTRPG_PACK: TypePack = {
 	types: TYPES,
 	views: VIEWS,
 	workflows: WORKFLOWS,
-	templates: TEMPLATES,
 };

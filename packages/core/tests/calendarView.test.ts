@@ -30,7 +30,7 @@ import { emptyCalendar, parseView, serializeView, type ResultRow, type ViewDef }
 
 const GROUPS: GroupDef[] = [{ key: "work", name: "Work", icon: "x", statuses: ["todo", "doing", "done"] }];
 const f = (key: string, label: string, kind: FieldDef["kind"]): FieldDef => ({ key, label, kind });
-const type = (key: string, fields: FieldDef[]): EntityTypeDef => ({ key, name: key, plural: `${key}s`, icon: "x", color: "", group: "work", template: "", fields }) as EntityTypeDef;
+const type = (key: string, fields: FieldDef[]): EntityTypeDef => ({ key, name: key, plural: `${key}s`, icon: "x", color: "", group: "work", fields }) as EntityTypeDef;
 const TASK = type("task", [f("due", "Due", "date"), f("priority", "Priority", "select")]);
 const PROJECT = type("project", [f("budget", "Budget", "number"), f("start_date", "Start date", "date"), f("due", "Due", "date")]);
 const NOTE = type("note", [f("text", "Text", "text")]);

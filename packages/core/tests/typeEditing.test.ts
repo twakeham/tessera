@@ -32,7 +32,6 @@ const ship: EntityTypeDef = {
 	icon: "ship",
 	color: "#3366aa",
 	group: "work",
-	template: "Ship.md",
 	builtIn: false,
 	parentFields: ["fleet"],
 	card: { subtitle: ["guns", "launched"] },
@@ -73,9 +72,9 @@ describe("type drafts", () => {
 		expect(fieldChanges(makeDraft(null, ship))).toEqual({ renames: [], deleted: [] });
 	});
 
-	it("fills in default plural and template and drops empty optional lists", () => {
-		const t = finaliseType({ ...ship, name: " Galleon ", plural: "", template: "", shortcuts: [], statuses: [], parentFields: [], folderPattern: " X/{entity} " });
-		expect([t.name, t.plural, t.template, t.folderPattern]).toEqual(["Galleon", "Galleons", "Galleon.md", "X/{entity}"]);
+	it("fills in a default plural and drops empty optional lists", () => {
+		const t = finaliseType({ ...ship, name: " Galleon ", plural: "", shortcuts: [], statuses: [], parentFields: [] });
+		expect([t.name, t.plural]).toEqual(["Galleon", "Galleons"]);
 		expect(t).not.toHaveProperty("shortcuts");
 		expect(t).not.toHaveProperty("statuses");
 		expect(t).not.toHaveProperty("parentFields");
@@ -190,7 +189,7 @@ describe("relationships", () => {
 describe("duplicate / export / import", () => {
 	it("duplicates as a custom type with a fresh key", () => {
 		const c = duplicateType({ ...ship, builtIn: true, pack: "starter", shortcuts: ["s"] }, ["ship"]);
-		expect(c).toMatchObject({ key: "ship_copy", name: "Ship copy", plural: "Ships copy", builtIn: false, template: "", shortcuts: [] });
+		expect(c).toMatchObject({ key: "ship_copy", name: "Ship copy", plural: "Ships copy", builtIn: false, shortcuts: [] });
 		expect(c).not.toHaveProperty("pack");
 		expect(c.fields).toHaveLength(4);
 	});

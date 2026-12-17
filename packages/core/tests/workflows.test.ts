@@ -54,7 +54,7 @@ import {
 
 const GROUPS: GroupDef[] = [{ key: "work", name: "Work", icon: "x", statuses: ["todo", "doing", "done"] }];
 const f = (key: string, label: string, kind: FieldDef["kind"], extra: Partial<FieldDef> = {}): FieldDef => ({ key, label, kind, ...extra });
-const type = (key: string, fields: FieldDef[]): EntityTypeDef => ({ key, name: key[0].toUpperCase() + key.slice(1), plural: `${key}s`, icon: "x", color: "", group: "work", template: "", fields }) as EntityTypeDef;
+const type = (key: string, fields: FieldDef[]): EntityTypeDef => ({ key, name: key[0].toUpperCase() + key.slice(1), plural: `${key}s`, icon: "x", color: "", group: "work", fields }) as EntityTypeDef;
 const PROJECT = type("project", [f("budget", "Budget", "number")]);
 const TASK = type("task", [
 	f("due", "Due", "date"),

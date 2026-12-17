@@ -71,16 +71,14 @@ export function adoptionRenames(d: TypeDraft): [string, string][] {
 	});
 }
 
-/** Fill in defaults a user may leave empty (plural, template) and tidy empty optional settings. */
+/** Fill in defaults a user may leave empty (plural) and tidy empty optional settings. */
 export function finaliseType(t: EntityTypeDef): EntityTypeDef {
 	const out = cloneType(t);
 	out.name = out.name.trim();
 	out.plural = out.plural.trim() || `${out.name}s`;
-	out.template = out.template.trim() || `${out.name}.md`;
 	if (out.shortcuts && out.shortcuts.length === 0) delete out.shortcuts;
 	if (out.statuses && out.statuses.length === 0) delete out.statuses;
 	if (out.parentFields && out.parentFields.length === 0) delete out.parentFields;
-	if (typeof out.folderPattern === "string") out.folderPattern = out.folderPattern.trim();
 	return out;
 }
 
@@ -307,7 +305,6 @@ export function duplicateType(t: EntityTypeDef, takenKeys: string[]): EntityType
 	copy.name = `${t.name} copy`;
 	copy.plural = `${t.plural} copy`;
 	copy.key = uniqueKey(toKey(copy.name), takenKeys);
-	copy.template = "";
 	copy.shortcuts = [];
 	copy.builtIn = false;
 	delete copy.pack;
@@ -315,19 +312,17 @@ export function duplicateType(t: EntityTypeDef, takenKeys: string[]): EntityType
 }
 
 /**
- * A pack holding the given types, the groups they use, and workflows (exported as they are; imported switched off),
- * view notes and templates (type key → text).
+ * A pack holding the given types, the groups they use, and workflows (exported as they are; imported switched off)
+ * and views.
  */
 export function exportPack(
 	types: EntityTypeDef[],
 	groups: GroupDef[],
 	name?: string,
 	workflows: WorkflowDef[] = [],
-	extra: { views?: PackView[]; templates?: Record<string, string>; app?: AppDetails; components?: SavedComponent[]; allGroups?: boolean } = {},
+	extra: { views?: PackView[]; app?: AppDetails; components?: SavedComponent[]; allGroups?: boolean } = {},
 ): string {
 	const used = new Set(types.map((t) => t.group));
-	const keys = new Set(types.map((t) => t.key));
-	const templates = Object.fromEntries(Object.entries(extra.templates ?? {}).filter(([k]) => keys.has(k)));
 	const pack: TypePack = {
 		obsEntitiesPack: 1,
 		...(name ? { name } : {}),
@@ -341,7 +336,6 @@ export function exportPack(
 		}),
 		...(workflows.length ? { workflows: workflows.map(cloneWorkflow) } : {}),
 		...(extra.views?.length ? { views: extra.views } : {}),
-		...(Object.keys(templates).length ? { templates } : {}),
 		...(extra.components?.length ? { components: JSON.parse(JSON.stringify(extra.components)) as SavedComponent[] } : {}),
 	};
 	return JSON.stringify(pack, null, 2);
@@ -350,14 +344,14 @@ export function exportPack(
 /**
  * Read a pack (or single type, or list of types) as new types to review. Groups the pack needs
  * that don't exist yet are returned to be added; clashing type keys get a numbered suffix. The pack's workflows come
- * back switched off, following the renamed keys, with ids not in `workflows`; its views and templates come back to write.
+ * back switched off, following the renamed keys, with ids not in `workflows`; its views come back to write.
  */
 export function importAsDrafts(
 	text: string,
 	groups: GroupDef[],
 	types: EntityTypeDef[],
 	workflows: WorkflowDef[] = [],
-): { error: string } | ({ types: EntityTypeDef[]; newGroups: GroupDef[]; renamed: Record<string, string> } & Pick<InstallResult, "workflows" | "views" | "dashboards" | "templates">) {
+): { error: string } | ({ types: EntityTypeDef[]; newGroups: GroupDef[]; renamed: Record<string, string> } & Pick<InstallResult, "workflows" | "views" | "dashboards">) {
 	const parsed = parsePack(text);
 	if (!parsed.ok) return { error: parsed.error };
 	const res = installPack({ ...parsed.pack, id: undefined }, groups, types, workflows);
@@ -369,7 +363,6 @@ export function importAsDrafts(
 		workflows: res.workflows,
 		views: res.views,
 		dashboards: res.dashboards,
-		templates: res.templates,
 	};
 }
 

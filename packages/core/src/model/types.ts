@@ -79,14 +79,10 @@ export interface FieldDef {
 	showValues?: boolean;
 }
 
-export type FolderMode = "type" | "parent" | "own";
-
 /** What compact displays (properties form header, pickers, switcher) show for a type. */
 export interface CardConfig {
 	/** non-relation field keys whose values form the one-line description, joined with " · " */
 	subtitle?: string[];
-	/** false: links to notes of this type stay plain links in note text (the plugin's "Entity links in notes" aside) */
-	linkChips?: false;
 }
 
 /** How the entity properties form shows notes of a type. */
@@ -108,14 +104,6 @@ export interface EntityTypeDef {
 	color: string;
 	/** GroupDef.key */
 	group: string;
-	/** exception to the global folder pattern, with the same placeholders; undefined = use the global pattern */
-	folderPattern?: string;
-	/** "type" (default): the folder pattern; "parent": inside the parent's folder; "own": a folder of its own */
-	folderMode?: FolderMode;
-	/** template file name inside the templates folder */
-	template: string;
-	/** headings for the built-in default template */
-	sections?: string[];
 	/** extra switcher prefixes, e.g. "p" for person */
 	shortcuts?: string[];
 	/** overrides the group's statuses */
@@ -209,11 +197,11 @@ export function toKey(label: string): string {
 
 export function cloneType(t: EntityTypeDef): EntityTypeDef {
 	const copy = JSON.parse(JSON.stringify(t));
-	// Per-type folders were replaced by the global folder pattern.
-	delete copy.folder;
-	// The info card was replaced by the properties form; only the subtitle remains.
+	// The Obsidian plugin's note settings (folders, the note template and its headings, link chips in note text).
+	for (const k of ["folder", "folderPattern", "folderMode", "template", "sections"]) delete copy[k];
+	// The plugin's info card was replaced by its properties form; only the subtitle remains.
 	if (copy.card) {
-		for (const k of ["show", "fields", "incoming", "showEmpty", "maxChips"]) delete copy.card[k];
+		for (const k of ["show", "fields", "incoming", "showEmpty", "maxChips", "linkChips"]) delete copy.card[k];
 		if (Object.keys(copy.card).length === 0) delete copy.card;
 	}
 	return copy;

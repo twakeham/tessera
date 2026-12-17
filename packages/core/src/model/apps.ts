@@ -1,6 +1,6 @@
 /**
- * Apps: a whole configuration (every group, type, workflow, view, template and saved component) in one file, with
- * details (name, version, author, description). Imported by replacing the configuration here or by adding alongside it.
+ * Apps: a whole configuration (every group, type, workflow, view and saved component) in one file, with details
+ * (name, version, author, description). Imported by replacing the configuration here or by adding alongside it.
  */
 import { DEFAULT_STATUSES, type EntityTypeDef, type GroupDef } from "./types";
 import { cloneWorkflow, type WorkflowDef } from "./workflows";
@@ -19,7 +19,7 @@ export interface AppConfig {
 }
 
 /** The whole configuration as an app file's text. */
-export function exportApp(config: AppConfig, details: AppDetails, files: { views: PackView[]; templates: Record<string, string> }): string {
+export function exportApp(config: AppConfig, details: AppDetails, files: { views: PackView[] }): string {
 	const app = tidyDetails(details);
 	return exportPack(config.types, config.groups, app.name, config.workflows, { ...files, app, components: config.layoutComponents, allGroups: true });
 }
@@ -41,7 +41,7 @@ export function appFileName(d: AppDetails): string {
 }
 
 /** What an app (or any pack) holds, counted. */
-export function appContents(pack: TypePack): { types: number; groups: number; workflows: number; workflowsOn: number; views: number; templates: number; components: number } {
+export function appContents(pack: TypePack): { types: number; groups: number; workflows: number; workflowsOn: number; views: number; components: number } {
 	const wfs = pack.workflows ?? [];
 	return {
 		types: pack.types.length,
@@ -49,7 +49,6 @@ export function appContents(pack: TypePack): { types: number; groups: number; wo
 		workflows: wfs.length,
 		workflowsOn: wfs.filter((w) => (w as { on?: unknown }).on !== false).length,
 		views: pack.views?.length ?? 0,
-		templates: Object.keys(pack.templates ?? {}).length,
 		components: pack.components?.length ?? 0,
 	};
 }

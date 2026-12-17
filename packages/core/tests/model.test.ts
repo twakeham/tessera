@@ -4,7 +4,6 @@ import { isoDateAdapter } from "../src/model/dates";
 import { buildFrontmatter, defaultFieldValue, fieldDisplay, fromFormFields, mergeFrontmatter, toFormFields, toYamlValue } from "../src/model/frontmatter";
 import { asArray, parseLabelledEntry, parseLink, toLabelledRef, toLinkRef } from "../src/model/links";
 import { CRM_PACK, STARTER_PACK, installPack, parsePack } from "../src/model/packs";
-import { DEFAULT_FOLDER_PATTERN, effectiveFolderPattern, expandFolderPattern, joinPath, resolveEntityFolder, sanitizeFileName, uniquePath, unknownPlaceholders } from "../src/model/paths";
 import { findTypeByPrefix, parseTypedQuery } from "../src/model/search";
 import { defaultPrefs, FIRST_GROUP, readConfig, readPrefs } from "../src/model/settings";
 import {
@@ -41,8 +40,6 @@ describe("packs", () => {
 	it("starter pack has the agreed types and groups", () => {
 		expect(STARTER.map((t) => t.key)).toEqual(["person", "organisation", "place", "project", "note"]);
 		expect(GROUPS.map((g) => g.key)).toEqual(["directory", "work"]);
-		expect(T("note").folderMode).toBe("parent");
-		expect(T("project").folderMode).toBe("own");
 	});
 
 	it("parses packs, single types and type lists", () => {
@@ -115,8 +112,11 @@ describe("types", () => {
 		expect(statusesFor({ ...T("note"), group: "gone" }, GROUPS)).toEqual(["draft", "active", "done"]);
 	});
 
-	it("drops legacy per-type folders and per-group roots when cloning", () => {
-		expect(cloneType({ ...T("person"), folder: "Humans" } as EntityTypeDef)).not.toHaveProperty("folder");
+	it("drops the plugin's note settings and per-group roots when cloning", () => {
+		const fromPlugin = { ...T("person"), folder: "Humans", folderPattern: "X/{entity}", folderMode: "own", template: "Person.md", sections: ["Overview"], card: { subtitle: ["role"], linkChips: false } };
+		const t = cloneType(fromPlugin as EntityTypeDef);
+		for (const k of ["folder", "folderPattern", "folderMode", "template", "sections"]) expect(t).not.toHaveProperty(k);
+		expect(t.card).toEqual({ subtitle: ["role"] });
 		expect(cloneGroup({ ...GROUPS[0], root: "X" } as GroupDef)).not.toHaveProperty("root");
 	});
 });
@@ -159,11 +159,6 @@ describe("validation", () => {
 		expect(at(T("place"))).toEqual([]);
 	});
 
-	it("checks placeholders in a folder exception", () => {
-		expect(at({ ...T("place"), folderPattern: "X/{entity}" })).toEqual([]);
-		expect(at({ ...T("place"), folderPattern: "X/{type}/{name}" })).toEqual(["folderPattern: Unknown placeholders in the folder: {type}, {name}. Use {group} or {entity}."]);
-	});
-
 	it("checks defaults", () => {
 		const t: EntityTypeDef = {
 			...T("place"),
@@ -198,64 +193,6 @@ describe("validation", () => {
 			'card:subtitle: Relation fields can\'t be used in the subtitle ("part_of").',
 			'card:subtitle: Subtitle field "nope" doesn\'t exist.',
 		]);
-	});
-});
-
-describe("paths", () => {
-	it("joins and normalises", () => {
-		expect(joinPath("World/", "", "/Characters")).toBe("World/Characters");
-		expect(joinPath("a\\b", "./c")).toBe("a/b/c");
-	});
-
-	it("sanitises file names", () => {
-		expect(sanitizeFileName('Kel: "the Red" / Lord?')).toBe("Kel the Red Lord");
-		expect(sanitizeFileName("[[Waterdeep]]#x")).toBe("Waterdeepx");
-		expect(sanitizeFileName("..hidden")).toBe("hidden");
-	});
-
-	it("expands the folder pattern", () => {
-		const dir = GROUPS[0];
-		expect(expandFolderPattern(DEFAULT_FOLDER_PATTERN, T("person"), dir)).toBe("Entities/Directory/People");
-		expect(expandFolderPattern("entities/{group}/{entity}/", T("person"), dir)).toBe("entities/Directory/People");
-		expect(expandFolderPattern("{ Entity }", T("person"), dir)).toBe("People");
-		expect(expandFolderPattern("Notes/{entity}", { ...T("person"), plural: "Q&A: misc" }, dir)).toBe("Notes/Q&A misc");
-		expect(expandFolderPattern("{group}/{entity}", T("person"), undefined)).toBe("People");
-		expect(expandFolderPattern("", T("person"), dir)).toBe("");
-		expect(expandFolderPattern("X/{type}", T("person"), dir)).toBe("X/{type}");
-		expect(unknownPlaceholders("X/{type}/{group}/{ ENTITY }")).toEqual(["type"]);
-	});
-
-	it("uses a type's folder exception instead of the global pattern", () => {
-		const person = { ...T("person"), folderPattern: "Contacts/{entity}" };
-		expect(effectiveFolderPattern(DEFAULT_FOLDER_PATTERN, T("person"))).toBe(DEFAULT_FOLDER_PATTERN);
-		expect(effectiveFolderPattern(DEFAULT_FOLDER_PATTERN, person)).toBe("Contacts/{entity}");
-		expect(effectiveFolderPattern(DEFAULT_FOLDER_PATTERN, { ...T("person"), folderPattern: "" })).toBe("");
-		expect(expandFolderPattern(effectiveFolderPattern(DEFAULT_FOLDER_PATTERN, person), person, GROUPS[0])).toBe("Contacts/People");
-		// folder rules apply on top of the exception
-		const project = { ...T("project"), folderPattern: "Work/{entity}" };
-		const base = expandFolderPattern(effectiveFolderPattern(DEFAULT_FOLDER_PATTERN, project), project, GROUPS[1]);
-		expect(resolveEntityFolder(project, "Apollo", base)).toBe("Work/Projects/Apollo");
-		expect(cloneType(person).folderPattern).toBe("Contacts/{entity}");
-		expect(readConfig({ types: [person] }).types[0].folderPattern).toBe("Contacts/{entity}");
-	});
-
-	it("resolves folders for each folder mode", () => {
-		const base = "Entities/Work/Notes";
-		// type mode
-		expect(resolveEntityFolder(T("person"), "Ada", "Entities/Directory/People")).toBe("Entities/Directory/People");
-		expect(resolveEntityFolder(T("person"), "Ada", "")).toBe("");
-		// parent mode
-		expect(resolveEntityFolder(T("note"), "Kickoff", base, "Entities/Work/Projects/Apollo")).toBe("Entities/Work/Projects/Apollo/Notes");
-		expect(resolveEntityFolder(T("note"), "Kickoff", base, null)).toBe("Entities/Work/Notes");
-		// own mode
-		expect(resolveEntityFolder(T("project"), "Apollo: 11", "Entities/Work/Projects")).toBe("Entities/Work/Projects/Apollo 11");
-		expect(resolveEntityFolder(T("project"), "Lander", "Entities/Work/Projects", "Entities/Work/Projects/Apollo")).toBe("Entities/Work/Projects/Apollo/Lander");
-	});
-
-	it("finds a unique path", () => {
-		const existing = new Set(["W/A.md", "W/A 2.md"]);
-		expect(uniquePath("W", "A", (p) => existing.has(p))).toBe("W/A 3.md");
-		expect(uniquePath("W", "B", (p) => existing.has(p))).toBe("W/B.md");
 	});
 });
 

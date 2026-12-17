@@ -7,7 +7,7 @@ import type { EntityTypeDef, FieldDef, GroupDef } from "../src/model/types";
 import { newWorkflow, type WorkflowDef } from "../src/model/workflows";
 
 const f = (key: string, label: string, kind: FieldDef["kind"], extra: Partial<FieldDef> = {}): FieldDef => ({ key, label, kind, ...extra });
-const type = (key: string, group: string, fields: FieldDef[] = []): EntityTypeDef => ({ key, name: key[0].toUpperCase() + key.slice(1), plural: `${key}s`, icon: "x", color: "#000000", group, template: "", fields, builtIn: false });
+const type = (key: string, group: string, fields: FieldDef[] = []): EntityTypeDef => ({ key, name: key[0].toUpperCase() + key.slice(1), plural: `${key}s`, icon: "x", color: "#000000", group, fields, builtIn: false });
 const GROUPS: GroupDef[] = [
 	{ key: "work", name: "Work", icon: "x", statuses: ["todo", "done"] },
 	{ key: "empty", name: "Empty", icon: "x", statuses: ["a"] },
@@ -21,7 +21,7 @@ let n = 0;
 const newId = () => `new${++n}`;
 
 const exported = () => {
-	const text = exportApp(CONFIG, { name: " Tracker ", version: "2.1", author: "", description: "Tasks" }, { views: [{ name: "Tasks", path: "Views/Tasks.md", view: { types: ["task"] } }], templates: { task: "# T" } });
+	const text = exportApp(CONFIG, { name: " Tracker ", version: "2.1", author: "", description: "Tasks" }, { views: [{ name: "Tasks", path: "Views/Tasks.md", view: { types: ["task"] } }] });
 	const parsed = parsePack(text);
 	if (!parsed.ok) throw new Error(parsed.error);
 	return parsed.pack;
@@ -33,7 +33,7 @@ describe("apps", () => {
 		expect(pack.app).toEqual({ name: "Tracker", version: "2.1", description: "Tasks" });
 		expect(pack.groups?.map((g) => g.key)).toEqual(["work", "empty"]);
 		expect(pack.components?.map((c) => c.name)).toEqual(["Header"]);
-		expect(appContents(pack)).toEqual({ types: 2, groups: 2, workflows: 2, workflowsOn: 1, views: 1, templates: 1, components: 1 });
+		expect(appContents(pack)).toEqual({ types: 2, groups: 2, workflows: 2, workflowsOn: 1, views: 1, components: 1 });
 	});
 
 	it("name the file from the name and version", () => {
@@ -75,7 +75,6 @@ describe("apps", () => {
 		// The identical component is already here.
 		expect(res.componentsAdded).toBe(0);
 		expect(res.components.length).toBe(1);
-		expect(res.templates).toEqual({ task_2: "# T" });
 		expect(res.views[0].def.types).toEqual(["task_2"]);
 	});
 

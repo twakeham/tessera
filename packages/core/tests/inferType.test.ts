@@ -7,7 +7,7 @@ const GROUPS: GroupDef[] = [
 	{ key: "delivery", name: "Delivery", icon: "x", statuses: ["planned", "active", "done"] },
 	{ key: "governance", name: "Governance", icon: "x", statuses: ["open", "monitoring", "closed"] },
 ];
-const type = (key: string): EntityTypeDef => ({ key, name: key, plural: `${key}s`, icon: "x", color: "#000", group: "delivery", template: "", fields: [], builtIn: false });
+const type = (key: string): EntityTypeDef => ({ key, name: key, plural: `${key}s`, icon: "x", color: "#000", group: "delivery", fields: [], builtIn: false });
 const ENTITIES: Record<string, string> = { "People/Daniel Kim.md": "person", "Projects/Mobile Banking App.md": "project", "Projects/Web.md": "project" };
 const ctx = (widgets: Record<string, string> = {}): InferContext => ({
 	types: [type("person"), type("project")],
@@ -17,7 +17,7 @@ const ctx = (widgets: Record<string, string> = {}): InferContext => ({
 	widget: (k) => widgets[k] ?? null,
 	color: "#123456",
 });
-const risk = (n: number, fm: Record<string, unknown>, headings = ["Description", "Mitigation plan"]): InferNote => ({ path: `Entities/Governance/Risks/Risk ${n}.md`, frontmatter: { entity: "risk", ...fm }, headings });
+const risk = (n: number, fm: Record<string, unknown>): InferNote => ({ path: `Entities/Governance/Risks/Risk ${n}.md`, frontmatter: { entity: "risk", ...fm } });
 const field = (t: EntityTypeDef, key: string) => t.fields.find((f) => f.key === key);
 
 describe("working out a type from notes", () => {
@@ -29,11 +29,10 @@ describe("working out a type from notes", () => {
 	const inf = inferType(notes, ctx());
 	const t = inf.type;
 
-	it("name, key, group, statuses and sections", () => {
+	it("name, key, group and statuses", () => {
 		expect([t.key, t.name, t.plural, t.group, t.color]).toEqual(["risk", "Risk", "Risks", "governance", "#123456"]);
 		// The group's statuses, then the ones in use it doesn't have.
 		expect(t.statuses).toEqual(["open", "monitoring", "closed", "escalated"]);
-		expect(t.sections).toEqual(["Description", "Mitigation plan"]);
 		expect(inf.paths).toEqual(notes.map((n) => n.path));
 	});
 
@@ -65,23 +64,22 @@ describe("working out a type from notes", () => {
 	});
 
 	it("one note: no choices guessed; links to notes that aren't entities target any entity", () => {
-		const one = inferType([{ path: "Inbox/Thing.md", frontmatter: { kind: "Low", ref: "[[Some note]]", tags: ["a"], when: null }, headings: [] }], ctx({ when: "date" })).type;
+		const one = inferType([{ path: "Inbox/Thing.md", frontmatter: { kind: "Low", ref: "[[Some note]]", tags: ["a"], when: null } }], ctx({ when: "date" })).type;
 		expect([one.key, one.name, one.plural, one.group]).toEqual(["inbox", "Inbox", "Inboxes", "delivery"]);
 		expect(field(one, "kind")?.kind).toBe("text");
 		expect(field(one, "ref")).toMatchObject({ kind: "relation", targets: ["*"] });
 		expect(field(one, "when")?.kind).toBe("date");
 		expect(one.statuses).toBeUndefined();
-		expect(one.sections).toBeUndefined();
 	});
 
 	it("plain text that names an entity is a relation; other plain text isn't", () => {
-		const t2 = inferType([{ path: "Inbox/X.md", frontmatter: { client: "Web", note: "Hello" }, headings: [] }], ctx()).type;
+		const t2 = inferType([{ path: "Inbox/X.md", frontmatter: { client: "Web", note: "Hello" } }], ctx()).type;
 		expect(field(t2, "client")).toMatchObject({ kind: "relation", targets: ["project"] });
 		expect(field(t2, "note")?.kind).toBe("text");
 	});
 
 	it("a key that's taken gets a number; a folder name is made singular", () => {
-		const t3 = inferType([{ path: "Projects/Apollo.md", frontmatter: { a: 1 }, headings: [] }], ctx()).type;
+		const t3 = inferType([{ path: "Projects/Apollo.md", frontmatter: { a: 1 } }], ctx()).type;
 		expect([t3.key, t3.name, t3.plural]).toEqual(["project_2", "Project", "Projects"]);
 		expect(singular("Companies")).toBe("Company");
 		expect(singular("Boxes")).toBe("Box");
@@ -106,7 +104,7 @@ describe("adopting the type", () => {
 	});
 
 	it("the draft remembers each field's property, following renames and removals", () => {
-		const inf = inferType([{ path: "Inbox/X.md", frontmatter: { "Due Date": "2026-01-01", owner: "a", gone: 1 }, headings: [] }], ctx());
+		const inf = inferType([{ path: "Inbox/X.md", frontmatter: { "Due Date": "2026-01-01", owner: "a", gone: 1 } }], ctx());
 		const d = inferredDraft(inf);
 		expect(d.adopt?.paths).toEqual(["Inbox/X.md"]);
 		expect(adoptionRenames(d)).toEqual([["Due Date", "due_date"]]);

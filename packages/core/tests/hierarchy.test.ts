@@ -8,7 +8,7 @@ import { availableColumns, columnFromId, hierarchyOf, parentOf, parseView, runVi
 const GROUPS: GroupDef[] = [{ key: "work", name: "Work", icon: "x", statuses: ["todo", "done"] }];
 const rel = (key: string, label: string, targets: string[]): FieldDef => ({ key, label, kind: "relation", targets });
 const type = (key: string, fields: FieldDef[], parentFields?: string[]): EntityTypeDef =>
-	({ key, name: key, plural: `${key}s`, icon: "x", color: "", group: "work", template: "", fields, ...(parentFields ? { parentFields } : {}) }) as EntityTypeDef;
+	({ key, name: key, plural: `${key}s`, icon: "x", color: "", group: "work", fields, ...(parentFields ? { parentFields } : {}) }) as EntityTypeDef;
 const PROJECT = type("project", [rel("parent_project", "Parent project", ["project"])], ["parent_project"]);
 const MILESTONE = type("milestone", [rel("project", "Project", ["project"])], ["project"]);
 const TASK = type("task", [rel("milestone", "Milestone", ["milestone"]), rel("project", "Project", ["project"])], ["milestone", "project"]);

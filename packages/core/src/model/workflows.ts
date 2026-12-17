@@ -476,7 +476,7 @@ export { FORM_TYPE_KEY, isFormType } from "./types";
 
 /** A form as a type with no notes: its fields and layout, so the type editor's tabs and the form controls work on it. */
 export function formType(t: Pick<FormTrigger, "title" | "icon" | "fields" | "layout">): EntityTypeDef {
-	return { key: FORM_TYPE_KEY, name: t.title.trim() || "Form", plural: "Forms", icon: t.icon || "clipboard-list", color: "", group: "", template: "", fields: t.fields, ...(t.layout ? { form: { layout: t.layout } } : {}), builtIn: false };
+	return { key: FORM_TYPE_KEY, name: t.title.trim() || "Form", plural: "Forms", icon: t.icon || "clipboard-list", color: "", group: "", fields: t.fields, ...(t.layout ? { form: { layout: t.layout } } : {}), builtIn: false };
 }
 
 /** The formula type of a form answer. */

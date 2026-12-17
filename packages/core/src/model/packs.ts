@@ -17,8 +17,6 @@ export interface TypePack {
 	workflows?: WorkflowDef[];
 	/** view notes: their names, their paths where they came from (workflows' view lists name them), and their definitions */
 	views?: PackView[];
-	/** type key → the text of its note template */
-	templates?: Record<string, string>;
 	/** a whole configuration exported as an app: its details */
 	app?: AppDetails;
 	/** saved layout components ("My components") */
@@ -62,9 +60,7 @@ export const STARTER_PACK: TypePack = {
 			icon: "user",
 			color: "#2196f3",
 			group: "directory",
-			template: "Person.md",
 			shortcuts: ["p"],
-			sections: ["Overview", "Background", "Conversations", "Notes"],
 			card: { subtitle: ["role"] },
 			fields: [
 				{ key: "role", label: "Role", kind: "text", inModal: true },
@@ -84,9 +80,7 @@ export const STARTER_PACK: TypePack = {
 			icon: "building-2",
 			color: "#3f51b5",
 			group: "directory",
-			template: "Organisation.md",
 			shortcuts: ["org"],
-			sections: ["Overview", "People", "History", "Notes"],
 			parentFields: ["part_of"],
 			card: { subtitle: ["kind"] },
 			fields: [
@@ -104,9 +98,7 @@ export const STARTER_PACK: TypePack = {
 			icon: "map-pin",
 			color: "#4caf50",
 			group: "directory",
-			template: "Place.md",
 			shortcuts: ["loc"],
-			sections: ["Overview", "Getting there", "Notes"],
 			parentFields: ["part_of"],
 			card: { subtitle: ["kind", "address"] },
 			fields: [
@@ -123,10 +115,7 @@ export const STARTER_PACK: TypePack = {
 			icon: "folder-kanban",
 			color: "#ff9800",
 			group: "work",
-			folderMode: "own",
-			template: "Project.md",
 			shortcuts: ["proj"],
-			sections: ["Goal", "Scope", "Plan", "Decisions", "Risks", "Notes"],
 			parentFields: ["parent_project"],
 			card: { subtitle: ["description"] },
 			fields: [
@@ -147,10 +136,7 @@ export const STARTER_PACK: TypePack = {
 			icon: "sticky-note",
 			color: "#9e9e9e",
 			group: "work",
-			folderMode: "parent",
-			template: "Note.md",
 			shortcuts: ["n"],
-			sections: ["Notes", "Actions"],
 			parentFields: ["project"],
 			card: { subtitle: ["noted_on"] },
 			fields: [
@@ -181,7 +167,6 @@ export const CRM_PACK: TypePack = {
 			icon: "contact",
 			color: "#03a9f4",
 			group: "people",
-			template: "Contact.md",
 			shortcuts: ["c"],
 			card: { subtitle: ["role", "email"] },
 			fields: [
@@ -199,7 +184,6 @@ export const CRM_PACK: TypePack = {
 			icon: "factory",
 			color: "#673ab7",
 			group: "orgs",
-			template: "Company.md",
 			parentFields: ["subsidiary_of"],
 			card: { subtitle: ["industry"] },
 			fields: [
@@ -216,7 +200,6 @@ export const CRM_PACK: TypePack = {
 			icon: "handshake",
 			color: "#8bc34a",
 			group: "sales",
-			template: "Deal.md",
 			card: { subtitle: ["description"] },
 			fields: [
 				{ key: "description", label: "Description", kind: "textarea", inModal: true },
@@ -248,7 +231,6 @@ export function parsePack(text: string): PackParse {
 	let groups: unknown[] = [];
 	let workflows: unknown[] = [];
 	let views: unknown[] = [];
-	let templates: Record<string, string> = {};
 	let app: AppDetails | undefined;
 	let components: SavedComponent[] = [];
 	let meta: Record<string, unknown> = {};
@@ -261,11 +243,7 @@ export function parsePack(text: string): PackParse {
 		workflows = Array.isArray(meta.workflows) ? (meta.workflows as unknown[]) : [];
 		if (meta.views !== undefined && !Array.isArray(meta.views)) return { ok: false, error: "“views” should be a list." };
 		views = Array.isArray(meta.views) ? (meta.views as unknown[]) : [];
-		if (meta.templates !== undefined) {
-			const t = meta.templates;
-			if (!t || typeof t !== "object" || Array.isArray(t) || Object.values(t).some((v) => typeof v !== "string")) return { ok: false, error: "“templates” should map type keys to template text." };
-			templates = { ...(t as Record<string, string>) };
-		}
+		// A plugin pack's "templates" (note templates, by type) are left out: records have no note text.
 		if (meta.components !== undefined && !Array.isArray(meta.components)) return { ok: false, error: "“components” should be a list." };
 		if (meta.app !== undefined) {
 			const a = meta.app as Record<string, unknown> | null;
@@ -318,7 +296,6 @@ export function parsePack(text: string): PackParse {
 			types: types as EntityTypeDef[],
 			...(workflows.length ? { workflows: workflows as WorkflowDef[] } : {}),
 			...(views.length ? { views: views as PackView[] } : {}),
-			...(Object.keys(templates).length ? { templates } : {}),
 			...(app ? { app } : {}),
 			...(components.length ? { components } : {}),
 			...(typeof meta.description === "string" && meta.description.trim() ? { description: meta.description.trim() } : {}),
@@ -343,8 +320,6 @@ export interface InstallResult {
 	views: { name: string; path?: string; def: ViewDef }[];
 	/** the pack's dashboards, with the renamed keys and workflow ids (written after the views: they can name them) */
 	dashboards: { name: string; path?: string; def: DashboardDef }[];
-	/** the added types' templates, by their key here */
-	templates: Record<string, string>;
 }
 
 function uniqueKey(key: string, taken: Set<string>): string {
@@ -399,7 +374,6 @@ export function installPack(pack: TypePack, groups: GroupDef[], types: EntityTyp
 		t.plural = t.plural || `${t.name}s`;
 		t.icon = t.icon || "file";
 		t.color = t.color || "#9e9e9e";
-		t.template = t.template || `${t.name}.md`;
 		if (!groupKeys.has(t.group)) t.group = fallbackGroup;
 		t.builtIn = false;
 		if (pack.id) t.pack = pack.id;
@@ -437,12 +411,7 @@ export function installPack(pack: TypePack, groups: GroupDef[], types: EntityTyp
 		return def ? [{ name: v.name.trim(), ...(v.path ? { path: v.path } : {}), def: renameViewKeys(def, keyMap) }] : [];
 	});
 	const outDashboards = (pack.views ?? []).flatMap((v) => (isDashboardRaw(v.view) ? [{ name: v.name.trim(), ...(v.path ? { path: v.path } : {}), def: renameDashboardKeys(parseDashboard(v.view).def, keyMap, idMap) }] : []));
-	const templates: Record<string, string> = {};
-	for (const [k, text] of Object.entries(pack.templates ?? {})) {
-		const key = keyMap.get(k) ?? k;
-		if (added.includes(key)) templates[key] = text;
-	}
-	return { groups: outGroups, types: outTypes, added, renamed, addedGroups, workflows: outWorkflows, views: outViews, dashboards: outDashboards, templates };
+	return { groups: outGroups, types: outTypes, added, renamed, addedGroups, workflows: outWorkflows, views: outViews, dashboards: outDashboards };
 }
 
 // ---------------------------------------------------------------- renamed keys

@@ -31,7 +31,6 @@ const PERSON = (group: string): EntityTypeDef =>
 		color: "#2196f3",
 		group,
 		shortcuts: ["p"],
-		sections: ["Overview", "Notes"],
 		card: { subtitle: ["role"] },
 		fields: [f("role", "Role", "text", { inModal: true }), f("email", "Email", "url", { inModal: true }), f("phone", "Phone", "text")],
 	});
@@ -46,7 +45,6 @@ const AUTHOR = (group: string): EntityTypeDef =>
 		color: "#795548",
 		group,
 		shortcuts: ["au"],
-		sections: ["About", "Notes"],
 		card: { subtitle: ["affiliation"] },
 		fields: [f("affiliation", "Affiliation", "text", { inModal: true }), f("website", "Website", "url")],
 	});
@@ -61,7 +59,6 @@ const TOPIC = (group: string): EntityTypeDef =>
 		color: "#009688",
 		group,
 		shortcuts: ["tp"],
-		sections: ["Overview", "Notes"],
 		parentFields: ["broader"],
 		card: { subtitle: ["summary"] },
 		fields: [f("summary", "Summary", "textarea", { inModal: true }), rel("broader", "Broader topic", ["topic"], { inverse: "Narrower topics" })],
@@ -98,7 +95,6 @@ const CRM: TypePack = {
 			color: "#ff9800",
 			group: "sales",
 			shortcuts: ["int"],
-			sections: ["Summary", "Follow-up"],
 			card: { subtitle: ["kind", "date"] },
 			statuses: ["logged", "follow-up", "done"],
 			fields: [
@@ -172,9 +168,7 @@ const DELIVERY: TypePack = {
 			icon: "folder-kanban",
 			color: "#ff9800",
 			group: "delivery",
-			folderMode: "own",
 			shortcuts: ["proj"],
-			sections: ["Goal", "Scope", "Plan", "Notes"],
 			parentFields: ["parent_project"],
 			statuses: ["proposal", "planned", "active", "on-hold", "cancelled", "done"],
 			card: { subtitle: ["description"] },
@@ -195,7 +189,6 @@ const DELIVERY: TypePack = {
 			icon: "flag",
 			color: "#9c27b0",
 			group: "delivery",
-			sections: ["Definition of done", "Notes"],
 			parentFields: ["project"],
 			statuses: ["planned", "in-progress", "done"],
 			card: { subtitle: ["due"] },
@@ -209,7 +202,6 @@ const DELIVERY: TypePack = {
 			color: "#4caf50",
 			group: "delivery",
 			shortcuts: ["t"],
-			sections: ["Details", "Notes"],
 			parentFields: ["milestone", "project"],
 			statuses: ["todo", "in-progress", "blocked", "review", "done"],
 			card: { subtitle: ["due"] },
@@ -231,7 +223,6 @@ const DELIVERY: TypePack = {
 			icon: "triangle-alert",
 			color: "#f44336",
 			group: "governance",
-			sections: ["Description", "Mitigation plan"],
 			statuses: ["open", "monitoring", "mitigated", "closed"],
 			card: { subtitle: ["likelihood", "impact"] },
 			fields: [
@@ -250,7 +241,6 @@ const DELIVERY: TypePack = {
 			icon: "calendar-days",
 			color: "#3f51b5",
 			group: "governance",
-			sections: ["Agenda", "Notes", "Actions"],
 			statuses: ["scheduled", "held", "cancelled"],
 			card: { subtitle: ["date"] },
 			fields: [
@@ -267,7 +257,6 @@ const DELIVERY: TypePack = {
 			icon: "gavel",
 			color: "#607d8b",
 			group: "governance",
-			sections: ["Context", "Decision", "Consequences"],
 			statuses: ["proposed", "accepted", "superseded"],
 			card: { subtitle: ["decided_on"] },
 			fields: [
@@ -386,7 +375,6 @@ const READING: TypePack = {
 			color: "#e91e63",
 			group: "library",
 			shortcuts: ["b"],
-			sections: ["Summary", "Thoughts", "Notes"],
 			statuses: ["to-read", "reading", "finished", "abandoned"],
 			card: { subtitle: ["rating"] },
 			fields: [
@@ -402,7 +390,7 @@ const READING: TypePack = {
 			],
 		}),
 		AUTHOR("library"),
-		type({ key: "series", name: "Series", plural: "Series", icon: "layers", color: "#673ab7", group: "library", sections: ["About"], card: { subtitle: ["summary"] }, fields: [f("summary", "Summary", "textarea", { inModal: true })] }),
+		type({ key: "series", name: "Series", plural: "Series", icon: "layers", color: "#673ab7", group: "library", card: { subtitle: ["summary"] }, fields: [f("summary", "Summary", "textarea", { inModal: true })] }),
 		type({
 			key: "quote",
 			name: "Quote",
@@ -410,7 +398,6 @@ const READING: TypePack = {
 			icon: "quote",
 			color: "#9e9e9e",
 			group: "library",
-			sections: ["Quote", "Why it stays with me"],
 			parentFields: ["book"],
 			card: { subtitle: ["page"] },
 			fields: [rel("book", "Book", ["book"], { inverse: "Quotes", inModal: true }), f("page", "Page", "number", { inModal: true }), f("text", "Text", "textarea", { inModal: true })],
@@ -457,7 +444,6 @@ const RESEARCH: TypePack = {
 			color: "#03a9f4",
 			group: "research",
 			shortcuts: ["pa"],
-			sections: ["Summary", "Methods", "Findings", "Notes"],
 			statuses: ["to-read", "reading", "read", "cited"],
 			card: { subtitle: ["year", "venue"] },
 			fields: [
@@ -480,7 +466,6 @@ const RESEARCH: TypePack = {
 			color: "#8bc34a",
 			group: "research",
 			shortcuts: ["rn"],
-			sections: ["Note"],
 			parentFields: ["paper"],
 			card: { subtitle: ["kind"] },
 			fields: [
@@ -522,7 +507,6 @@ const KNOWLEDGE: TypePack = {
 			color: "#ffc107",
 			group: "knowledge",
 			shortcuts: ["idea"],
-			sections: ["Idea", "Why it matters", "Connections"],
 			statuses: ["seed", "growing", "evergreen"],
 			card: { subtitle: ["captured"] },
 			fields: [
@@ -540,7 +524,6 @@ const KNOWLEDGE: TypePack = {
 			color: "#ff5722",
 			group: "knowledge",
 			shortcuts: ["src"],
-			sections: ["Summary", "Highlights"],
 			statuses: ["to-explore", "exploring", "done"],
 			card: { subtitle: ["kind"] },
 			fields: [
@@ -583,7 +566,6 @@ const HOME: TypePack = {
 			color: "#795548",
 			group: "home",
 			shortcuts: ["it"],
-			sections: ["Details", "Care"],
 			card: { subtitle: ["category"] },
 			fields: [
 				rel("room", "Room", ["room"], { inverse: "Items", inModal: true }),
@@ -595,7 +577,7 @@ const HOME: TypePack = {
 				f("manual", "Manual", "url"),
 			],
 		}),
-		type({ key: "room", name: "Room", plural: "Rooms", icon: "door-open", color: "#607d8b", group: "home", sections: ["Notes"], statuses: ["active"], fields: [f("floor", "Floor", "text", { inModal: true })] }),
+		type({ key: "room", name: "Room", plural: "Rooms", icon: "door-open", color: "#607d8b", group: "home", statuses: ["active"], fields: [f("floor", "Floor", "text", { inModal: true })] }),
 		type({
 			key: "warranty",
 			name: "Warranty",
@@ -603,7 +585,6 @@ const HOME: TypePack = {
 			icon: "shield-check",
 			color: "#4caf50",
 			group: "home",
-			sections: ["Terms", "Claims"],
 			parentFields: ["item"],
 			statuses: ["active", "expired", "claimed"],
 			card: { subtitle: ["expires"] },
@@ -622,7 +603,6 @@ const HOME: TypePack = {
 			icon: "truck",
 			color: "#ff9800",
 			group: "home",
-			sections: ["Notes"],
 			statuses: ["active", "former"],
 			card: { subtitle: ["phone"] },
 			fields: [f("website", "Website", "url", { inModal: true }), f("phone", "Phone", "text", { inModal: true }), f("email", "Email", "url")],

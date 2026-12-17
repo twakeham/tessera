@@ -1,7 +1,7 @@
 /**
- * Working out an entity type from notes that aren't entities yet ("Create entity type from this note"): a field per
- * property, its kind guessed from the values (and Obsidian's property types), links to entities becoming relations to
- * their types, plus a name, group, statuses and template sections. Best effort: the result opens as a draft to review.
+ * Working out an entity type from records that don't have one yet (the plugin's "Create entity type from this note"; in
+ * Tessera, a start for importing data): a field per property, its kind guessed from the values, links to entities
+ * becoming relations to their types, plus a name, group and statuses. Best effort: the result opens as a draft to review.
  */
 import { asArray, parseLink } from "./links";
 import { COMMON_KEYS, DEFAULT_STATUSES, isValidKey, toKey, type EntityTypeDef, type FieldDef, type FieldKind, type GroupDef } from "./types";
@@ -10,8 +10,6 @@ import { COMMON_KEYS, DEFAULT_STATUSES, isValidKey, toKey, type EntityTypeDef, t
 export interface InferNote {
 	path: string;
 	frontmatter: Record<string, unknown>;
-	/** its level-2 headings, in order */
-	headings: string[];
 }
 
 export interface InferContext {
@@ -143,8 +141,7 @@ function inferField(key: string, values: { value: unknown; from: string }[], not
 /**
  * A type for notes that aren't entities: `notes[0]` is the note asked about, the rest notes like it (the same
  * `entity` value). Named from the `entity` value, or else from the note's folder ("Risks" → Risk); in the group named
- * like one of its folders (else the first); with the statuses in use added to the group's, and the notes' headings
- * as template sections.
+ * like one of its folders (else the first); with the statuses in use added to the group's.
  */
 export function inferType(notes: InferNote[], ctx: InferContext): InferredType {
 	const first = notes[0];
@@ -191,7 +188,6 @@ export function inferType(notes: InferNote[], ctx: InferContext): InferredType {
 		fields.push({ key: fkey, label: labelOf(prop), ...inferField(prop, values, notes.length, ctx, own, key) });
 	}
 
-	const sections = unique(notes.flatMap((n) => n.headings.map((h) => h.trim()).filter(Boolean)));
 	const type: EntityTypeDef = {
 		key,
 		name,
@@ -199,12 +195,10 @@ export function inferType(notes: InferNote[], ctx: InferContext): InferredType {
 		icon: "file",
 		color: ctx.color,
 		group: group?.key ?? "",
-		template: "",
 		fields,
 		builtIn: false,
 		shortcuts: [],
 		...(extra.length ? { statuses: [...groupStatuses, ...extra] } : {}),
-		...(sections.length ? { sections } : {}),
 	};
 	return { type, props, paths };
 }
