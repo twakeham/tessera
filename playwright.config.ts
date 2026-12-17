@@ -19,16 +19,18 @@ export default defineConfig({
 		trace: "retain-on-failure",
 	},
 	webServer: [
+		// Their own ports (3100 and 4173), so they can run while `pnpm dev` (3000 and 5173) is running.
 		{
 			command: "pnpm --filter @tessera/server start",
-			url: "http://localhost:3000/api/health",
-			env: { TESSERA_DATA: "memory://", PORT: "3000" },
+			url: "http://localhost:3100/api/health",
+			env: { TESSERA_DATA: "memory://", PORT: "3100" },
 			reuseExistingServer: false,
 			timeout: 60_000,
 		},
 		{
 			command: "pnpm --filter @tessera/web preview --port 4173 --strictPort",
 			url: "http://localhost:4173",
+			env: { TESSERA_API: "http://localhost:3100" },
 			reuseExistingServer: false,
 			timeout: 60_000,
 		},

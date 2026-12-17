@@ -21,7 +21,7 @@ pnpm install
 pnpm dev          # the server on :3000 and the web app on http://localhost:5173
 ```
 
-The development database is [PGlite](https://pglite.dev): Postgres running inside Node, so there's nothing else to install. It's kept in `apps/server/.data/pglite`; delete that folder to start again. Set `TESSERA_DATA` to keep it somewhere else.
+The development database is [PGlite](https://pglite.dev): Postgres running inside Node, so there's nothing else to install. It's kept outside the repo, in your local app data (on Windows `%LOCALAPPDATA%\Tessera\dev\pglite`; on macOS `~/Library/Application Support/Tessera/dev/pglite`; on Linux `~/.local/share/Tessera/dev/pglite`), so file-syncing tools such as OneDrive can't lock its files while it's in use. Delete that folder to start again, or set `TESSERA_DATA` to keep it somewhere else.
 
 ## Checks
 
@@ -33,4 +33,4 @@ pnpm build        # production build of the web app
 pnpm e2e          # Playwright end-to-end tests against the build (run `pnpm build` first)
 ```
 
-The end-to-end tests start the server on a fresh in-memory database and the built web app (`vite preview` on :4173), so stop `pnpm dev` first if ports 3000 or 4173 are in use. They use the installed Microsoft Edge, so no browser download is needed; set `PW_CHANNEL` to use another (for example `chrome`).
+The end-to-end tests start their own server on a fresh in-memory database (port 3100) and the built web app (`vite preview` on port 4173), so they can run alongside `pnpm dev`. They use the installed Microsoft Edge, so no browser download is needed; set `PW_CHANNEL` to use another (for example `chrome`).

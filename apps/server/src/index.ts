@@ -1,9 +1,9 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app";
-import { openDb } from "./db";
+import { defaultDataDir, openDb } from "./db";
 
 const port = Number(process.env.PORT ?? 3000);
-const dataDir = process.env.TESSERA_DATA ?? ".data/pglite";
+const dataDir = process.env.TESSERA_DATA ?? defaultDataDir();
 
 const { db, close } = await openDb(dataDir);
 const server = serve({ fetch: createApp(db).fetch, port }, (info) => console.log(`Tessera server on http://localhost:${info.port} (data in ${dataDir})`));
