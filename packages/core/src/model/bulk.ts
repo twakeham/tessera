@@ -49,10 +49,10 @@ export function statusUnion(types: EntityTypeDef[], groups: GroupDef[]): string[
 export type BulkChange =
 	/** set a key (undefined or null clears it) */
 	| { op: "set"; key: string; value: unknown }
-	/** add a link to a relation field (`linktext` as seen from the note being changed) */
-	| { op: "add-link"; key: string; linktext: string; multiple: boolean; labelled: boolean }
-	/** remove links whose path matches */
-	| { op: "remove-link"; key: string; matches: (linkpath: string) => boolean }
+	/** add a link to record `id` to a relation field */
+	| { op: "add-link"; key: string; id: string; multiple: boolean; labelled: boolean }
+	/** remove links whose target matches */
+	| { op: "remove-link"; key: string; matches: (id: string) => boolean }
 	| { op: "add-tags"; tags: string[] }
 	| { op: "remove-tags"; tags: string[] };
 
@@ -88,7 +88,7 @@ export function applyChange(fm: Record<string, unknown>, change: BulkChange): bo
 		}
 		case "add-link": {
 			const before = clone(fm[change.key]);
-			fm[change.key] = addLink(fm[change.key], change.linktext, { multiple: change.multiple, labelled: change.labelled });
+			fm[change.key] = addLink(fm[change.key], change.id, { multiple: change.multiple, labelled: change.labelled });
 			return !same(before, fm[change.key]);
 		}
 		case "remove-link": {

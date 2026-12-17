@@ -30,11 +30,12 @@ describe("checkField", () => {
 		expect(msgs(F("person", "role"), 42)).toEqual([]);
 	});
 
-	it("flags links to the wrong type, non-entities and bare names, with fixes", () => {
+	it("flags links to the wrong type and non-entities, with fixes", () => {
 		expect(msgs(F("person", "works_for"), "[[London]]")).toEqual(["error: “London” is a place, but Works for links to organisations. [Remove the link → null]"]);
 		expect(msgs(F("person", "knows"), ["[[Grace]]", "[[Acme]]"])).toEqual(['error: “Acme” is an organisation, but Knows links to people. [Remove the link → ["[[Grace]]"]]']);
 		expect(msgs(F("person", "works_for"), "[[Diary]]")).toEqual(["warning: “Diary” isn't an entity. Works for links to organisations. [Remove the link → null]"]);
-		expect(msgs(F("person", "works_for"), "Acme")).toEqual(['warning: “Acme” isn\'t written as a link, so Obsidian won\'t track it. [Make it a link → "[[Acme]]"]']);
+		// a bare value is a record ID, which is how relations are stored
+		expect(msgs(F("person", "works_for"), "Acme")).toEqual([]);
 		// "any entity" fields accept plain notes
 		expect(msgs(F("note", "about"), ["[[Diary]]", "[[Acme]]"])).toEqual([]);
 	});

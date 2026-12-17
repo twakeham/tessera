@@ -43,15 +43,15 @@ describe("bulk: applying changes", () => {
 	});
 
 	it("adds and removes links", () => {
-		const fm: Record<string, unknown> = { team: ["[[Ada]]"], owner: "[[Ada]]" };
-		expect(applyChange(fm, { op: "add-link", key: "team", linktext: "Grace", multiple: true, labelled: false })).toBe(true);
-		expect(fm.team).toEqual(["[[Ada]]", "[[Grace]]"]);
-		expect(applyChange(fm, { op: "add-link", key: "team", linktext: "grace", multiple: true, labelled: false })).toBe(false);
-		expect(applyChange(fm, { op: "add-link", key: "owner", linktext: "Grace", multiple: false, labelled: false })).toBe(true);
-		expect(fm.owner).toBe("[[Grace]]");
-		expect(applyChange(fm, { op: "remove-link", key: "team", matches: (p) => p === "Ada" })).toBe(true);
-		expect(fm.team).toEqual(["[[Grace]]"]);
-		expect(applyChange(fm, { op: "remove-link", key: "team", matches: (p) => p === "Nobody" })).toBe(false);
+		const fm: Record<string, unknown> = { team: ["rec_ada"], owner: "rec_ada" };
+		expect(applyChange(fm, { op: "add-link", key: "team", id: "rec_grace", multiple: true, labelled: false })).toBe(true);
+		expect(fm.team).toEqual(["rec_ada", "rec_grace"]);
+		expect(applyChange(fm, { op: "add-link", key: "team", id: "rec_grace", multiple: true, labelled: false })).toBe(false);
+		expect(applyChange(fm, { op: "add-link", key: "owner", id: "rec_grace", multiple: false, labelled: false })).toBe(true);
+		expect(fm.owner).toBe("rec_grace");
+		expect(applyChange(fm, { op: "remove-link", key: "team", matches: (p) => p === "rec_ada" })).toBe(true);
+		expect(fm.team).toEqual(["rec_grace"]);
+		expect(applyChange(fm, { op: "remove-link", key: "team", matches: (p) => p === "rec_nobody" })).toBe(false);
 		expect(applyChange(fm, { op: "remove-link", key: "absent", matches: () => true })).toBe(false);
 	});
 
@@ -77,7 +77,7 @@ describe("bulk: applying changes", () => {
 		expect(changeApplies({ op: "set", key: "status", value: "not-a-status" }, project, GROUPS)).toBe(false);
 		expect(changeApplies({ op: "set", key: "status", value: null }, person, GROUPS)).toBe(true);
 		expect(changeApplies({ op: "add-tags", tags: ["x"] }, person, GROUPS)).toBe(true);
-		expect(changeApplies({ op: "add-link", key: "team", linktext: "A", multiple: true, labelled: false }, project, GROUPS)).toBe(true);
+		expect(changeApplies({ op: "add-link", key: "team", id: "rec_a", multiple: true, labelled: false }, project, GROUPS)).toBe(true);
 	});
 
 	it("normalises set values by kind, describes changes and names copies", () => {

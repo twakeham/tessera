@@ -8,7 +8,7 @@ import { applyChange, type BulkChange } from "./bulk";
 import { writeDay } from "./calendarView";
 import { DateVal, FormulaError, isLink, rewriteRefs, toText, truthy, type FType, type FValue } from "./formula";
 import { isEmptyValue } from "./frontmatter";
-import { asArray, parseLink, toWikilink } from "./links";
+import { asArray, parseLink, toLinkRef } from "./links";
 import type { DateAdapter } from "./dates";
 import { joinPath } from "./paths";
 import { normaliseLayout, type FormLayout } from "./formLayout";
@@ -1544,7 +1544,7 @@ export function storedValue(field: WorkflowField, v: FValue, row: ViewRow, ctx: 
 			if (empty) return { value: isListValued(field.field!) ? [] : null };
 			const { paths, unknown } = targetPaths(v, row, ctx);
 			if (unknown.length) return { error: `No note called “${unknown[0]}”.` };
-			const links = paths.map((p) => toWikilink(linkText(p)));
+			const links = paths.map((p) => toLinkRef(linkText(p)));
 			return { value: isListValued(field.field!) ? links : (links[0] ?? null) };
 		}
 		default:
@@ -1914,7 +1914,7 @@ export function runSteps(wf: WorkflowDef, env: StepEnv): RunResult {
 		return r.value;
 	};
 	const addLink = (n: RunNote, fd: FieldDef, path: string) => {
-		applyChange(n.fm, { op: "add-link", key: fd.key, linktext: env.linkText(path), multiple: isListValued(fd), labelled: !!fd.labelled });
+		applyChange(n.fm, { op: "add-link", key: fd.key, id: env.linkText(path), multiple: isListValued(fd), labelled: !!fd.labelled });
 		sync(n);
 	};
 	/** The note a step acts on (null: one a Find notes step didn't find). */
@@ -1998,7 +1998,7 @@ export function runSteps(wf: WorkflowDef, env: StepEnv): RunResult {
 					applyChange(
 						note.fm,
 						s.op === "add"
-							? { op: "add-link", key: fd.key, linktext: env.linkText(p), multiple: isListValued(fd), labelled: !!fd.labelled }
+							? { op: "add-link", key: fd.key, id: env.linkText(p), multiple: isListValued(fd), labelled: !!fd.labelled }
 							: { op: "remove-link", key: fd.key, matches: (lp) => ctx.resolve(lp, note.path) === p },
 					);
 				sync(note);

@@ -120,25 +120,33 @@ describe("addLink / removeLink", () => {
 	});
 
 	it("appends to lists without duplicates and replaces single values", () => {
-		expect(addLink(["[[A]]"], "B", { multiple: true })).toEqual(["[[A]]", "[[B]]"]);
-		expect(addLink(["[[A]]"], "a", { multiple: true })).toEqual(["[[A]]"]);
-		expect(addLink(null, "B", { multiple: true })).toEqual(["[[B]]"]);
-		expect(addLink("[[A]]", "B", { multiple: false })).toBe("[[B]]");
-		expect(addLink([], "B", { multiple: true, labelled: true, label: "mentor" })).toEqual(["[[B|mentor]]"]);
-		expect(addLink([], "B", { multiple: true, labelled: true })).toEqual(["[[B]]"]);
+		expect(addLink(["rec_a"], "rec_b", { multiple: true })).toEqual(["rec_a", "rec_b"]);
+		expect(addLink(["rec_a"], "rec_a", { multiple: true })).toEqual(["rec_a"]);
+		expect(addLink(null, "rec_b", { multiple: true })).toEqual(["rec_b"]);
+		expect(addLink("rec_a", "rec_b", { multiple: false })).toBe("rec_b");
+		// re-linking a single link to the record it already has changes nothing, whatever form it was written in
+		expect(addLink("[[rec_b]]", "rec_b", { multiple: false })).toBe("[[rec_b]]");
+		expect(addLink({ id: "rec_b", label: "boss" }, "rec_b", { multiple: false, labelled: true, label: "peer" })).toEqual({ id: "rec_b", label: "peer" });
+		expect(addLink([], "rec_b", { multiple: true, labelled: true, label: "mentor" })).toEqual([{ id: "rec_b", label: "mentor" }]);
+		expect(addLink([], "rec_b", { multiple: true, labelled: true })).toEqual(["rec_b"]);
+		// links written by the plugin count as duplicates too
+		expect(addLink(["[[rec_a]]"], "rec_a", { multiple: true })).toEqual(["[[rec_a]]"]);
 	});
 
 	it("allows the same target with different labels but not the same label twice", () => {
-		expect(addLink(["[[B|mentor]]"], "B", { multiple: true, labelled: true, label: "friend" })).toEqual(["[[B|mentor]]", "[[B|friend]]"]);
-		expect(addLink(["[[B|mentor]]"], "B", { multiple: true, labelled: true, label: "mentor" })).toEqual(["[[B|mentor]]"]);
+		const mentor = { id: "rec_b", label: "mentor" };
+		expect(addLink([mentor], "rec_b", { multiple: true, labelled: true, label: "friend" })).toEqual([mentor, { id: "rec_b", label: "friend" }]);
+		expect(addLink([mentor], "rec_b", { multiple: true, labelled: true, label: "mentor" })).toEqual([mentor]);
 	});
 
 	it("removes matching links from lists, labelled lists and single values", () => {
-		const isB = (p: string) => p === "B";
-		expect(removeLink(["[[A]]", "[[B]]"], isB)).toEqual(["[[A]]"]);
-		expect(removeLink(["[[B|mentor]]", "[[A|friend]]"], isB)).toEqual(["[[A|friend]]"]);
-		expect(removeLink([{ target: "[[B]]", label: "x" }, { target: "[[A]]" }], isB)).toEqual([{ target: "[[A]]" }]);
-		expect(removeLink("[[B|Bee]]", isB)).toBeNull();
-		expect(removeLink("[[A]]", isB)).toBe("[[A]]");
+		const isB = (p: string) => p === "rec_b";
+		expect(removeLink(["rec_a", "rec_b"], isB)).toEqual(["rec_a"]);
+		expect(removeLink([{ id: "rec_b", label: "mentor" }, { id: "rec_a", label: "friend" }], isB)).toEqual([{ id: "rec_a", label: "friend" }]);
+		expect(removeLink("rec_b", isB)).toBeNull();
+		expect(removeLink("rec_a", isB)).toBe("rec_a");
+		// and the plugin's forms
+		expect(removeLink(["[[rec_b|mentor]]", "[[rec_a|friend]]"], isB)).toEqual(["[[rec_a|friend]]"]);
+		expect(removeLink([{ target: "[[rec_b]]", label: "x" }, { target: "[[rec_a]]" }], isB)).toEqual([{ target: "[[rec_a]]" }]);
 	});
 });

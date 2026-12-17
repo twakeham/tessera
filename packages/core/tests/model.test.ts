@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { subtitleOf, valueDisplay } from "../src/model/card";
 import { isoDateAdapter } from "../src/model/dates";
 import { buildFrontmatter, defaultFieldValue, fieldDisplay, fromFormFields, mergeFrontmatter, toFormFields, toYamlValue } from "../src/model/frontmatter";
-import { asArray, parseLabelledEntry, parseLink, toLabelledWikilink, toWikilink } from "../src/model/links";
+import { asArray, parseLabelledEntry, parseLink, toLabelledRef, toLinkRef } from "../src/model/links";
 import { CRM_PACK, STARTER_PACK, installPack, parsePack } from "../src/model/packs";
 import { propertyTypeFor, propertyTypes } from "../src/model/propertyTypes";
 import { DEFAULT_FOLDER_PATTERN, effectiveFolderPattern, expandFolderPattern, joinPath, resolveEntityFolder, sanitizeFileName, uniquePath, unknownPlaceholders } from "../src/model/paths";
@@ -262,12 +262,12 @@ describe("paths", () => {
 });
 
 describe("links", () => {
-	it("formats wikilinks", () => {
-		expect(toWikilink("Waterdeep")).toBe("[[Waterdeep]]");
-		expect(toWikilink("Places/Waterdeep", "Waterdeep")).toBe("[[Places/Waterdeep|Waterdeep]]");
+	it("stores a relation as the target record's ID", () => {
+		expect(toLinkRef("rec_waterdeep")).toBe("rec_waterdeep");
 	});
 
-	it("parses wikilinks, markdown links and bare names", () => {
+	it("parses record IDs, and the plugin's wikilinks, markdown links and bare names", () => {
+		expect(parseLink("rec_waterdeep")).toEqual({ path: "rec_waterdeep" });
 		expect(parseLink("[[Waterdeep]]")).toEqual({ path: "Waterdeep", subpath: undefined, display: undefined });
 		expect(parseLink("[[A/B#Heading|Alias]]")).toEqual({ path: "A/B", subpath: "#Heading", display: "Alias" });
 		expect(parseLink("[City](Places/Water%20deep.md)")).toEqual({ path: "Places/Water deep", display: "City" });
@@ -277,7 +277,11 @@ describe("links", () => {
 		expect(parseLink("[[broken")).toBeNull();
 	});
 
-	it("parses labelled entries (alias form and legacy object form)", () => {
+	it("parses labelled entries ({ id, label }, and the plugin's alias and object forms)", () => {
+		expect(parseLabelledEntry({ id: "rec_vex", label: "rival" })).toEqual({ link: { path: "rec_vex" }, label: "rival" });
+		expect(parseLabelledEntry({ id: "rec_vex", label: " " })).toEqual({ link: { path: "rec_vex" }, label: undefined });
+		expect(parseLabelledEntry("rec_vex")).toEqual({ link: { path: "rec_vex" }, label: undefined });
+		expect(parseLabelledEntry({ id: " ", label: "x" })).toBeNull();
 		expect(parseLabelledEntry("[[Vex|rival]]")).toEqual({ link: { path: "Vex", subpath: undefined, display: "rival" }, label: "rival" });
 		expect(parseLabelledEntry({ target: "[[Vex]]", label: "rival" })).toEqual({
 			link: { path: "Vex", subpath: undefined, display: undefined },
@@ -287,10 +291,11 @@ describe("links", () => {
 		expect(parseLabelledEntry({ label: "x" })).toBeNull();
 	});
 
-	it("formats labelled wikilinks safely", () => {
-		expect(toLabelledWikilink("Vex", "rival")).toBe("[[Vex|rival]]");
-		expect(toLabelledWikilink("Vex", " ")).toBe("[[Vex]]");
-		expect(toLabelledWikilink("Vex", "[old|friend]")).toBe("[[Vex|oldfriend]]");
+	it("stores labelled relations as { id, label }, tidying the label", () => {
+		expect(toLabelledRef("rec_vex", "rival")).toEqual({ id: "rec_vex", label: "rival" });
+		expect(toLabelledRef("rec_vex", " ")).toBe("rec_vex");
+		expect(toLabelledRef("rec_vex")).toBe("rec_vex");
+		expect(toLabelledRef("rec_vex", "[old|friend]")).toEqual({ id: "rec_vex", label: "oldfriend" });
 	});
 
 	it("normalises to arrays", () => {
@@ -306,18 +311,18 @@ describe("frontmatter", () => {
 			name: "Ada",
 			status: "active",
 			tags: ["vip"],
-			fields: { role: "CTO", works_for: "Acme", knows: [{ target: "Grace", label: "mentor" }], email: "ada@example.com" },
+			fields: { role: "CTO", works_for: "rec_acme", knows: [{ target: "rec_grace", label: "mentor" }], email: "ada@example.com" },
 		});
 		expect(fm).toEqual({
 			entity: "person",
 			status: "active",
 			role: "CTO",
-			works_for: "[[Acme]]",
+			works_for: "rec_acme",
 			based_in: null,
 			email: "ada@example.com",
 			phone: null,
 			birthday: null,
-			knows: ["[[Grace|mentor]]"],
+			knows: [{ id: "rec_grace", label: "mentor" }],
 			related: [],
 			tags: ["vip"],
 		});
@@ -341,9 +346,9 @@ describe("frontmatter", () => {
 		expect(toYamlValue(f("boolean"), null)).toBe(false);
 		expect(toYamlValue(f("boolean"), "true")).toBe(true);
 		expect(toYamlValue(f("url"), " https://x.y ")).toBe("https://x.y");
-		expect(toYamlValue(f("relation"), "A")).toBe("[[A]]");
-		expect(toYamlValue(f("relation", { multiple: true }), ["A", "B"])).toEqual(["[[A]]", "[[B]]"]);
-		expect(toYamlValue(f("relation", { labelled: true }), [{ target: "A", label: "boss" }])).toEqual(["[[A|boss]]"]);
+		expect(toYamlValue(f("relation"), "rec_a")).toBe("rec_a");
+		expect(toYamlValue(f("relation", { multiple: true }), ["rec_a", "rec_b"])).toEqual(["rec_a", "rec_b"]);
+		expect(toYamlValue(f("relation", { labelled: true }), [{ target: "rec_a", label: "boss" }, { target: "rec_b", label: "" }])).toEqual([{ id: "rec_a", label: "boss" }, "rec_b"]);
 		expect(toYamlValue(f("relation", { labelled: true }), null)).toEqual([]);
 	});
 
@@ -583,16 +588,16 @@ describe("settings", () => {
 describe("create dialog values ↔ form controls", () => {
 	const person = STARTER_PACK.types.find((t) => t.key === "person")!;
 	const project = STARTER_PACK.types.find((t) => t.key === "project")!;
-	it("relations become wikilinks for the controls, and link texts again for creating", () => {
-		const dialog = { role: "CTO", works_for: "Org/Acme", knows: [{ target: "Grace", label: "friend" }, { target: "Alan", label: "" }] };
+	it("relations become stored relations for the controls, and record IDs again for creating", () => {
+		const dialog = { role: "CTO", works_for: "rec_acme", knows: [{ target: "rec_grace", label: "friend" }, { target: "rec_alan", label: "" }] };
 		const form = toFormFields(person, dialog);
-		expect(form).toEqual({ role: "CTO", works_for: "[[Org/Acme]]", knows: ["[[Grace|friend]]", "[[Alan]]"] });
-		expect(fromFormFields(person, form)).toEqual({ role: "CTO", works_for: "Org/Acme", knows: [{ target: "Grace", label: "friend" }, { target: "Alan", label: "" }] });
+		expect(form).toEqual({ role: "CTO", works_for: "rec_acme", knows: [{ id: "rec_grace", label: "friend" }, "rec_alan"] });
+		expect(fromFormFields(person, form)).toEqual({ role: "CTO", works_for: "rec_acme", knows: [{ target: "rec_grace", label: "friend" }, { target: "rec_alan", label: "" }] });
 		// a multi-link field stays a list; an empty link field is left out of the controls' values
-		expect(toFormFields(project, { team: ["Ada", "Grace"], owner: null })).toEqual({ team: ["[[Ada]]", "[[Grace]]"], owner: null });
-		expect(fromFormFields(project, { team: ["[[Ada]]"], owner: "[[Ada]]", client: null })).toEqual({ team: ["Ada"], owner: "Ada", client: null });
-		// round trip into the note's frontmatter
+		expect(toFormFields(project, { team: ["rec_ada", "rec_grace"], owner: null })).toEqual({ team: ["rec_ada", "rec_grace"], owner: null });
+		expect(fromFormFields(project, { team: ["rec_ada"], owner: "rec_ada", client: null })).toEqual({ team: ["rec_ada"], owner: "rec_ada", client: null });
+		// round trip into the record's fields
 		const fm = buildFrontmatter(person, { name: "Ada", status: "active", tags: [], fields: fromFormFields(person, form) });
-		expect([fm.works_for, fm.knows]).toEqual(["[[Org/Acme]]", ["[[Grace|friend]]", "[[Alan]]"]]);
+		expect([fm.works_for, fm.knows]).toEqual(["rec_acme", [{ id: "rec_grace", label: "friend" }, "rec_alan"]]);
 	});
 });

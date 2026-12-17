@@ -225,8 +225,8 @@ describe("form workflows", () => {
 		expect(res.changes).toEqual([]);
 		const made = res.others.find((o) => o.created)!;
 		expect(made.path).toBe("Sessions/2026-11-12 We met..md");
-		expect(made.fm).toMatchObject({ date: "2026-11-12", campaign: "[[Dragons]]", attendees: ["[[Ann]]"] });
-		expect(res.others.find((o) => o.path === "Dragons.md")).toMatchObject({ changes: [{ key: "current", after: "[[Sessions/2026-11-12 We met.]]" }], adds: [{ text: "- We met.", where: "end" }] });
+		expect(made.fm).toMatchObject({ date: "2026-11-12", campaign: "Dragons", attendees: ["Ann"] });
+		expect(res.others.find((o) => o.path === "Dragons.md")).toMatchObject({ changes: [{ key: "current", after: "Sessions/2026-11-12 We met." }], adds: [{ text: "- We met.", where: "end" }] });
 		// No campaign picked: the steps on it are skipped.
 		const none = runSteps(w, { ctx, row: stand, linkText, place, noNote: true, form: formAnswers(LOG_FORM, { ...VALUES, people: [], campaign: null }, ctx, linkText) });
 		expect(none.error).toBeUndefined();

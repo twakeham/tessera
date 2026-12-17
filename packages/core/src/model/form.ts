@@ -1,6 +1,6 @@
 import type { DateAdapter } from "./dates";
 import { defaultFieldValue, isEmptyValue, mergeFrontmatter, toYamlValue } from "./frontmatter";
-import { asArray, parseLabelledEntry, parseLink, toWikilink } from "./links";
+import { asArray, parseLabelledEntry, parseLink } from "./links";
 import { evalWhen, todayDays, typeHiddenFields, whenText } from "./formConditions";
 import { ruleMessages, type RuleContext } from "./rules";
 import { COMMON_KEYS, isCalculated, isListValued, statusesFor, storedFields, typeMatchesTarget, type EntityTypeDef, type FieldDef, type FieldKind, type GroupDef } from "./types";
@@ -82,11 +82,6 @@ function checkLinks(key: string, label: string, raw: unknown, opts: { list: bool
 			return;
 		}
 		const path = parsed.link.path;
-		if (typeof entry === "string" && !isWrappedLink(entry)) {
-			const fixed = toWikilink(path);
-			const value = Array.isArray(raw) ? raw.map((v, j) => (j === i ? fixed : v)) : fixed;
-			out.push({ key, link: path, severity: "warning", message: `${quote(entry)} isn't written as a link, so Obsidian won't track it.`, fix: { label: "Make it a link", value } });
-		}
 		const info = ctx.resolve(path);
 		if (!info || !restricted) return;
 		const name = path.split("/").pop() ?? path;

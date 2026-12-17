@@ -1,4 +1,4 @@
-import { asArray, parseLabelledEntry, parseLink, toLabelledWikilink, toWikilink } from "./links";
+import { asArray, parseLabelledEntry, parseLink, toLabelledRef, toLinkRef } from "./links";
 import { COMMON_KEYS, type EntityTypeDef, type FieldDef } from "./types";
 
 /** One relationship link written in a source note's frontmatter. */
@@ -163,15 +163,17 @@ export function removeLink(value: unknown, matches: (linkpath: string) => boolea
 }
 
 /**
- * Add a link to a frontmatter value. Multiple fields get the link appended (no duplicates);
- * single fields are replaced. Labelled fields store "[[Target|label]]".
+ * Add a link to record `id` to a stored relation value. Multiple fields get it appended (no duplicates); single fields
+ * are replaced. Labelled fields store `{ id, label }`.
  */
-export function addLink(value: unknown, linktext: string, opts: { multiple: boolean; labelled?: boolean; label?: string }): unknown {
-	const entry = opts.labelled ? toLabelledWikilink(linktext, opts.label) : toWikilink(linktext);
-	if (!opts.multiple) return entry;
+export function addLink(value: unknown, id: string, opts: { multiple: boolean; labelled?: boolean; label?: string }): unknown {
+	const entry = opts.labelled ? toLabelledRef(id, opts.label) : toLinkRef(id);
+	const same = (p: string) => p.toLowerCase() === id.toLowerCase();
+	const sameLabel = (v: unknown) => (parseLabelledEntry(v)?.label ?? "") === (opts.label?.trim() ?? "");
+	// A single link already to this record (and label) is kept as it is.
+	if (!opts.multiple) return entryMatches(value, same) && (!opts.labelled || sameLabel(value)) ? value : entry;
 	const list = asArray(value);
-	const same = (p: string) => p.toLowerCase() === linktext.toLowerCase();
 	if (!opts.labelled && list.some((v) => entryMatches(v, same))) return list;
-	if (opts.labelled && list.some((v) => entryMatches(v, same) && (parseLabelledEntry(v)?.label ?? "") === (opts.label?.trim() ?? ""))) return list;
+	if (opts.labelled && list.some((v) => entryMatches(v, same) && sameLabel(v))) return list;
 	return [...list, entry];
 }

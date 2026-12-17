@@ -223,9 +223,9 @@ describe("values and steps", () => {
 		expect(sv("due", "2026-12-01")).toEqual({ value: "2026-12-01" });
 		expect(sv("labels", ["Bug", "feature"])).toEqual({ value: ["bug", "feature"] });
 		expect(sv("alive", 0)).toEqual({ value: false });
-		expect(sv("project", "Zeus")).toEqual({ value: "[[Zeus]]" });
-		expect(sv("project", [{ path: "Apollo.md", linktext: "Apollo", name: "Apollo" }])).toEqual({ value: "[[Apollo]]" });
-		expect(sv("people", ["Apollo", "Zeus"])).toEqual({ value: ["[[Apollo]]", "[[Zeus]]"] });
+		expect(sv("project", "Zeus")).toEqual({ value: "Zeus" });
+		expect(sv("project", [{ path: "Apollo.md", linktext: "Apollo", name: "Apollo" }])).toEqual({ value: "Apollo" });
+		expect(sv("people", ["Apollo", "Zeus"])).toEqual({ value: ["Apollo", "Zeus"] });
 		expect(sv("project", "Nobody")).toEqual({ error: "No note called “Nobody”." });
 		expect(sv("due", null)).toEqual({ value: null });
 	});
@@ -246,7 +246,7 @@ describe("values and steps", () => {
 			r,
 		);
 		expect(res.error).toBeUndefined();
-		expect(res.fm).toMatchObject({ completed: "2026-11-06", estimate: 6, priority: "High", tags: ["shipped"], people: ["[[Zeus]]"], status: "done" });
+		expect(res.fm).toMatchObject({ completed: "2026-11-06", estimate: 6, priority: "High", tags: ["shipped"], people: ["Zeus"], status: "done" });
 		expect(res.changes.map((c) => c.key).sort()).toEqual(["completed", "estimate", "people", "priority", "status", "tags"]);
 		expect(res.notices).toEqual(["Write docs done on 6 Nov (6 h)"]);
 		expect(r.frontmatter.estimate).toBe(3);
@@ -282,7 +282,7 @@ describe("values and steps", () => {
 		expect(workflowProblems(any, ctx)).toEqual([]);
 		const task = run(any, r);
 		expect(task.error).toBeUndefined();
-		expect(task.fm).toMatchObject({ estimate: null, people: ["[[Zeus]]"], status: "done" });
+		expect(task.fm).toMatchObject({ estimate: null, people: ["Zeus"], status: "done" });
 		expect(task.fm).not.toHaveProperty("budget");
 		const project = run(any, ROWS[0]);
 		expect(project.error).toBeUndefined();
@@ -373,7 +373,7 @@ describe("fixed values", () => {
 			r,
 		);
 		expect(res.error).toBeUndefined();
-		expect(res.fm).toMatchObject({ priority: "High", labels: ["bug"], estimate: 8, alive: false, due: "2026-11-13", project: "[[Zeus]]", people: ["[[Apollo]]"] });
+		expect(res.fm).toMatchObject({ priority: "High", labels: ["bug"], estimate: 8, alive: false, due: "2026-11-13", project: "Zeus", people: ["Apollo"] });
 	});
 
 	it("report fixed values that don't fit", () => {
@@ -440,7 +440,7 @@ describe("create a note", () => {
 		expect(res.changes).toEqual([]);
 		expect(res.others).toHaveLength(1);
 		expect(res.others[0]).toMatchObject({ path: "Tasks/Apollo kickoff.md", name: "Apollo kickoff", created: { type: "task", template: true, open: "no" } });
-		expect(res.others[0].fm).toEqual({ priority: "High", due: "2026-11-07", project: "[[Apollo]]", estimate: 5 });
+		expect(res.others[0].fm).toEqual({ priority: "High", due: "2026-11-07", project: "Apollo", estimate: 5 });
 		expect(res.notices).toEqual(["Apollo kickoff for High"]);
 	});
 
@@ -448,7 +448,7 @@ describe("create a note", () => {
 		const w = wf({ scope: ["task"], steps: [{ kind: "create", type: "project", name: "", fields: [], link: { dir: "to-new", field: "project" }, template: false, open: "tab", exists: "new", as: "P" }] });
 		const res = runP(w, ROWS[2]);
 		expect(res.others[0].path).toBe("Tasks/New project.md");
-		expect(res.changes).toEqual([{ key: "project", before: "[[Apollo]]", after: "[[Tasks/New project]]" }]);
+		expect(res.changes).toEqual([{ key: "project", before: "[[Apollo]]", after: "Tasks/New project" }]);
 	});
 
 	it("use the existing note, or stop the run", () => {
@@ -1238,8 +1238,8 @@ describe("once for the whole selection", () => {
 		expect(res.changes).toEqual([]);
 		expect(res.others.map((o) => [o.path, o.created ? "new" : "changed", o.fm.estimate, o.fm.project])).toEqual([
 			["New/Review of 2 tasks.md", "new", undefined, undefined],
-			["Plan.md", "changed", 3, "[[New/Review of 2 tasks]]"],
-			["Build.md", "changed", 6, "[[New/Review of 2 tasks]]"],
+			["Plan.md", "changed", 3, "New/Review of 2 tasks"],
+			["Build.md", "changed", 6, "New/Review of 2 tasks"],
 		]);
 		expect(res.notices).toEqual(["Plan, Build"]);
 		expect(runReach(res)).toEqual({ changed: 2, created: 1 });

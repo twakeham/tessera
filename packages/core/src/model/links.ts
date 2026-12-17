@@ -1,6 +1,12 @@
-/** Format a link target as a frontmatter wikilink string. */
-export function toWikilink(linktext: string, display?: string): string {
-	return display && display !== linktext ? `[[${linktext}|${display}]]` : `[[${linktext}]]`;
+/**
+ * How a relation is stored in a record's fields: the target record's ID ("rec_42"), or, in a labelled relation with a
+ * label, `{ id, label }`. A field holding several stores a list of them.
+ */
+export type LinkRef = string | { id: string; label: string };
+
+/** A relation to record `id`, as stored. */
+export function toLinkRef(id: string): string {
+	return id;
 }
 
 export interface ParsedLink {
@@ -12,8 +18,9 @@ export interface ParsedLink {
 const WIKILINK_RE = /^\s*\[\[([^\]|#]*)(#[^\]|]*)?(?:\|([^\]]*))?\]\]\s*$/;
 
 /**
- * Parse a frontmatter value that may be a wikilink ("[[Target|Alias]]"),
- * a markdown link ("[x](Target.md)") or a bare note name.
+ * Parse a stored relation value: a record ID. Also reads the Obsidian plugin's forms, for importing its packs and data:
+ * a wikilink ("[[Target|Alias]]"), a markdown link ("[x](Target.md)") or a bare note name. The ID (or note name) is
+ * the result's `path`.
  */
 export function parseLink(value: unknown): ParsedLink | null {
 	if (typeof value !== "string") return null;
@@ -42,25 +49,25 @@ export interface LabelledLink {
 	label?: string;
 }
 
-/** Strip characters that would break a wikilink alias. */
+/** Tidy a relation's label (trimmed; the characters that broke the plugin's wikilink aliases removed). */
 export function cleanLabel(label: string): string {
 	return label.replace(/[|[\]]/g, "").trim();
 }
 
-/** Format a labelled relationship as a wikilink whose alias is the label: "[[Vex|rival]]". */
-export function toLabelledWikilink(linktext: string, label?: string): string {
+/** A labelled relation to record `id`, as stored: `{ id, label }`, or just the ID without a label. */
+export function toLabelledRef(id: string, label?: string): LinkRef {
 	const l = label ? cleanLabel(label) : "";
-	return l ? `[[${linktext}|${l}]]` : `[[${linktext}]]`;
+	return l ? { id, label: l } : id;
 }
 
 /**
- * Read a labelled relation entry. The label is the link alias: "[[Vex|rival]]".
- * The legacy object form { target: "[[Vex]]", label: "rival" } is also accepted.
+ * Read a labelled relation entry: `{ id, label }` or a bare ID. Also reads the plugin's forms: a wikilink whose alias
+ * is the label ("[[Vex|rival]]") and the older `{ target: "[[Vex]]", label: "rival" }`.
  */
 export function parseLabelledEntry(value: unknown): { link: ParsedLink; label?: string } | null {
 	if (value && typeof value === "object" && !Array.isArray(value)) {
 		const v = value as Record<string, unknown>;
-		const link = parseLink(v.target);
+		const link = typeof v.id === "string" ? (v.id.trim() ? { path: v.id.trim() } : null) : parseLink(v.target);
 		if (!link) return null;
 		const label = typeof v.label === "string" && v.label.trim() ? v.label.trim() : undefined;
 		return { link, label };

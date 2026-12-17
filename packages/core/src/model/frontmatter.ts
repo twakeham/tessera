@@ -1,4 +1,4 @@
-import { parseLabelledEntry, toLabelledWikilink, toWikilink } from "./links";
+import { parseLabelledEntry, toLabelledRef, toLinkRef, type LinkRef } from "./links";
 import { COMMON_KEYS, isCalculated, isListValued, type EntityTypeDef, type FieldDef } from "./types";
 
 export interface LabelledValue {
@@ -12,7 +12,7 @@ export interface EntityFormValues {
 	name: string;
 	status: string;
 	tags: string[];
-	/** Relation values are link texts (as produced by metadataCache.fileToLinktext). */
+	/** Relation values are target record IDs. */
 	fields: Record<string, FieldValue>;
 }
 
@@ -37,12 +37,12 @@ export function toYamlValue(field: FieldDef, value: FieldValue | undefined): unk
 		case "relation": {
 			const arr = (Array.isArray(value) ? value : [value]) as (string | LabelledValue)[];
 			const out = arr
-				.map((v) => {
-					if (typeof v === "string") return v.trim() ? toWikilink(v.trim()) : null;
+				.map((v): LinkRef | null => {
+					if (typeof v === "string") return v.trim() ? toLinkRef(v.trim()) : null;
 					if (!v.target) return null;
-					return field.labelled ? toLabelledWikilink(v.target, v.label) : toWikilink(v.target);
+					return field.labelled ? toLabelledRef(v.target, v.label) : toLinkRef(v.target);
 				})
-				.filter((v): v is string => v !== null);
+				.filter((v): v is LinkRef => v !== null);
 			return isListValued(field) ? out : (out[0] ?? null);
 		}
 		case "list":
@@ -114,8 +114,8 @@ export function fieldDisplay(value: FieldValue | undefined): string {
 }
 
 /**
- * The create dialog's field values (relations as link texts, see `EntityFormValues`) as the properties form's
- * controls hold them: relations as frontmatter wikilinks, a list when the field holds several.
+ * The create dialog's field values (relations as record IDs, see `EntityFormValues`) as the properties form's
+ * controls hold them: relations as stored (`LinkRef`), a list when the field holds several.
  */
 export function toFormFields(type: EntityTypeDef, fields: Record<string, FieldValue>): Record<string, unknown> {
 	const out: Record<string, unknown> = { ...fields };
@@ -128,7 +128,7 @@ export function toFormFields(type: EntityTypeDef, fields: Record<string, FieldVa
 	return out;
 }
 
-/** The reverse of `toFormFields`: wikilinks back to link texts (labelled fields: `{ target, label }`). */
+/** The reverse of `toFormFields`: stored relations back to record IDs (labelled fields: `{ target, label }`). */
 export function fromFormFields(type: EntityTypeDef, fields: Record<string, unknown>): Record<string, FieldValue> {
 	const out: Record<string, FieldValue> = {};
 	for (const [k, v] of Object.entries(fields)) {
