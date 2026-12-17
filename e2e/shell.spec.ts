@@ -39,7 +39,7 @@ test("signing in opens the workspace, and an app shows its types and records", a
 
 	await sidebar.getByRole("link", { name: /^Projects/ }).click();
 	await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
-	await expect(page.locator(".ts-record-list li").first()).toBeVisible();
+	await expect(page.locator(".ts-table tbody tr").first()).toBeVisible();
 	expect(errors).toEqual([]);
 });
 

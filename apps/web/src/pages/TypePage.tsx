@@ -1,36 +1,45 @@
-import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
+import { useState } from "react";
 import { Icon } from "../components/Icon";
-import { appQuery, recordsQuery } from "../lib/api";
+import { RecordTable } from "../components/table/RecordTable";
+import { useAppData } from "../lib/records";
 
 const route = getRouteApi("/authed/a/$app/t/$type");
 
-/** One type's records. */
+/** One type's records: a search box, New, and the table. */
 export function TypePage() {
 	const { app: appId, type: typeKey } = route.useParams();
-	const app = useQuery(appQuery(appId)).data;
-	const records = useQuery(recordsQuery(appId));
-	const type = app?.definition.types.find((t) => t.key === typeKey);
-	if (!app) return null;
+	return <TypeRecords key={`${appId}/${typeKey}`} appId={appId} typeKey={typeKey} />;
+}
+
+function TypeRecords({ appId, typeKey }: { appId: string; typeKey: string }) {
+	const { data, error } = useAppData(appId);
+	const [search, setSearch] = useState("");
+	const [adding, setAdding] = useState(false);
+	if (error) return <p className="ts-error ts-pad">{error.message}</p>;
+	if (!data) return null;
+	const type = data.app.definition.types.find((t) => t.key === typeKey);
 	if (!type) return <p className="ts-muted ts-pad">This app has no “{typeKey}” type.</p>;
-	const rows = (records.data ?? []).filter((r) => r.type === type.key).sort((x, y) => x.name.localeCompare(y.name));
+	const count = data.rows.filter((r) => r.type.key === type.key).length;
 
 	return (
 		<div className="ts-type">
 			<header className="ts-type-head">
 				<Icon name={type.icon} size={20} color={type.color} />
 				<h1>{type.plural || type.name}</h1>
-				{records.data && <span className="ts-faint">{rows.length}</span>}
+				<span className="ts-faint">{count}</span>
+				<div className="ts-type-tools">
+					<label className="ts-search">
+						<Icon name="search" size={14} className="ts-faint" />
+						<input type="search" placeholder="Search" aria-label={`Search ${(type.plural || type.name).toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} />
+					</label>
+					<button type="button" className="ts-btn is-primary" onClick={() => setAdding(true)}>
+						<Icon name="plus" size={14} />
+						New {type.name.toLowerCase()}
+					</button>
+				</div>
 			</header>
-			{records.isError && <p className="ts-error">{records.error.message}</p>}
-			<ul className="ts-record-list">
-				{rows.map((r) => (
-					<li key={r.id}>
-						<span>{r.name}</span>
-						{r.status && <span className="ts-faint">{r.status}</span>}
-					</li>
-				))}
-			</ul>
+			<RecordTable type={type} data={data} search={search} adding={adding} onAdded={() => setAdding(false)} />
 		</div>
 	);
 }

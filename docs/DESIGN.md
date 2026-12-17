@@ -128,9 +128,15 @@ To settle before or while building the area concerned:
      - an app page with a sidebar of types by group, with record counts.
 
      Routing is TanStack Router (code-based routes) and data is TanStack Query. Icons are Lucide, loaded as one chunk the first time one is shown.
-   - **The table and record page:**
-     - one type's records through the core's `runView`, with inline editing;
-     - a record page at its own URL, built from the type's form layout, with links in both directions.
+   - **The table** ✅: one type's records through the core's `runView`, with every field as a column.
+     - Sort by clicking a header (Shift adds a level); search by name.
+     - Edit in place: text, long text, numbers (read back in the field's format), dates, checkboxes, choices, statuses, tags and relations (a picker of the records the field can link to).
+     - The core's problems (required fields, rules, wrong values) show under the cell.
+     - **New** adds a record with the type's defaults; deleting offers Undo.
+     - Changes show at once and are put back if the server turns them down.
+
+     Dates use dayjs in place of the plugin's moment.js.
+   - **The record page:** at its own URL, built from the type's form layout, with links in both directions.
 
    The UI is deliberately lean: no component library, CSS variables named like the plugin's, and light and dark themes that follow the system. The plugin's richer pieces are ported later.
 4. Then detailed design area by area, starting with the open questions the spike runs into.

@@ -15,6 +15,7 @@
 		"@tanstack/react-router": "^1.171.0",
 		"@tessera/core": "workspace:*",
 		"better-auth": "^1.7.30",
+		"dayjs": "^1.11.23",
 		"lucide-react": "^1.93.0",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1"
