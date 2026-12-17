@@ -1,29 +1,598 @@
-:root {
-	color-scheme: light dark;
-	font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-	line-height: 1.5;
+/* The app's own styles, on the tokens in theme.css. */
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+	height: 100%;
 }
 
 body {
 	margin: 0;
+	font-family: var(--font-interface);
+	font-size: var(--font-ui-small);
+	line-height: 1.5;
+	color: var(--text-normal);
+	background: var(--background-primary);
 }
+
+h1,
+h2 {
+	margin: 0;
+	line-height: var(--line-height-tight);
+}
+
+a {
+	color: var(--text-accent);
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+.ts-muted {
+	color: var(--text-muted);
+}
+
+.ts-faint {
+	color: var(--text-faint);
+}
+
+.ts-error {
+	color: var(--text-error);
+}
+
+.ts-pad {
+	padding: var(--size-4-6);
+}
+
+.ts-icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+}
+
+/* Buttons and fields */
+
+.ts-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--size-4-2);
+	height: var(--input-height);
+	padding: 0 var(--size-4-4);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--input-radius);
+	background: var(--interactive-normal);
+	font-weight: var(--font-medium);
+	cursor: pointer;
+}
+
+.ts-btn:hover {
+	background: var(--interactive-hover);
+}
+
+.ts-btn.is-primary {
+	border-color: transparent;
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.ts-btn.is-primary:hover {
+	background: var(--interactive-accent-hover);
+}
+
+.ts-btn:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.ts-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-s);
+	background: none;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.ts-icon-btn:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.ts-field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	font-weight: var(--font-medium);
+}
+
+.ts-field input {
+	height: var(--input-height);
+	padding: 0 var(--size-4-2);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--input-radius);
+	background: var(--background-modifier-form-field);
+	font-weight: var(--font-normal);
+}
+
+.ts-field input:focus,
+.ts-btn:focus-visible,
+.ts-icon-btn:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 1px;
+}
+
+/* Sign-in */
+
+.ts-auth {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 100%;
+	padding: var(--size-4-6);
+	background: var(--background-secondary);
+}
+
+.ts-auth-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-4);
+	width: 100%;
+	max-width: 360px;
+	padding: var(--size-4-8);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-l);
+	background: var(--background-primary);
+	box-shadow: var(--shadow-s);
+}
+
+.ts-auth-card h1 {
+	font-size: var(--font-ui-large);
+}
+
+.ts-auth-card .ts-error {
+	margin: 0;
+}
+
+.ts-auth-brand {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	font-weight: var(--font-semibold);
+	color: var(--text-muted);
+}
+
+.ts-auth-alt {
+	margin: 0;
+	color: var(--text-muted);
+	text-align: center;
+}
+
+/* The page frame and top bar */
+
+.ts-page {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+
+.ts-topbar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--size-4-2);
+	height: var(--header-height);
+	padding: 0 var(--size-4-3);
+	border-bottom: 1px solid var(--background-modifier-border);
+	background: var(--background-primary);
+}
+
+.ts-brand {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-4-1) var(--size-4-2);
+	border-radius: var(--radius-s);
+	color: var(--text-normal);
+	font-weight: var(--font-semibold);
+	text-decoration: none;
+}
+
+.ts-brand:hover {
+	background: var(--background-modifier-hover);
+}
+
+/* A small tiled square: the Tessera mark. */
+.ts-brand-mark {
+	width: 18px;
+	height: 18px;
+	border-radius: var(--radius-s);
+	background:
+		linear-gradient(var(--interactive-accent), var(--interactive-accent)) 0 0 / 8px 8px no-repeat,
+		linear-gradient(var(--color-cyan), var(--color-cyan)) 10px 0 / 8px 8px no-repeat,
+		linear-gradient(var(--color-orange), var(--color-orange)) 0 10px / 8px 8px no-repeat,
+		linear-gradient(var(--interactive-accent), var(--interactive-accent)) 10px 10px / 8px 8px no-repeat;
+	opacity: 0.9;
+}
+
+.ts-crumb-sep {
+	color: var(--text-faint);
+}
+
+.ts-app-switch {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	height: 30px;
+	padding: 0 var(--size-4-2);
+	border: 0;
+	border-radius: var(--radius-s);
+	background: none;
+	font-weight: var(--font-semibold);
+	cursor: pointer;
+}
+
+.ts-app-switch:hover,
+.ts-app-switch[aria-expanded="true"] {
+	background: var(--background-modifier-hover);
+}
+
+.ts-topbar-end {
+	margin-left: auto;
+}
+
+.ts-avatar {
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	cursor: pointer;
+}
+
+/* Menus */
+
+.ts-menu-wrap {
+	position: relative;
+}
+
+.ts-menu {
+	position: absolute;
+	top: calc(100% + 4px);
+	z-index: var(--layer-menu);
+	min-width: 200px;
+	padding: var(--size-4-1);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background: var(--background-primary);
+	box-shadow: var(--shadow-l);
+}
+
+.ts-menu.is-start {
+	left: 0;
+}
+
+.ts-menu.is-end {
+	right: 0;
+}
+
+.ts-menu-item {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	width: 100%;
+	padding: var(--size-4-1) var(--size-4-2);
+	border: 0;
+	border-radius: var(--radius-s);
+	background: none;
+	color: var(--text-normal);
+	text-align: left;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.ts-menu-item:hover {
+	background: var(--background-modifier-hover);
+}
+
+.ts-menu-item.is-active {
+	background: var(--background-modifier-active-hover);
+}
+
+.ts-menu-head {
+	padding: var(--size-4-1) var(--size-4-2);
+}
+
+.ts-menu-title {
+	font-weight: var(--font-semibold);
+}
+
+.ts-menu-sep {
+	height: 1px;
+	margin: var(--size-4-1) 0;
+	background: var(--background-modifier-border);
+}
+
+/* Workspace home */
 
 .ts-home {
-	max-width: 40rem;
-	margin: 4rem auto;
-	padding: 0 1.5rem;
+	width: 100%;
+	max-width: 960px;
+	margin: 0 auto;
+	padding: var(--size-4-8) var(--size-4-6);
+	overflow: auto;
 }
 
-.ts-health {
-	padding: 0.5rem 0.75rem;
-	border-radius: 6px;
-	background: color-mix(in srgb, currentColor 8%, transparent);
+.ts-home h1 {
+	margin-bottom: var(--size-4-6);
+	font-size: var(--font-ui-larger);
 }
 
-.ts-health.is-up {
-	color: #2e7d32;
+.ts-tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+	gap: var(--size-4-4);
 }
 
-.ts-health.is-down {
-	color: #c62828;
+.ts-tile {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--size-4-1);
+	min-height: 120px;
+	padding: var(--size-4-4);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-l);
+	background: var(--background-primary);
+	color: var(--text-normal);
+	text-align: left;
+	text-decoration: none;
+	cursor: pointer;
+	box-shadow: var(--shadow-xs);
+}
+
+.ts-tile:hover {
+	border-color: var(--background-modifier-border-hover);
+	box-shadow: var(--shadow-s);
+}
+
+.ts-tile .ts-icon {
+	margin-bottom: auto;
+}
+
+.ts-tile-name {
+	margin-top: var(--size-4-3);
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-semibold);
+}
+
+.ts-tile.is-new {
+	border-style: dashed;
+	background: none;
+	color: var(--text-muted);
+	box-shadow: none;
+}
+
+/* Dialogs */
+
+.ts-dialog {
+	width: min(560px, calc(100vw - 32px));
+	max-height: min(720px, calc(100vh - 64px));
+	padding: var(--size-4-6);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-l);
+	background: var(--background-primary);
+	color: var(--text-normal);
+	box-shadow: var(--shadow-l);
+}
+
+.ts-dialog::backdrop {
+	background: rgba(0, 0, 0, 0.35);
+}
+
+.ts-dialog-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.ts-dialog-head h2 {
+	font-size: var(--font-ui-large);
+}
+
+.ts-pack-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+
+.ts-pack {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--size-4-3);
+	padding: var(--size-4-3);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background: none;
+	text-align: left;
+	cursor: pointer;
+}
+
+.ts-pack:hover:not(:disabled) {
+	border-color: var(--interactive-accent);
+	background: var(--background-modifier-hover);
+}
+
+.ts-pack:disabled {
+	cursor: progress;
+}
+
+.ts-pack-body {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.ts-pack-name {
+	font-weight: var(--font-semibold);
+}
+
+/* An open app: sidebar and page */
+
+.ts-app {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+}
+
+.ts-sidebar {
+	flex: none;
+	width: 232px;
+	padding: var(--size-4-3) var(--size-4-2);
+	border-right: 1px solid var(--background-modifier-border);
+	background: var(--background-secondary);
+	overflow: auto;
+}
+
+.ts-nav-group + .ts-nav-group {
+	margin-top: var(--size-4-4);
+}
+
+.ts-nav-group-name {
+	padding: 0 var(--size-4-2) var(--size-4-1);
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.ts-nav-item {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-4-1) var(--size-4-2);
+	border-radius: var(--radius-s);
+	color: var(--text-muted);
+	text-decoration: none;
+}
+
+.ts-nav-item:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.ts-nav-item.is-active {
+	background: var(--background-modifier-active-hover);
+	color: var(--text-normal);
+	font-weight: var(--font-medium);
+}
+
+.ts-nav-label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ts-nav-count {
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	font-variant-numeric: tabular-nums;
+}
+
+.ts-app-main {
+	flex: 1;
+	min-width: 0;
+	overflow: auto;
+}
+
+/* A type's records */
+
+.ts-type {
+	padding: var(--size-4-4) var(--size-4-6);
+}
+
+.ts-type-head {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	margin-bottom: var(--size-4-4);
+}
+
+.ts-type-head h1 {
+	font-size: var(--font-ui-large);
+}
+
+.ts-record-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ts-record-list li {
+	display: flex;
+	justify-content: space-between;
+	padding: var(--size-4-2) 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+/* Phones: the sidebar becomes a strip across the top. */
+@media (max-width: 720px) {
+	.ts-app {
+		flex-direction: column;
+	}
+
+	.ts-sidebar {
+		display: flex;
+		gap: var(--size-4-2);
+		width: auto;
+		padding: var(--size-4-2);
+		border-right: 0;
+		border-bottom: 1px solid var(--background-modifier-border);
+		overflow-x: auto;
+	}
+
+	.ts-nav-group {
+		display: flex;
+		gap: var(--size-4-1);
+	}
+
+	.ts-nav-group + .ts-nav-group {
+		margin-top: 0;
+	}
+
+	.ts-nav-group-name {
+		display: none;
+	}
+
+	.ts-nav-item {
+		white-space: nowrap;
+	}
+
+	.ts-brand-name {
+		display: none;
+	}
 }

@@ -11,6 +11,11 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
+		"@tanstack/react-query": "^5.108.7",
+		"@tanstack/react-router": "^1.171.0",
+		"@tessera/core": "workspace:*",
+		"better-auth": "^1.7.30",
+		"lucide-react": "^1.93.0",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1"
 	},

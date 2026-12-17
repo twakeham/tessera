@@ -121,11 +121,13 @@ To settle before or while building the area concerned:
      - an API for apps and records, where every route checks workspace membership and the core validates values before they're saved.
 
      Relations stay inside the record's fields JSON for now; the `links` table comes when queries need it. A development account (`dev@tessera.local`) starts with Project delivery installed.
-   - **The web shell:**
-     - sign-in;
+   - **The web shell** ✅:
+     - sign-in and sign-up, which return you to the page you were going to;
      - the workspace home: app tiles plus **New app**, which picks a pack;
-     - a top bar;
-     - an app page with a sidebar of types.
+     - a top bar with an app switcher and an account menu;
+     - an app page with a sidebar of types by group, with record counts.
+
+     Routing is TanStack Router (code-based routes) and data is TanStack Query. Icons are Lucide, loaded as one chunk the first time one is shown.
    - **The table and record page:**
      - one type's records through the core's `runView`, with inline editing;
      - a record page at its own URL, built from the type's form layout, with links in both directions.
