@@ -107,6 +107,12 @@ To settle before or while building the area concerned:
 ## 7. Next steps
 
 1. **Set up the monorepo** ✅: the three packages, TypeScript, vitest, and a health check from the web app through the server to PGlite.
-2. **Copy the plugin's model into `packages/core`:** adapt it to record IDs and drop note-only parts (folders, templates, Markdown, note items), keeping its tests passing.
+2. **Copy the plugin's model into `packages/core`** ✅: copied with its tests, then adapted:
+   - relations store record IDs (`{ id, label }` when labelled), and reading still accepts the plugin's links, for imports;
+   - the note-only parts are gone: folders and paths, note templates and sections, the Markdown body, view notes, link chips, Obsidian property types and the Folder column;
+   - the plugin's settings became workspace preferences and an app's configuration;
+   - workflows lost "Add text to a note" and "Move the note", and "Create a note" lost its folder, template, body and no-type options.
+
+   Left for when the UI needs them: the code and its messages still say "note" and "entity" (to become "record"), and identify records by `path` (now an opaque ID).
 3. **A spike** to test the architecture: the server with Postgres and sign-in, and one page showing a type's records as a table with inline editing and a record page.
 4. Then detailed design area by area, starting with the open questions the spike runs into.

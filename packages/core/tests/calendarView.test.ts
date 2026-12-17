@@ -36,7 +36,7 @@ const PROJECT = type("project", [f("budget", "Budget", "number"), f("start_date"
 const NOTE = type("note", [f("text", "Text", "text")]);
 const d = (iso: string) => dayOfIso(iso)!;
 const row = (name: string, t: EntityTypeDef, fm: Record<string, unknown>, status = "todo"): ResultRow => ({
-	row: { path: `${name}.md`, name, type: t, status, subtitle: null, tags: [], aliases: [], folder: "", mtime: 0, order: null, frontmatter: fm },
+	row: { path: `${name}.md`, name, type: t, status, subtitle: null, tags: [], aliases: [], mtime: 0, order: null, frontmatter: fm },
 	cells: {},
 });
 const view = (raw: Record<string, unknown>): ViewDef => parseView({ kind: "calendar", ...raw }).def!;

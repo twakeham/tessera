@@ -17,7 +17,6 @@ const row = (name: string, type: string, status: string | null, fm: Record<strin
 	subtitle: null,
 	tags: [],
 	aliases: [],
-	folder: "",
 	mtime: 0,
 	order: null,
 	frontmatter: { entity: type, status, ...fm },

@@ -1773,7 +1773,7 @@ export function runSteps(wf: WorkflowDef, env: StepEnv): RunResult {
 	// Once for a whole selection, or a form that started on its own: no "this note" (a stand-in with no path or
 	// fields); the selection as [Selected notes].
 	const noMain = !!env.selection || !!env.noNote;
-	const mainRow: ViewRow = noMain ? { ...env.row, path: "", name: "", status: null, subtitle: null, tags: [], aliases: [], folder: "", frontmatter: {} } : env.row;
+	const mainRow: ViewRow = noMain ? { ...env.row, path: "", name: "", status: null, subtitle: null, tags: [], aliases: [], frontmatter: {} } : env.row;
 	const start = copy(mainRow.frontmatter);
 	const notices: string[] = [];
 	const asked: string[] = [];
@@ -1990,7 +1990,7 @@ export function runSteps(wf: WorkflowDef, env: StepEnv): RunResult {
 				const text = (src: string) => renderTemplate(src, f.reader.row, f.def, { ctx, old: f.reader === f.main ? f.old : undefined, vars: varsOf(f), first });
 				const name = (s.name.trim() ? text(s.name) : "").trim() || `New ${type.name.toLowerCase()}`;
 				const fm: Record<string, unknown> = {};
-				const draft: RunNote = { path: "", row: { path: "", name, type, status: null, subtitle: null, tags: [], aliases: [], folder: "", mtime: 0, order: null, frontmatter: fm }, start: {}, fm };
+				const draft: RunNote = { path: "", row: { path: "", name, type, status: null, subtitle: null, tags: [], aliases: [], mtime: 0, order: null, frontmatter: fm }, start: {}, fm };
 				const nf = workflowFields({ scope: [type.key] }, ctx.types);
 				for (const r of s.fields) {
 					const wfield = nf.find((x) => x.key === r.field);

@@ -69,7 +69,7 @@ const TASK = type("task", [
 ]);
 const TYPES = [PROJECT, TASK];
 
-const row = (name: string, t: EntityTypeDef, fm: Record<string, unknown>, status: string | null = "todo"): ViewRow => ({ path: `${name}.md`, name, type: t, status, subtitle: null, tags: [], aliases: [], folder: "", mtime: 0, order: null, frontmatter: { status, ...fm } });
+const row = (name: string, t: EntityTypeDef, fm: Record<string, unknown>, status: string | null = "todo"): ViewRow => ({ path: `${name}.md`, name, type: t, status, subtitle: null, tags: [], aliases: [], mtime: 0, order: null, frontmatter: { status, ...fm } });
 const ROWS = [row("Apollo", PROJECT, { budget: 10 }), row("Zeus", PROJECT, {}), row("Write docs", TASK, { estimate: 3, project: "[[Apollo]]", priority: "Low" })];
 const byPath = new Map(ROWS.map((r) => [r.path, r]));
 const today = (isoDateAdapter.parse("2026-11-06") as { value: number }).value;

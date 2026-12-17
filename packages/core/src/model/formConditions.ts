@@ -52,7 +52,6 @@ function rowOf(type: EntityTypeDef, values: Record<string, unknown>, path = ""):
 		order: null,
 		frontmatter: values,
 		aliases: [],
-		folder: "",
 	};
 }
 

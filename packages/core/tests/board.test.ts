@@ -16,7 +16,6 @@ const row = (name: string, type: string, status: string | null, fm: Record<strin
 	subtitle: null,
 	tags: [],
 	aliases: [],
-	folder: "",
 	mtime: 0,
 	order: null,
 	frontmatter: { entity: type, status, ...fm },
@@ -146,16 +145,16 @@ describe("bucket fields", () => {
 	it("then offers the single-valued built-ins as read-only buckets (hierarchy ones with parent fields)", () => {
 		const all = (types: string[]) => bucketColumns(view({ types }), ctx);
 		const ro = (types: string[]) => all(types).filter((c) => !isBucketColumn(c)).map((c) => c.id);
-		expect(ro(["deal"])).toEqual(["type", "folder", "created", "modified"]);
+		expect(ro(["deal"])).toEqual(["type", "created", "modified"]);
 		const withParents = TYPES.find((t) => t.parentFields?.length)!;
-		expect(ro([withParents.key])).toEqual(["type", "folder", "created", "modified", "tree-parent", "tree-root", "tree-path"]);
+		expect(ro([withParents.key])).toEqual(["type", "created", "modified", "tree-parent", "tree-root", "tree-path"]);
 		expect(all(["deal"]).every((c) => isBucketColumn(c) || isReadonlyBucket(c))).toBe(true);
 		for (const id of ["tags", "aliases", "related"]) expect(isReadonlyBucket(resolveColumn(columnFromId(id), view({ types: ["deal"] }), ctx))).toBe(false);
 	});
 
 	it("never accepts read-only columns", () => {
 		const def = view({ types: ["project"], columns: [{ formula: "1", label: "F" }, { rollup: { via: "in:note.project", agg: "count" }, label: "R" }] });
-		for (const c of [...def.columns, columnFromId("type"), columnFromId("folder"), columnFromId("in:note.project"), columnFromId("tags"), columnFromId("team")]) expect(isBucketColumn(resolveColumn(c, def, ctx))).toBe(false);
+		for (const c of [...def.columns, columnFromId("type"), columnFromId("in:note.project"), columnFromId("tags"), columnFromId("team")]) expect(isBucketColumn(resolveColumn(c, def, ctx))).toBe(false);
 		expect(bucketColumn({ ...def, board: { ...emptyBoard(), buckets: "team" } }, ctx)).toBeNull();
 	});
 
@@ -220,13 +219,12 @@ describe("buckets", () => {
 		expect(summary(buckets).person).toBe("Ada,Grace");
 	});
 
-	it("by folder, date and ancestors (read-only)", () => {
+	it("by date and ancestors (read-only)", () => {
 		const def = view({ types: ["project"] });
 		const cell = (value: unknown, text = "") => ({ value, text, sort: 0 });
 		const rows = (cells: unknown[]) => cells.map((c, i) => ({ row: row(`R${i}`, "project", null), cells: { x: c as ReturnType<typeof cell> } }));
 		const as = (id: string) => ({ ...resolveColumn(columnFromId(id), def, ctx), id: "x" });
 		const show = (bs: ReturnType<typeof bucketsOf>) => bs.map((b) => `${b.key}=${b.label}:${b.rows.map((r) => r.row.name)}`);
-		expect(show(bucketsOf(as("folder"), rows([cell("Work"), cell(""), cell("Archive"), cell("Work")]), emptyBoard()))).toEqual(["Archive=Archive:R2", "/=Vault root:R1", "Work=Work:R0,R3"]);
 		const day = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86_400_000;
 		expect(show(bucketsOf(as("modified"), rows([cell(day("2026-10-03")), cell(day("2026-11-20")), cell(day("2026-10-30")), cell(null)]), emptyBoard()))).toEqual([
 			"2026-11=November 2026:R1",

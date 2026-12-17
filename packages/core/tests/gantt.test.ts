@@ -39,7 +39,7 @@ const MILESTONE: EntityTypeDef = { ...TASK, key: "milestone", name: "Milestone",
 
 const day = (iso: string) => dayOfIso(iso)!;
 const row = (name: string, type: EntityTypeDef, fm: Record<string, unknown>, status: string | null = null): ResultRow =>
-	({ row: { path: `${name}.md`, name, type, status, subtitle: null, tags: [], aliases: [], folder: "", mtime: 0, order: null, frontmatter: fm }, cells: { pct: { value: fm.pct ?? null, text: "", sort: null } } }) as unknown as ResultRow;
+	({ row: { path: `${name}.md`, name, type, status, subtitle: null, tags: [], aliases: [], mtime: 0, order: null, frontmatter: fm }, cells: { pct: { value: fm.pct ?? null, text: "", sort: null } } }) as unknown as ResultRow;
 
 const view = (raw: Record<string, unknown>): ViewDef => {
 	const { def, errors } = parseView(raw);

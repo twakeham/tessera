@@ -40,7 +40,7 @@ const type = (key: string, fields: FieldDef[]): EntityTypeDef => ({ key, name: k
 const CAMPAIGN = type("campaign", [f("current", "Current session", "relation", { targets: ["session"] })]);
 const SESSION = type("session", [f("date", "Date", "date"), f("campaign", "Campaign", "relation", { targets: ["campaign"] }), f("attendees", "Attendees", "relation", { targets: ["*"], multiple: true })]);
 const TYPES = [CAMPAIGN, SESSION];
-const row = (name: string, t: EntityTypeDef, fm: Record<string, unknown>): ViewRow => ({ path: `${name}.md`, name, type: t, status: "todo", subtitle: null, tags: [], aliases: [], folder: "", mtime: 0, order: null, frontmatter: { status: "todo", ...fm } });
+const row = (name: string, t: EntityTypeDef, fm: Record<string, unknown>): ViewRow => ({ path: `${name}.md`, name, type: t, status: "todo", subtitle: null, tags: [], aliases: [], mtime: 0, order: null, frontmatter: { status: "todo", ...fm } });
 const ROWS = [row("Dragons", CAMPAIGN, {}), row("Ann", SESSION, {}), row("Bob", SESSION, {})];
 const byPath = new Map(ROWS.map((r) => [r.path, r]));
 const ctx: ViewContext = {

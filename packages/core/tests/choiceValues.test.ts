@@ -41,7 +41,7 @@ const TASK: EntityTypeDef = {
 } as EntityTypeDef;
 const TYPES = [PROJECT, TASK];
 
-const row = (name: string, type: EntityTypeDef, fm: Record<string, unknown>): ViewRow => ({ path: `${name}.md`, name, type, status: "todo", subtitle: null, tags: [], aliases: [], folder: "", mtime: 0, order: null, frontmatter: fm });
+const row = (name: string, type: EntityTypeDef, fm: Record<string, unknown>): ViewRow => ({ path: `${name}.md`, name, type, status: "todo", subtitle: null, tags: [], aliases: [], mtime: 0, order: null, frontmatter: fm });
 const ROWS = [
 	row("Apollo", PROJECT, {}),
 	row("T1", TASK, { project: "[[Apollo]]", priority: "High", effort: ["Design", "Build"] }),

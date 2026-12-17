@@ -15,7 +15,7 @@ export const VIEW_KINDS: ViewKind[] = ["table", "board", "calendar", "gantt"];
 /** Lucide icon per layout (views in the browser, tabs, the layout toggle). */
 export const VIEW_KIND_ICON: Record<ViewKind, string> = { table: "table", board: "kanban", calendar: "calendar-days", gantt: "gantt-chart" };
 
-export const BUILTINS = ["name", "type", "status", "tags", "aliases", "related", "folder", "created", "modified", "tree-parent", "tree-root", "tree-path"] as const;
+export const BUILTINS = ["name", "type", "status", "tags", "aliases", "related", "created", "modified", "tree-parent", "tree-root", "tree-path"] as const;
 export type BuiltinKey = (typeof BUILTINS)[number];
 const BUILTIN_LABELS: Record<BuiltinKey, string> = {
 	name: "Name",
@@ -24,7 +24,6 @@ const BUILTIN_LABELS: Record<BuiltinKey, string> = {
 	tags: "Tags",
 	aliases: "Aliases",
 	related: "Related",
-	folder: "Folder",
 	created: "Created",
 	modified: "Modified",
 	"tree-parent": "Parent",
@@ -876,8 +875,6 @@ export function fillWidths(cols: { id: string; w: number }[], fill: string[], av
 
 export interface ViewRow extends EntityInfo {
 	aliases: string[];
-	/** folder path ("" for the vault root) */
-	folder: string;
 }
 
 /** A link into the row from another entity's relation field. */
@@ -921,7 +918,7 @@ export function unknownSources(def: ViewDef, types: EntityTypeDef[], groups: Gro
 // ---------------------------------------------------------------- columns
 
 /** How a column's values behave for filters, sorting and grouping. */
-export type ValueKind = "text" | "number" | "date" | "choice" | "multi" | "bool" | "links" | "folder";
+export type ValueKind = "text" | "number" | "date" | "choice" | "multi" | "bool" | "links";
 
 export interface ResolvedColumn {
 	def: ColumnDef;
@@ -1098,8 +1095,6 @@ export function resolveColumn(col: ColumnDef, def: ViewDef, ctx: Pick<ViewContex
 					return { ...base, label, kind: "links", editable: false };
 				case "tree-path":
 					return { ...base, label, kind: "text", editable: false };
-				case "folder":
-					return { ...base, label, kind: "folder", editable: false };
 				default:
 					return { ...base, label, kind: "date", editable: false };
 			}
@@ -1655,8 +1650,6 @@ export function cellOf(row: ViewRow, col: ResolvedColumn, ctx: ViewContext): Cel
 					const text = chain.map((l) => l.name).join(" › ");
 					return { value: text, text, sort: text.toLowerCase(), chain };
 				}
-				case "folder":
-					return { value: row.folder, text: row.folder, sort: row.folder ? row.folder.toLowerCase() : null };
 				case "created":
 				case "modified": {
 					const ms = d.key === "created" ? row.ctime : row.mtime;
@@ -1981,13 +1974,6 @@ export const OPERATORS: Record<ValueKind, { op: string; label: string; value: "n
 		{ op: "empty", label: "is empty", value: "none" },
 		{ op: "not-empty", label: "is not empty", value: "none" },
 	],
-	folder: [
-		{ op: "in-folder", label: "is in", value: "text" },
-		{ op: "contains", label: "contains", value: "text" },
-		{ op: "is", label: "is", value: "text" },
-		{ op: "is-not", label: "is not", value: "text" },
-		{ op: "empty", label: "is the vault root", value: "none" },
-	],
 	number: [
 		{ op: "=", label: "=", value: "number" },
 		{ op: "!=", label: "≠", value: "number" },
@@ -2071,7 +2057,7 @@ export function matches(cell: Cell, kind: ValueKind, cond: Condition, ctx: Pick<
 	const empty = v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0) || (kind === "bool" && v !== true);
 	switch (cond.op) {
 		case "empty":
-			return kind === "folder" ? !v : empty;
+			return empty;
 		case "not-empty":
 			return !empty;
 		case "checked":
@@ -2082,8 +2068,7 @@ export function matches(cell: Cell, kind: ValueKind, cond: Condition, ctx: Pick<
 	// A yes / no field "is" yes or no (a dashboard's yes / no filter).
 	if (kind === "bool" && cond.op === "is") return (v === true) === (cond.value === true || cond.value === "true");
 	switch (kind) {
-		case "text":
-		case "folder": {
+		case "text": {
 			const text = lower(cell.text);
 			const q = lower(cond.value);
 			switch (cond.op) {
@@ -2097,10 +2082,6 @@ export function matches(cell: Cell, kind: ValueKind, cond: Condition, ctx: Pick<
 					return text !== q;
 				case "starts-with":
 					return text.startsWith(q);
-				case "in-folder": {
-					const f = q.replace(/\/+$/, "");
-					return !f || text === f || text.startsWith(`${f}/`);
-				}
 			}
 			return true;
 		}

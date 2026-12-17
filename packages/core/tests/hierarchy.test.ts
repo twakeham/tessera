@@ -15,7 +15,7 @@ const TASK = type("task", [rel("milestone", "Milestone", ["milestone"]), rel("pr
 const NOTE = type("note", [rel("about", "About", ["*"])]);
 const TYPES = [PROJECT, MILESTONE, TASK, NOTE];
 
-const row = (name: string, t: EntityTypeDef, fm: Record<string, unknown>): ViewRow => ({ path: `${name}.md`, name, type: t, status: "todo", subtitle: null, tags: [], aliases: [], folder: "", mtime: 0, order: null, frontmatter: fm });
+const row = (name: string, t: EntityTypeDef, fm: Record<string, unknown>): ViewRow => ({ path: `${name}.md`, name, type: t, status: "todo", subtitle: null, tags: [], aliases: [], mtime: 0, order: null, frontmatter: fm });
 const ROWS = [
 	row("Programme", PROJECT, {}),
 	row("Portal", PROJECT, { parent_project: "[[Programme]]" }),

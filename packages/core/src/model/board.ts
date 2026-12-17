@@ -44,7 +44,7 @@ export function isBucketColumn(col: ResolvedColumn): boolean {
 }
 
 /** Built-ins that can be buckets but not changed from the board (a read-only board: cards stay in their bucket). */
-export const READONLY_BUCKET_BUILTINS = ["type", "folder", "tree-parent", "tree-root", "tree-path", "created", "modified"] as const;
+export const READONLY_BUCKET_BUILTINS = ["type", "tree-parent", "tree-root", "tree-path", "created", "modified"] as const;
 
 /** Whether a column can be read-only buckets (a single-valued built-in the board can't write). */
 export const isReadonlyBucket = (col: ResolvedColumn): boolean =>
@@ -113,7 +113,7 @@ export interface Bucket {
 	hidden: boolean;
 }
 
-/** The bucket a cell puts its card in. Dates go in their month ("2026-11"); the vault root folder is "/". */
+/** The bucket a cell puts its card in. Dates go in their month ("2026-11"). */
 export function bucketKeyOf(cell: Cell | undefined, col: ResolvedColumn): string {
 	const v = cell?.value;
 	if (col.kind === "bool") return v === true ? "yes" : "no";
@@ -126,7 +126,6 @@ export function bucketKeyOf(cell: Cell | undefined, col: ResolvedColumn): string
 		const d = new Date(v * 86_400_000);
 		return `${String(d.getUTCFullYear()).padStart(4, "0")}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 	}
-	if (col.kind === "folder") return typeof v === "string" ? v || "/" : BUCKET_NONE;
 	return v === null || v === undefined || v === "" ? BUCKET_NONE : String(v);
 }
 
@@ -137,7 +136,7 @@ const monthLabel = (key: string) => `${MONTHS[Number(key.slice(5, 7)) - 1] ?? ""
 /**
  * The buckets for a board's cards, in the field's order: statuses and choices in their defined order (every one,
  * empty or not), then values in use that aren't defined; No then Yes for checkboxes; links A→Z by name; types in
- * type order; months newest first; folders and ancestors A→Z. The empty bucket comes last: always for choices and
+ * type order; months newest first; ancestors A→Z. The empty bucket comes last: always for choices and
  * links (dropping there clears the field), for built-ins only when used.
  * Rows keep their order. Hidden buckets are flagged; with `hideEmpty`, empty buckets are left out.
  */
@@ -151,14 +150,13 @@ export function bucketsOf(col: ResolvedColumn, rows: ResultRow[], board: BoardDe
 		if (key === BUCKET_NONE || labels.has(key)) continue;
 		if (col.kind === "links") labels.set(key, ((cell?.value as LinkValue[])[0]?.name ?? key) as string);
 		else if (col.kind === "date") labels.set(key, monthLabel(key));
-		else if (col.kind === "folder") labels.set(key, key === "/" ? "Vault root" : key);
 		// A type's name (its key is the bucket key).
 		else if (col.def.kind === "builtin" && col.def.key === "type" && cell?.text) labels.set(key, cell.text);
 	}
 	const keys: string[] = [];
 	const used = [...byKey.keys()].filter((k) => k !== BUCKET_NONE);
 	if (col.kind === "bool") keys.push("no", "yes");
-	else if (col.kind === "links" || col.kind === "folder") keys.push(...used.sort((a, b) => natural(labels.get(a) ?? a, labels.get(b) ?? b)));
+	else if (col.kind === "links") keys.push(...used.sort((a, b) => natural(labels.get(a) ?? a, labels.get(b) ?? b)));
 	else if (col.kind === "date") keys.push(...used.sort().reverse());
 	else if (isReadonlyBucket(col)) {
 		// Read-only buckets: only values in use (nothing can be dropped into an empty one), types in type order.

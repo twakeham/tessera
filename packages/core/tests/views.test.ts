@@ -61,7 +61,6 @@ const row = (name: string, type: string, status: string | null, fm: Record<strin
 	subtitle: null,
 	tags: [],
 	aliases: [],
-	folder: "",
 	mtime: 0,
 	order: null,
 	frontmatter: { entity: type, status, ...fm },
@@ -73,10 +72,10 @@ const ROWS: ViewRow[] = [
 	row("Grace", "person", "draft", { works_for: "[[Globex]]" }),
 	row("Acme", "organisation", "active", { kind: "Company" }),
 	row("Globex", "organisation", "draft", { kind: "Non-profit" }),
-	row("Apollo", "project", "idea", { owner: "[[Ada]]", team: ["[[Ada]]", "[[Grace]]"], due: "2027-03-31" }, { folder: "Work/Apollo" }),
-	row("Lander", "project", "done", { parent_project: "[[Apollo]]", due: "2026-12-01", owner: "[[Grace]]" }, { folder: "Work/Apollo/Lander" }),
-	row("Project 10", "project", "active", { due: "" }, { folder: "Work" }),
-	row("Project 2", "project", "on-hold", {}, { folder: "Work" }),
+	row("Apollo", "project", "idea", { owner: "[[Ada]]", team: ["[[Ada]]", "[[Grace]]"], due: "2027-03-31" }),
+	row("Lander", "project", "done", { parent_project: "[[Apollo]]", due: "2026-12-01", owner: "[[Grace]]" }),
+	row("Project 10", "project", "active", { due: "" }),
+	row("Project 2", "project", "on-hold", {}),
 	row("Kickoff", "note", null, { project: "[[Apollo]]" }),
 	row("Review", "note", null, { project: "[[Apollo]]", noted_on: "2026-01-05" }),
 	row("Deal one", "deal", "open", { company: "[[Acme]]", value: 100 }),
@@ -125,9 +124,9 @@ describe("parse and serialize", () => {
 	});
 
 	it("gives field keys that clash with built-ins their own ids", () => {
-		const def = view({ columns: ["type", { field: "type" }, "f:folder"] });
-		expect(def.columns.map((c) => `${c.kind}:${c.id}`)).toEqual(["builtin:name", "builtin:type", "field:f:type", "field:f:folder"]);
-		expect(serializeView(def).columns).toEqual(["name", "type", { field: "type" }, { field: "folder" }]);
+		const def = view({ columns: ["type", { field: "type" }, "f:created"] });
+		expect(def.columns.map((c) => `${c.kind}:${c.id}`)).toEqual(["builtin:name", "builtin:type", "field:f:type", "field:f:created"]);
+		expect(serializeView(def).columns).toEqual(["name", "type", { field: "type" }, { field: "created" }]);
 	});
 
 	it("reports bad pieces and rejects unknown kinds", () => {
@@ -174,14 +173,13 @@ describe("columns", () => {
 
 describe("filters", () => {
 	const P = { types: ["project"] };
-	it("text, choice, number, date (incl. relative) and folder", () => {
+	it("text, choice, number and date (incl. relative)", () => {
 		expect(names({ ...P, filters: { all: [{ field: "name", op: "starts-with", value: "proj" }] } })).toEqual(["Project 2", "Project 10"]);
 		expect(names({ ...P, filters: { all: [{ field: "status", op: "none-of", value: ["done", "idea"] }] } })).toEqual(["Project 2", "Project 10"]);
 		expect(names({ ...P, filters: { all: [{ field: "due", op: "before", value: "2027-01-01" }] } })).toEqual(["Lander"]);
 		expect(names({ ...P, filters: { all: [{ field: "due", op: "on-or-before", value: "+5m" }] } })).toEqual(["Apollo", "Lander"]);
 		expect(names({ ...P, filters: { all: [{ field: "due", op: "between", value: ["today", "+2m"] }] } })).toEqual(["Lander"]);
 		expect(names({ ...P, filters: { all: [{ field: "due", op: "empty" }] } })).toEqual(["Project 2", "Project 10"]);
-		expect(names({ ...P, filters: { all: [{ field: "folder", op: "in-folder", value: "Work/Apollo" }] } })).toEqual(["Apollo", "Lander"]);
 		expect(names({ types: ["deal"], filters: { all: [{ field: "value", op: ">=", value: 60 }] } })).toEqual(["Deal one"]);
 	});
 
@@ -206,7 +204,6 @@ describe("filters", () => {
 			{ field: "status", op: "any-of", value: [] },
 			{ field: "status", op: "none-of" },
 			{ field: "name", op: "contains", value: "  " },
-			{ field: "folder", op: "in-folder", value: "" },
 			{ field: "team", op: "count>", value: "lots" },
 			{ field: "due", op: "before", value: "someday" },
 			{ field: "due", op: "between", value: ["", ""] },
