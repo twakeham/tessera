@@ -13,7 +13,7 @@ import type { WorkflowDef, WorkflowStep, WorkflowTrigger } from "./workflows";
 
 const f = (key: string, label: string, kind: FieldDef["kind"], extra: Partial<FieldDef> = {}): FieldDef => ({ key, label, kind, ...extra });
 const rel = (key: string, label: string, targets: string[], extra: Partial<FieldDef> = {}): FieldDef => f(key, label, "relation", { targets, ...extra });
-const type = (t: Omit<EntityTypeDef, "builtIn" | "template"> & { template?: string }): EntityTypeDef => ({ template: `${t.name}.md`, builtIn: false, ...t });
+const type = (t: Omit<EntityTypeDef, "builtIn">): EntityTypeDef => ({ builtIn: false, ...t });
 const NONE: FilterGroup = { mode: "all", items: [] };
 const wf = (id: string, name: string, scope: string[], trigger: WorkflowTrigger, steps: WorkflowStep[], extra: Partial<WorkflowDef> = {}): WorkflowDef => ({ id, name, on: false, scope, trigger, when: NONE, steps, ...extra });
 const view = (name: string, def: Record<string, unknown>): PackView => ({ name, view: def });

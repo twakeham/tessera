@@ -1,10 +1,15 @@
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import * as schema from "./db/schema";
 
-export type Db = ReturnType<typeof drizzle>;
+export type Db = ReturnType<typeof drizzle<typeof schema>>;
+
+const MIGRATIONS = fileURLToPath(new URL("../drizzle", import.meta.url));
 
 /**
  * Where `pnpm dev` keeps its database: the user's local app data, outside the repo, so file-syncing tools (OneDrive,
@@ -22,8 +27,9 @@ export function defaultDataDir(): string {
 }
 
 /**
- * The database. In development and tests it's PGlite (Postgres running inside Node): `dataDir` is a folder to keep it
- * in, or "memory://" or nothing for one in memory (tests). In production it will be an ordinary Postgres server.
+ * The database, with the migrations in /drizzle applied. In development and tests it's PGlite (Postgres running inside
+ * Node): `dataDir` is a folder to keep it in, or "memory://" or nothing for one in memory (tests). In production it
+ * will be an ordinary Postgres server.
  */
 export async function openDb(dataDir?: string): Promise<{ db: Db; close: () => Promise<void> }> {
 	// PGlite creates its own folder, but not the folders above it.
@@ -38,5 +44,7 @@ export async function openDb(dataDir?: string): Promise<{ db: Db; close: () => P
 				`Otherwise a file-syncing tool may be locking its files: keep it outside synced folders, or delete the folder to start again.`,
 		);
 	}
-	return { db: drizzle(client), close: () => client.close() };
+	const db = drizzle(client, { schema });
+	await migrate(db, { migrationsFolder: MIGRATIONS });
+	return { db, close: () => client.close() };
 }

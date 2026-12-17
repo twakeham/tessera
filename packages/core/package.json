@@ -5,7 +5,8 @@
 	"description": "Tessera's logic: types, fields, validation, formulas, views and workflows. No UI; runs in the browser and on the server.",
 	"type": "module",
 	"exports": {
-		".": "./src/index.ts"
+		".": "./src/index.ts",
+		"./*": "./src/model/*.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit"

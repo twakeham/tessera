@@ -15,7 +15,7 @@ const f = (key: string, label: string, kind: FieldDef["kind"], extra: Partial<Fi
 const rel = (key: string, label: string, targets: string[], extra: Partial<FieldDef> = {}): FieldDef => f(key, label, "relation", { targets, ...extra });
 const roll = (key: string, label: string, rollup: NonNullable<FieldDef["rollup"]>, extra: Partial<FieldDef> = {}): FieldDef => f(key, label, "rollup", { rollup, ...extra });
 const fx = (key: string, label: string, formula: string, extra: Partial<FieldDef> = {}): FieldDef => f(key, label, "formula", { formula, ...extra });
-const type = (t: Omit<EntityTypeDef, "builtIn" | "template"> & { template?: string }): EntityTypeDef => ({ template: `${t.name}.md`, builtIn: false, ...t });
+const type = (t: Omit<EntityTypeDef, "builtIn">): EntityTypeDef => ({ builtIn: false, ...t });
 const NONE: FilterGroup = { mode: "all", items: [] };
 const where = (field: string, op: string, value?: unknown): FilterGroup => ({ mode: "all", items: [{ field, op, ...(value !== undefined ? { value } : {}) }] });
 const wf = (id: string, name: string, scope: string[], trigger: WorkflowTrigger, steps: WorkflowStep[], extra: Partial<WorkflowDef> = {}): WorkflowDef => ({ id, name, on: false, scope, trigger, when: NONE, steps, ...extra });

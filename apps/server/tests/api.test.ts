@@ -1,0 +1,118 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "../src/app";
+import { createAuth } from "../src/auth";
+import { openDb, type Db } from "../src/db";
+
+const ORIGIN = "http://localhost:5173";
+let db: Db;
+let close: () => Promise<void>;
+let app: ReturnType<typeof createApp>;
+
+beforeAll(async () => {
+	({ db, close } = await openDb());
+	const auth = createAuth(db, { secret: "test-secret-test-secret-test-secret", baseURL: "http://localhost:3000", trustedOrigins: [ORIGIN] });
+	app = createApp({ db, auth });
+}, 30_000);
+afterAll(() => close());
+
+/** Someone signed up: requests with their session cookie. */
+async function signUp(email: string, name: string) {
+	const res = await app.request("/api/auth/sign-up/email", {
+		method: "POST",
+		headers: { "content-type": "application/json", origin: ORIGIN },
+		body: JSON.stringify({ email, password: "password-123", name }),
+	});
+	expect(res.status).toBe(200);
+	const cookie = res.headers
+		.getSetCookie()
+		.map((c) => c.split(";")[0])
+		.join("; ");
+	const call = async (method: string, path: string, body?: unknown) => {
+		const r = await app.request(path, { method, headers: { cookie, origin: ORIGIN, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+		return { status: r.status, body: r.status === 204 ? null : ((await r.json()) as any) };
+	};
+	return { get: (p: string) => call("GET", p), post: (p: string, b?: unknown) => call("POST", p, b), patch: (p: string, b: unknown) => call("PATCH", p, b), del: (p: string) => call("DELETE", p) };
+}
+
+describe("the API", () => {
+	it("answers health checks from the database, without signing in", async () => {
+		const res = await app.request("/api/health");
+		expect(res.status).toBe(200);
+		expect(((await res.json()) as { database: string }).database).toMatch(/^PostgreSQL \d+/);
+	});
+
+	it("needs someone signed in for everything else", async () => {
+		expect((await app.request("/api/me")).status).toBe(401);
+		expect((await app.request("/api/packs")).status).toBe(401);
+	});
+
+	it("gives each new person a workspace of their own", async () => {
+		const ada = await signUp("ada@example.com", "Ada Lovelace");
+		const me = await ada.get("/api/me");
+		expect(me.body.user).toMatchObject({ email: "ada@example.com", name: "Ada Lovelace" });
+		expect(me.body.workspaces).toEqual([expect.objectContaining({ name: "Ada's workspace", role: "owner" })]);
+	});
+
+	it("installs a pack as an app, with its example records linked by ID", async () => {
+		const tim = await signUp("tim@example.com", "Tim");
+		const ws = (await tim.get("/api/me")).body.workspaces[0].id;
+		expect((await tim.get("/api/packs")).body).toContainEqual(expect.objectContaining({ id: "project-delivery", examples: true }));
+		expect((await tim.post(`/api/workspaces/${ws}/apps`, { pack: "nope" })).status).toBe(400);
+		const made = await tim.post(`/api/workspaces/${ws}/apps`, { pack: "project-delivery" });
+		expect(made.status).toBe(201);
+		expect(made.body.records).toBeGreaterThan(20);
+		expect((await tim.get(`/api/workspaces/${ws}/apps`)).body).toEqual([expect.objectContaining({ id: made.body.id, name: "Project delivery", records: made.body.records })]);
+		const def = (await tim.get(`/api/apps/${made.body.id}`)).body.definition;
+		expect(def.types.map((t: { key: string }) => t.key)).toEqual(expect.arrayContaining(["person", "project", "task", "risk"]));
+		const records = (await tim.get(`/api/apps/${made.body.id}/records`)).body as { id: string; name: string; fields: Record<string, unknown> }[];
+		const byName = (n: string) => records.find((r) => r.name === n)!;
+		const portal = byName("Customer Portal");
+		expect(portal.fields.owner).toBe(byName("Elena Rossi").id);
+		expect(portal.fields.team).toEqual([byName("Sam Okafor").id, byName("Priya Nair").id, byName("Tom Becker").id]);
+		expect(byName("Portal mobile app").fields.parent_project).toBe(portal.id);
+		expect(byName("Wireframe the order history").fields.due).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+	});
+
+	it("creates, changes, deletes and restores records, checking them against their type", async () => {
+		const sam = await signUp("sam@example.com", "Sam");
+		const ws = (await sam.get("/api/me")).body.workspaces[0].id;
+		const appId = (await sam.post(`/api/workspaces/${ws}/apps`, { pack: "project-delivery" })).body.id;
+		const base = `/api/apps/${appId}/records`;
+
+		const made = await sam.post(base, { type: "task", name: "  Plan the launch  ", fields: { estimate: 3 } });
+		expect(made.status).toBe(201);
+		expect(made.body).toMatchObject({ type: "task", name: "Plan the launch", status: "todo", tags: [], fields: { estimate: 3 } });
+		expect(made.body.id).toMatch(/^rec_[0-9a-z]{12}$/);
+
+		expect((await sam.post(base, { type: "nope", name: "X" })).body.error).toBe("“nope” isn't one of this app's types.");
+		expect((await sam.post(base, { type: "task", name: " " })).body.error).toBe("Give it a name.");
+		expect((await sam.post(base, { type: "task", name: "X", fields: { colour: "red" } })).body.error).toBe("Task has no “colour” field.");
+		expect((await sam.post(base, { type: "task", name: "X", status: "someday" })).body.error).toBe("“someday” isn't one of Tasks' statuses.");
+
+		const id = made.body.id;
+		const changed = await sam.patch(`/api/records/${id}`, { status: "done", tags: ["#launch", "launch", " "], fields: { priority: "High" } });
+		expect(changed.body).toMatchObject({ status: "done", tags: ["launch"], fields: { estimate: 3, priority: "High" } });
+
+		expect((await sam.del(`/api/records/${id}`)).status).toBe(204);
+		expect(((await sam.get(base)).body as { id: string }[]).some((r) => r.id === id)).toBe(false);
+		expect((await sam.patch(`/api/records/${id}`, { name: "Y" })).status).toBe(404);
+		expect((await sam.post(`/api/records/${id}/restore`)).body).toMatchObject({ id, name: "Plan the launch" });
+		expect(((await sam.get(base)).body as { id: string }[]).some((r) => r.id === id)).toBe(true);
+	});
+
+	it("keeps each workspace's apps and records to its members", async () => {
+		const owner = await signUp("owner@example.com", "Owner");
+		const ws = (await owner.get("/api/me")).body.workspaces[0].id;
+		const appId = (await owner.post(`/api/workspaces/${ws}/apps`, { pack: "project-delivery" })).body.id;
+		const recId = (await owner.get(`/api/apps/${appId}/records`)).body[0].id;
+
+		const other = await signUp("other@example.com", "Other");
+		expect((await other.get(`/api/workspaces/${ws}/apps`)).status).toBe(404);
+		expect((await other.post(`/api/workspaces/${ws}/apps`, { pack: "project-delivery" })).status).toBe(404);
+		expect((await other.get(`/api/apps/${appId}`)).status).toBe(404);
+		expect((await other.get(`/api/apps/${appId}/records`)).status).toBe(404);
+		expect((await other.post(`/api/apps/${appId}/records`, { type: "task", name: "X" })).status).toBe(404);
+		expect((await other.patch(`/api/records/${recId}`, { name: "X" })).status).toBe(404);
+		expect((await other.del(`/api/records/${recId}`)).status).toBe(404);
+	});
+});

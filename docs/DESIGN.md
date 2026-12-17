@@ -114,5 +114,21 @@ To settle before or while building the area concerned:
    - workflows lost "Add text to a note" and "Move the note", and "Create a note" lost its folder, template, body and no-type options.
 
    Left for when the UI needs them: the code and its messages still say "note" and "entity" (to become "record"), and identify records by `path` (now an opaque ID).
-3. **A spike** to test the architecture: the server with Postgres and sign-in, and one page showing a type's records as a table with inline editing and a record page.
+3. **A first working slice** to test the architecture, in three parts:
+   - **The server** ✅:
+     - sign-in with email and password (Better Auth), where each new account gets its own workspace;
+     - apps installed from the built-in packs, with example records for Project delivery;
+     - an API for apps and records, where every route checks workspace membership and the core validates values before they're saved.
+
+     Relations stay inside the record's fields JSON for now; the `links` table comes when queries need it. A development account (`dev@tessera.local`) starts with Project delivery installed.
+   - **The web shell:**
+     - sign-in;
+     - the workspace home: app tiles plus **New app**, which picks a pack;
+     - a top bar;
+     - an app page with a sidebar of types.
+   - **The table and record page:**
+     - one type's records through the core's `runView`, with inline editing;
+     - a record page at its own URL, built from the type's form layout, with links in both directions.
+
+   The UI is deliberately lean: no component library, CSS variables named like the plugin's, and light and dark themes that follow the system. The plugin's richer pieces are ported later.
 4. Then detailed design area by area, starting with the open questions the spike runs into.
