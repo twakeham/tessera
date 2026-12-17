@@ -10,6 +10,7 @@ import type { SavedComponent } from "./layoutClipboard";
 import { groupIssues, uniqueKey } from "./typeEditing";
 import { isCalculated, toKey, DEFAULT_STATUSES, type EntityTypeDef, type GroupDef } from "./types";
 import { typeIssues } from "./validation";
+import { pluralOf } from "./inferType";
 import type { WorkflowDef } from "./workflows";
 
 /** An app's definition, stored as one JSON document. */
@@ -239,4 +240,45 @@ export function renameGroupKey(def: AppDefinition, from: string, to: string): Ap
 			fields: t.fields.map((f) => (f.targets?.includes(`@${from}`) ? { ...f, targets: f.targets.map((x) => (x === `@${from}` ? `@${to}` : x)) } : f)),
 		})),
 	};
+}
+
+/** Colours new types take in turn. */
+const TYPE_COLORS = ["#1e88e5", "#43a047", "#fb8c00", "#8e24aa", "#00897b", "#e53935", "#3949ab", "#6d4c41"];
+
+/** A new type in a group, its key made from its name (unique among `types`). */
+export function newType(name: string, group: string, types: EntityTypeDef[]): EntityTypeDef {
+	return { key: uniqueKey(toKey(name) || "type", types.map((t) => t.key)), name, plural: pluralOf(name), icon: "file", color: TYPE_COLORS[types.length % TYPE_COLORS.length], group, fields: [], builtIn: false };
+}
+
+/**
+ * The definition with a type's key changed: the type, relation fields that target it, roll-ups over its relations
+ * ("in:<key>.<field>"), and types that list it in their parent fields' targets.
+ */
+export function renameTypeKey(def: AppDefinition, from: string, to: string): AppDefinition {
+	if (from === to) return def;
+	const via = (v: string) => (v.startsWith(`in:${from}.`) ? `in:${to}.${v.slice(from.length + 4)}` : v);
+	return {
+		...def,
+		types: def.types.map((t) => ({
+			...(t.key === from ? { ...t, key: to } : t),
+			fields: t.fields.map((f) => ({
+				...f,
+				...(f.targets?.includes(from) ? { targets: f.targets.map((x) => (x === from ? to : x)) } : {}),
+				...(f.rollup ? { rollup: { ...f.rollup, via: via(f.rollup.via) } } : {}),
+			})),
+		})),
+	};
+}
+
+/** Relation fields of other types that name a type as a target (not "any" or its group), as "Tasks › Assignee". */
+export function linksTo(def: AppDefinition, key: string): string[] {
+	return def.types.flatMap((t) => (t.key === key ? [] : t.fields.filter((f) => f.kind === "relation" && f.targets?.includes(key)).map((f) => `${plural(t)} › ${f.label || f.key}`)));
+}
+
+/** A list with the item at `from` moved to `to`. */
+export function moveItem<T>(list: T[], from: number, to: number): T[] {
+	const out = [...list];
+	const [item] = out.splice(from, 1);
+	out.splice(Math.max(0, Math.min(to, out.length)), 0, item);
+	return out;
 }

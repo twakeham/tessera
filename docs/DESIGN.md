@@ -166,7 +166,7 @@ To settle before or while building the area concerned:
      - The core's validation runs as you edit, and errors block Publish.
    - **In order, one commit each:**
      1. draft and publish, the app's settings and groups ✅;
-     2. types' General tab;
+     2. types' General tab ✅ (and adding, deleting, and dragging types and groups in the sidebar);
      3. the Fields tab;
      4. the Relationships and Display tabs.
 

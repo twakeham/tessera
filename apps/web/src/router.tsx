@@ -4,6 +4,7 @@ import { ApiError, appQuery, meQuery } from "./lib/api";
 import { AppLayout, EmptyApp } from "./pages/AppLayout";
 import { AppSettingsPage } from "./pages/build/AppSettingsPage";
 import { GroupPage } from "./pages/build/GroupPage";
+import { TypeGeneralPage } from "./pages/build/TypeGeneralPage";
 import { RecordPage } from "./pages/RecordPage";
 import { SignInPage } from "./pages/SignIn";
 import { TypePage } from "./pages/TypePage";
@@ -87,11 +88,12 @@ const recordRoute = createRoute({ getParentRoute: () => appRoute, path: "/r/$id"
 
 const appSettingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/edit", component: AppSettingsPage });
 const groupSettingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/edit/g/$group", component: GroupPage });
+const typeGeneralRoute = createRoute({ getParentRoute: () => appRoute, path: "/edit/t/$type", component: TypeGeneralPage });
 
 const routeTree = rootRoute.addChildren([
 	signInRoute,
 	signUpRoute,
-	authedRoute.addChildren([indexRoute, workspaceRoute, appRoute.addChildren([appIndexRoute, typeRoute, recordRoute, appSettingsRoute, groupSettingsRoute])]),
+	authedRoute.addChildren([indexRoute, workspaceRoute, appRoute.addChildren([appIndexRoute, typeRoute, recordRoute, appSettingsRoute, groupSettingsRoute, typeGeneralRoute])]),
 ]);
 
 export const createAppRouter = (queryClient: QueryClient) => createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent", defaultPreloadStaleTime: 0 });

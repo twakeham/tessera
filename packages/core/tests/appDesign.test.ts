@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { designChanges, designIssues, keyFromName, newGroup, publishEffects, renameGroupKey, type AppDefinition, type AppDesign, type DesignRecord } from "../src/model/appDesign";
+import { designChanges, designIssues, keyFromName, linksTo, moveItem, newGroup, newType, publishEffects, renameGroupKey, renameTypeKey, type AppDefinition, type AppDesign, type DesignRecord } from "../src/model/appDesign";
 import type { EntityTypeDef, FieldDef, GroupDef } from "../src/model/types";
 
 const f = (key: string, label: string, kind: FieldDef["kind"], extra: Partial<FieldDef> = {}): FieldDef => ({ key, label, kind, ...extra });
@@ -89,6 +89,34 @@ describe("publishEffects", () => {
 describe("newGroup", () => {
 	it("makes a key from the name that no group has", () => {
 		expect(newGroup("Work", PUBLISHED.groups)).toMatchObject({ key: "work_2", name: "Work", statuses: ["draft", "active", "done"] });
+	});
+});
+
+describe("types", () => {
+	it("makes a new type with a unique key, a plural and a colour", () => {
+		expect(newType("Task", "work", PUBLISHED.types)).toMatchObject({ key: "task_2", name: "Task", plural: "Tasks", group: "work", fields: [] });
+		expect(newType("Story", "work", []).plural).toBe("Stories");
+	});
+
+	it("changes a type's key everywhere the definition refers to it", () => {
+		const d = clone(PUBLISHED);
+		d.types.push(type("note", "Note", "work", [f("about", "About", "relation", { targets: ["task", "risk"] }), f("n", "N", "rollup", { rollup: { via: "in:task.parent", agg: "count" } })]));
+		const out = renameTypeKey(d, "task", "job");
+		expect(out.types.map((t) => t.key)).toEqual(["job", "risk", "note"]);
+		expect(out.types[2].fields[0].targets).toEqual(["job", "risk"]);
+		expect(out.types[2].fields[1].rollup?.via).toBe("in:job.parent");
+	});
+
+	it("lists the relations that link to a type by name", () => {
+		const d = clone(PUBLISHED);
+		d.types.push(type("note", "Note", "work", [f("about", "About", "relation", { targets: ["task"] }), f("any", "Any", "relation", { targets: ["*"] })]));
+		expect(linksTo(d, "task")).toEqual(["Notes › About"]);
+		expect(linksTo(d, "risk")).toEqual([]);
+	});
+
+	it("moves items in a list", () => {
+		expect(moveItem(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
+		expect(moveItem(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
 	});
 });
 

@@ -89,7 +89,7 @@ export function ColorPicker({ label, value, onChange, none }: { label: string; v
 			{SWATCHES.map((c) => (
 				<button key={c} type="button" role="radio" aria-checked={value?.toLowerCase() === c} className={`ts-swatch${value?.toLowerCase() === c ? " is-selected" : ""}`} style={{ background: c }} aria-label={c} title={c} onClick={() => onChange(c)} />
 			))}
-			<label className="ts-swatch is-custom" title="Another colour">
+			<label className={`ts-swatch is-custom${value && !SWATCHES.includes(value.toLowerCase()) ? " is-selected" : ""}`} title="Another colour" style={value && !SWATCHES.includes(value.toLowerCase()) ? { background: value, color: "#fff" } : undefined}>
 				<input type="color" aria-label="Another colour" value={value ?? "#5b5bd6"} onChange={(e) => onChange(e.target.value)} />
 				<Icon name="pipette" size={14} />
 			</label>

@@ -1513,6 +1513,74 @@ textarea.ts-cell-input {
 	color: var(--text-normal);
 }
 
+.ts-nav-tools {
+	display: inline-flex;
+	gap: 2px;
+}
+
+.ts-nav-tools button.ts-nav-gear {
+	border: 0;
+	background: none;
+	cursor: pointer;
+}
+
+.ts-nav-row {
+	position: relative;
+}
+
+.ts-nav-type-gear {
+	position: absolute;
+	top: 50%;
+	right: var(--size-4-1);
+	background: var(--background-secondary);
+	opacity: 0;
+	transform: translateY(-50%);
+}
+
+.ts-nav-row:hover .ts-nav-type-gear,
+.ts-nav-type-gear:focus-visible {
+	opacity: 1;
+}
+
+.ts-sidebar.is-editing [draggable="true"] {
+	cursor: grab;
+}
+
+.ts-sidebar .is-drop-target {
+	box-shadow: inset 0 2px 0 var(--interactive-accent);
+}
+
+.ts-sidebar section.is-drop-target {
+	box-shadow: inset 0 -2px 0 var(--interactive-accent);
+}
+
+.ts-build-head-link {
+	margin-left: auto;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-build-tabs {
+	margin-bottom: var(--size-4-2);
+}
+
+.ts-build-tabs .ts-tab {
+	text-decoration: none;
+}
+
+.ts-radios {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	margin-bottom: var(--size-4-2);
+}
+
+.ts-radios label {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
 /* Builder pages */
 
 .ts-build {
