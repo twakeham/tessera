@@ -9,5 +9,8 @@
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"moment": "^2.31.0"
 	}
 }

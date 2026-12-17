@@ -1,4 +1,9 @@
 {
 	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		// The core runs in the browser and on the server. The DOM types are here for the web-standard globals both have
+		// (URL, Intl, structuredClone…); don't use anything page-only (document, window).
+		"lib": ["ES2022", "DOM"]
+	},
 	"include": ["src", "tests"]
 }
