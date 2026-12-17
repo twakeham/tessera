@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { cycleSort, emptyView, fieldColumn, NAME_COLUMN, columnFromId, runView, type SortLevel, type ViewDef } from "@tessera/core/views";
 import type { FieldProblem } from "@tessera/core/form";
 import type { EntityTypeDef } from "@tessera/core/types";
@@ -79,6 +80,11 @@ export function RecordTable({ type, data, search, adding, onAdded }: { type: Ent
 										) : (
 											<CellView col={col} cell={cells[col.id]} row={row} ctx={data.ctx} onToggle={toggle} />
 										)}
+										{col.id === "name" && !isEditing && (
+											<Link to="/a/$app/r/$id" params={{ app: data.app.id, id: row.path }} className="ts-open" aria-label={`Open ${row.name}`} title="Open" onClick={(e) => e.stopPropagation()}>
+												<Icon name="arrow-up-right" size={14} />
+											</Link>
+										)}
 										{!isEditing &&
 											issues.map((p, i) => (
 												<div key={i} className={`ts-cell-problem is-${p.severity}`}>
@@ -89,7 +95,7 @@ export function RecordTable({ type, data, search, adding, onAdded }: { type: Ent
 								);
 							})}
 							<td className="ts-td-actions">
-								<Menu label={`Actions for ${row.name}`} className="ts-icon-btn" align="end" button={<Icon name="more-horizontal" />}>
+								<Menu label={`Actions for ${row.name}`} className="ts-icon-btn" align="end" button={<Icon name="ellipsis" />}>
 									{(close) => (
 										<button
 											type="button"

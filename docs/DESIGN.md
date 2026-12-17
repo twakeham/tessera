@@ -136,7 +136,13 @@ To settle before or while building the area concerned:
      - Changes show at once and are put back if the server turns them down.
 
      Dates use dayjs in place of the plugin's moment.js.
-   - **The record page:** at its own URL, built from the type's form layout, with links in both directions.
+   - **The record page** ✅: at its own URL (opened from the table's ↗ button), with:
+     - its name (click to rename), status and Delete (with Undo);
+     - the type's form layout from the core: frames, columns, tabs, headings, text and "show only when" conditions, every value edited in place with the table's editors;
+     - the type's fields in order when it has no layout;
+     - a links panel: **Linked from here** (its relation fields) and **Links to here** (other records' relation fields, under their inverse names). Its chips open the linked records.
+
+     Chips inside values (table cells, form slots) don't navigate, so clicking a value always edits it.
 
    The UI is deliberately lean: no component library, CSS variables named like the plugin's, and light and dark themes that follow the system. The plugin's richer pieces are ported later.
 4. Then detailed design area by area, starting with the open questions the spike runs into.

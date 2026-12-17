@@ -1,25 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
-
-/** A fresh account with Project delivery installed (its own data, so tests can change it freely), open on `type`. */
-async function freshApp(page: Page, type: string) {
-	await page.goto("/sign-up");
-	await page.getByLabel("Name").fill("Table Tester");
-	await page.getByLabel("Email").fill(`table-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`);
-	await page.getByLabel("Password").fill("a-long-password");
-	await page.getByRole("button", { name: "Create account" }).click();
-	await page.getByRole("button", { name: /New app/ }).click();
-	await page.getByRole("dialog", { name: "New app" }).getByRole("button", { name: /Project delivery/ }).click();
-	await page.getByRole("navigation", { name: "Project delivery types" }).getByRole("link", { name: new RegExp(`^${type}`) }).click();
-	await expect(page.getByRole("heading", { name: type, level: 1 })).toBeVisible();
-}
-
-const rowOf = (page: Page, name: string) => page.locator(".ts-table tbody tr", { hasText: name });
-const cellOf = (page: Page, name: string, col: string) => rowOf(page, name).locator(`td[data-col="${col}"]`);
+import { expect, test } from "@playwright/test";
+import { cellOf, freshApp, rowOf, watchErrors } from "./helpers";
 
 test("cells are edited in place, checked, and saved", async ({ page }) => {
-	const errors: string[] = [];
-	page.on("pageerror", (e) => errors.push(e.message));
-	await freshApp(page, "Tasks");
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Tasks");
 
 	// A number: what can't be read is shown and not saved; what can is.
 	await cellOf(page, "Write the launch FAQ", "estimate").click();
@@ -60,9 +44,8 @@ test("cells are edited in place, checked, and saved", async ({ page }) => {
 });
 
 test("columns sort, search narrows, and records are added and deleted with undo", async ({ page }) => {
-	const errors: string[] = [];
-	page.on("pageerror", (e) => errors.push(e.message));
-	await freshApp(page, "Milestones");
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Milestones");
 	const names = () => page.locator('.ts-table tbody td[data-col="name"]').allInnerTexts();
 
 	// Sorted by name to start with; a header click sorts by that column, a second reverses it.

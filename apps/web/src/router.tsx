@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, Link, Outlet, redirect } from "@tanstack/react-router";
 import { ApiError, appQuery, meQuery } from "./lib/api";
 import { AppLayout, EmptyApp } from "./pages/AppLayout";
+import { RecordPage } from "./pages/RecordPage";
 import { SignInPage } from "./pages/SignIn";
 import { TypePage } from "./pages/TypePage";
 import { WorkspaceHome } from "./pages/WorkspaceHome";
@@ -80,7 +81,9 @@ const appIndexRoute = createRoute({
 
 const typeRoute = createRoute({ getParentRoute: () => appRoute, path: "/t/$type", component: TypePage });
 
-const routeTree = rootRoute.addChildren([signInRoute, signUpRoute, authedRoute.addChildren([indexRoute, workspaceRoute, appRoute.addChildren([appIndexRoute, typeRoute])])]);
+const recordRoute = createRoute({ getParentRoute: () => appRoute, path: "/r/$id", component: RecordPage });
+
+const routeTree = rootRoute.addChildren([signInRoute, signUpRoute, authedRoute.addChildren([indexRoute, workspaceRoute, appRoute.addChildren([appIndexRoute, typeRoute, recordRoute])])]);
 
 export const createAppRouter = (queryClient: QueryClient) => createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent", defaultPreloadStaleTime: 0 });
 

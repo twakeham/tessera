@@ -1,3 +1,4 @@
+import { Link, useParams } from "@tanstack/react-router";
 import { urlHref } from "@tessera/core/card";
 import { choiceText, choiceTitle } from "@tessera/core/choiceValues";
 import { choiceColor, statusPaint } from "@tessera/core/colors";
@@ -24,15 +25,26 @@ export function Pill({ text, color, title }: { text: string; color?: string | nu
 	);
 }
 
-/** A link to another record: its type's icon and its name (and the link's label). */
-export function RecordChip({ link, ctx }: { link: LinkValue; ctx: ViewContext }) {
+/**
+ * A link to another record: its type's icon and its name (and the link's label). With `open`, it's a link to the
+ * record's page; in values that edit when clicked (table cells, form slots) it's not.
+ */
+export function RecordChip({ link, ctx, open }: { link: LinkValue; ctx: ViewContext; open?: boolean }) {
 	const target = link.path ? ctx.row(link.path) : undefined;
-	return (
-		<span className={`ts-chip${target ? "" : " is-missing"}`} title={target ? undefined : "This record no longer exists."}>
+	const { app } = useParams({ strict: false });
+	const body = (
+		<>
 			{target && <Icon name={target.type.icon} size={13} color={target.type.color} />}
 			<span className="ts-chip-name">{link.name}</span>
 			{link.label && <span className="ts-chip-label">{link.label}</span>}
-		</span>
+		</>
+	);
+	if (!target) return <span className="ts-chip is-missing" title="This record no longer exists.">{body}</span>;
+	if (!open || !app) return <span className="ts-chip">{body}</span>;
+	return (
+		<Link to="/a/$app/r/$id" params={{ app, id: target.path }} className="ts-chip is-link">
+			{body}
+		</Link>
 	);
 }
 
