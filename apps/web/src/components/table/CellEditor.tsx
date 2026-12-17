@@ -5,29 +5,10 @@ import { asArray, parseLabelledEntry, parseLink } from "@tessera/core/links";
 import { addLink, removeLink } from "@tessera/core/relations";
 import { isListValued, statusesFor, typeMatchesTarget, type FieldDef } from "@tessera/core/types";
 import type { ViewRow } from "@tessera/core/views";
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { AppData } from "../../lib/records";
 import { Icon } from "../Icon";
-
-/** Closes on a click outside `ref` or Escape. */
-function useDismiss(ref: RefObject<HTMLElement | null>, onClose: () => void) {
-	const close = useRef(onClose);
-	close.current = onClose;
-	useEffect(() => {
-		const down = (e: MouseEvent) => {
-			if (!ref.current?.contains(e.target as Node)) close.current();
-		};
-		const key = (e: KeyboardEvent) => {
-			if (e.key === "Escape") close.current();
-		};
-		document.addEventListener("mousedown", down);
-		document.addEventListener("keydown", key);
-		return () => {
-			document.removeEventListener("mousedown", down);
-			document.removeEventListener("keydown", key);
-		};
-	}, [ref]);
-}
+import { useDismiss } from "../useDismiss";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 

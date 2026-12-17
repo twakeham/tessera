@@ -1,9 +1,30 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { appsQuery, meQuery, type AppDetail } from "../lib/api";
+import { appQuery, appsQuery, meQuery, type AppDetail } from "../lib/api";
 import { authClient } from "../lib/auth";
+import { setEditing, useEditing } from "../lib/draft";
 import { Icon } from "./Icon";
 import { Menu } from "./Menu";
+
+/** Edit app, for builders when they're not already editing; it says when there's a draft in progress. */
+function EditAppButton({ appId }: { appId: string }) {
+	const app = useQuery(appQuery(appId)).data;
+	const editing = useEditing(appId);
+	const queryClient = useQueryClient();
+	if (!app?.canBuild || editing) return null;
+	const start = async () => {
+		// The latest draft, in case another builder has changed it.
+		await queryClient.invalidateQueries({ queryKey: appQuery(appId).queryKey });
+		setEditing(appId, true);
+	};
+	return (
+		<button type="button" className="ts-btn is-small" onClick={() => void start()} title={app.draft ? `A draft is in progress${app.draft.updatedBy ? ` (last changed by ${app.draft.updatedBy})` : ""}.` : undefined}>
+			<Icon name="pencil-ruler" size={14} />
+			Edit app
+			{app.draft && <span className="ts-badge">Draft</span>}
+		</button>
+	);
+}
 
 /** The bar across the top: home, the workspace, the open app (with a switcher) and the account menu. */
 export function TopBar({ workspaceId, app }: { workspaceId: string; app?: Pick<AppDetail, "id" | "name" | "icon" | "color"> }) {
@@ -65,6 +86,7 @@ export function TopBar({ workspaceId, app }: { workspaceId: string; app?: Pick<A
 				</>
 			)}
 			<div className="ts-topbar-end">
+				{app && <EditAppButton appId={app.id} />}
 				<Menu label="Account" className="ts-avatar" align="end" button={initials}>
 					{() => (
 						<>

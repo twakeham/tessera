@@ -43,3 +43,23 @@ export function Icon({ name, size = 16, color, className }: { name: string; size
 		</span>
 	);
 }
+
+/** "FolderKanban" → "folder-kanban", "Building2" → "building-2": ids that `pascal` turns back into the name. */
+const kebab = (name: string) =>
+	name
+		.replace(/([a-z])([A-Z0-9])/g, "$1-$2")
+		.replace(/([0-9])([A-Z])/g, "$1-$2")
+		.replace(/([A-Z])([A-Z][a-z])/g, "$1-$2")
+		.toLowerCase();
+
+let names: string[] | null = null;
+
+/** Every icon's id, for choosing one (empty until the icons have loaded). */
+export function useIconNames(): string[] {
+	const all = useSyncExternalStore(subscribe, () => icons);
+	if (all && !names)
+		names = Object.keys((all as { icons: Record<string, unknown> }).icons)
+			.filter((n) => pascal(kebab(n)) === n)
+			.map(kebab);
+	return names ?? [];
+}

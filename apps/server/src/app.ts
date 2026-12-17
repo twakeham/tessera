@@ -1,26 +1,37 @@
+import { designIssues, type AppDefinition, type AppDesign } from "@tessera/core/appDesign";
 import { installPack, type TypePack } from "@tessera/core/packs";
 import { GALLERY } from "@tessera/core/gallery";
-import type { SavedComponent } from "@tessera/core/layoutClipboard";
-import { statusesFor, storedFields, type EntityTypeDef, type GroupDef } from "@tessera/core/types";
-import type { WorkflowDef } from "@tessera/core/workflows";
-import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
+import { statusesFor, storedFields, type EntityTypeDef } from "@tessera/core/types";
+import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import type { Auth } from "./auth";
 import type { Db } from "./db";
-import { app as appTable, member, record, workspace } from "./db/schema";
+import { app as appTable, appVersion, member, record, user as userTable, workspace } from "./db/schema";
 import { exampleRecords, resolveRefs } from "./examples";
 import { newId } from "./ids";
 import { valuesProblem } from "./validate";
 
-/** An app's definition, stored as one JSON document. */
-export interface AppDefinition {
-	groups: GroupDef[];
-	types: EntityTypeDef[];
-	workflows: WorkflowDef[];
-	layoutComponents: SavedComponent[];
-	/** saved views and dashboards (from its pack), not used yet */
-	views: { name: string; def: unknown }[];
-	dashboards: { name: string; def: unknown }[];
+export type { AppDefinition } from "@tessera/core/appDesign";
+
+/** Workspace roles that can change apps' designs (until apps have roles of their own). */
+const BUILDER_ROLES = new Set(["owner", "admin"]);
+
+/** Sent by the browser while a builder is in Edit app: records are checked against the draft, not what's published. */
+export const DRAFT_HEADER = "x-tessera-draft";
+
+const isList = (v: unknown) => Array.isArray(v);
+const isObjOf = (v: unknown, keys: string[]) => !!v && typeof v === "object" && !Array.isArray(v) && keys.every((k) => k in (v as object));
+
+/** A design as sent by the browser, checked for its shape (what it says is checked by `designIssues`), or null. */
+function readDesign(raw: unknown): AppDesign | null {
+	if (!isObjOf(raw, ["name", "icon", "definition"])) return null;
+	const d = raw as Record<string, unknown>;
+	if (typeof d.name !== "string" || typeof d.icon !== "string" || !(d.color === null || d.color === undefined || typeof d.color === "string")) return null;
+	const def = d.definition as Record<string, unknown>;
+	if (!def || typeof def !== "object" || !["groups", "types", "workflows", "layoutComponents", "views", "dashboards"].every((k) => isList(def[k]))) return null;
+	if (!(def.groups as unknown[]).every((g) => isObjOf(g, ["key", "name", "statuses"]) && isList((g as { statuses: unknown }).statuses))) return null;
+	if (!(def.types as unknown[]).every((t) => isObjOf(t, ["key", "name", "group", "fields"]) && isList((t as { fields: unknown }).fields))) return null;
+	return { name: d.name, icon: d.icon, color: (d.color as string | null | undefined) ?? null, definition: def as unknown as AppDefinition };
 }
 
 type User = { id: string; name: string; email: string };
@@ -69,7 +80,7 @@ export async function installPackApp(db: Db, workspaceId: string, userId: string
 /** The API, over a database and sign-in (so tests can give it an in-memory database). */
 export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 	const api = new Hono<Env>();
-	const bad = (c: Context, message: string, status: 400 | 401 | 404 = 400) => c.json({ error: message }, status);
+	const bad = (c: Context, message: string, status: 400 | 401 | 403 | 404 = 400) => c.json({ error: message }, status);
 
 	// Whether the server is up and can reach its database.
 	api.get("/api/health", async (c) => {
@@ -90,12 +101,16 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 	const roleIn = async (workspaceId: string, userId: string) =>
 		(await db.select({ role: member.role }).from(member).where(and(eq(member.workspaceId, workspaceId), eq(member.userId, userId))))[0]?.role ?? null;
 
-	/** An app the user can see (in one of their workspaces), with its definition. */
+	/** An app the user can see (in one of their workspaces), with its definition, draft and whether they can build. */
 	const appFor = async (appId: string, userId: string) => {
 		const a = (await db.select().from(appTable).where(eq(appTable.id, appId)))[0];
-		if (!a || !(await roleIn(a.workspaceId, userId))) return null;
-		return { ...a, definition: a.definition as AppDefinition };
+		const role = a ? await roleIn(a.workspaceId, userId) : null;
+		if (!a || !role) return null;
+		return { ...a, definition: a.definition as AppDefinition, draft: a.draft as AppDesign | null, canBuild: BUILDER_ROLES.has(role) };
 	};
+
+	/** The definition records are checked against: a builder in Edit app works with the draft. */
+	const workingDef = (c: Context, a: { definition: AppDefinition; draft: AppDesign | null; canBuild: boolean }) => (c.req.header(DRAFT_HEADER) === "1" && a.canBuild && a.draft ? a.draft.definition : a.definition);
 
 	/** A record the user can see, with its app (deleted records only when `deleted`). */
 	const recordFor = async (id: string, userId: string, deleted = false) => {
@@ -201,10 +216,92 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 		return c.json(await installPackApp(db, ws, user.id, pack), 201);
 	});
 
+	/** An app as the API sends it: what's published, and for builders the draft (with who last changed it). */
+	const appOut = async (a: NonNullable<Awaited<ReturnType<typeof appFor>>>) => {
+		const by = a.canBuild && a.draft && a.draftUpdatedBy ? (await db.select({ name: userTable.name }).from(userTable).where(eq(userTable.id, a.draftUpdatedBy)))[0]?.name : undefined;
+		return {
+			id: a.id,
+			workspaceId: a.workspaceId,
+			name: a.name,
+			icon: a.icon,
+			color: a.color,
+			definition: a.definition,
+			version: a.version,
+			canBuild: a.canBuild,
+			...(a.canBuild ? { draft: a.draft ? { design: a.draft, revision: a.draftRevision, updatedAt: a.draftUpdatedAt?.toISOString() ?? null, updatedBy: by ?? null } : null, draftRevision: a.draftRevision } : {}),
+		};
+	};
+
 	api.get("/api/apps/:app", async (c) => {
 		const a = await appFor(c.req.param("app"), c.get("user").id);
 		if (!a) return bad(c, "No such app.", 404);
-		return c.json({ id: a.id, workspaceId: a.workspaceId, name: a.name, icon: a.icon, color: a.color, definition: a.definition });
+		return c.json(await appOut(a));
+	});
+
+	/** A builder's app, or the response to send instead. */
+	const builderApp = async (c: Context<Env>) => {
+		const a = await appFor(c.req.param("app")!, c.get("user").id);
+		if (!a) return { error: bad(c, "No such app.", 404) };
+		if (!a.canBuild) return { error: bad(c, "Only the workspace's owners and admins can change this app.", 403) };
+		return { app: a };
+	};
+	const staleDraft = (c: Context) => c.json({ error: "Someone else changed this app's draft. Showing theirs." }, 409);
+
+	// Save the draft: the whole design, as of the revision the editor started from (refused if it's moved on).
+	api.put("/api/apps/:app/draft", async (c) => {
+		const found = await builderApp(c);
+		if (found.error) return found.error;
+		const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+		const design = readDesign(body.design);
+		if (!design) return bad(c, "That isn't an app design.");
+		if (body.revision !== found.app.draftRevision) return staleDraft(c);
+		const [row] = await db
+			.update(appTable)
+			.set({ draft: design, draftRevision: sql`${appTable.draftRevision} + 1`, draftUpdatedAt: new Date(), draftUpdatedBy: c.get("user").id })
+			.where(and(eq(appTable.id, found.app.id), eq(appTable.draftRevision, found.app.draftRevision)))
+			.returning({ revision: appTable.draftRevision });
+		if (!row) return staleDraft(c);
+		return c.json({ revision: row.revision });
+	});
+
+	// Throw the draft away: everyone's back on what's published.
+	api.delete("/api/apps/:app/draft", async (c) => {
+		const found = await builderApp(c);
+		if (found.error) return found.error;
+		const [row] = await db
+			.update(appTable)
+			.set({ draft: null, draftRevision: sql`${appTable.draftRevision} + 1`, draftUpdatedAt: new Date(), draftUpdatedBy: c.get("user").id })
+			.where(eq(appTable.id, found.app.id))
+			.returning({ revision: appTable.draftRevision });
+		return c.json({ revision: row.revision });
+	});
+
+	// Publish the draft: it becomes the app, the version it replaces is kept, and deleted types' records are deleted.
+	api.post("/api/apps/:app/publish", async (c) => {
+		const found = await builderApp(c);
+		if (found.error) return found.error;
+		const a = found.app;
+		const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+		if (body.revision !== a.draftRevision) return staleDraft(c);
+		if (!a.draft) return bad(c, "There's no draft to publish.");
+		const issue = designIssues(a.draft)[0];
+		if (issue) return bad(c, `Fix the draft's problems first. ${issue.message}`);
+		const user = c.get("user");
+		const design = a.draft;
+		const removed = a.definition.types.filter((t) => !design.definition.types.some((x) => x.key === t.key)).map((t) => t.key);
+		const published = await db.transaction(async (tx) => {
+			const [row] = await tx
+				.update(appTable)
+				.set({ name: design.name.trim(), icon: design.icon, color: design.color, definition: design.definition, version: a.version + 1, draft: null, draftRevision: sql`${appTable.draftRevision} + 1`, draftUpdatedAt: new Date(), draftUpdatedBy: user.id })
+				.where(and(eq(appTable.id, a.id), eq(appTable.draftRevision, a.draftRevision)))
+				.returning();
+			if (!row) return null;
+			await tx.insert(appVersion).values({ appId: a.id, version: a.version, name: a.name, icon: a.icon, color: a.color, definition: a.definition, replacedBy: user.id });
+			if (removed.length) await tx.update(record).set({ deletedAt: new Date(), updatedBy: user.id }).where(and(eq(record.appId, a.id), inArray(record.type, removed), isNull(record.deletedAt)));
+			return row;
+		});
+		if (!published) return staleDraft(c);
+		return c.json(await appOut({ ...published, definition: published.definition as AppDefinition, draft: null, canBuild: true }));
 	});
 
 	// All of an app's records: the browser works out views, links and formulas from them.
@@ -220,12 +317,13 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 		const a = await appFor(c.req.param("app"), user.id);
 		if (!a) return bad(c, "No such app.", 404);
 		const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
-		const type = a.definition.types.find((t) => t.key === body.type);
+		const def = workingDef(c, a);
+		const type = def.types.find((t) => t.key === body.type);
 		if (!type) return bad(c, `“${String(body.type)}” isn't one of this app's types.`);
-		const v = readValues(body, type, a.definition, false);
+		const v = readValues(body, type, def, false);
 		if ("error" in v) return bad(c, v.error!);
-		const status = v.status !== undefined ? v.status : (statusesFor(type, a.definition.groups)[0] ?? null);
-		const problem = await checkValues(a.definition, a.id, type, { status: null, tags: [], fields: {} }, { ...v, status });
+		const status = v.status !== undefined ? v.status : (statusesFor(type, def.groups)[0] ?? null);
+		const problem = await checkValues(def, a.id, type, { status: null, tags: [], fields: {} }, { ...v, status });
 		if (problem) return bad(c, problem);
 		const [row] = await db
 			.insert(record)
@@ -250,12 +348,13 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 		const user = c.get("user");
 		const found = await recordFor(c.req.param("id"), user.id);
 		if (!found) return bad(c, "No such record.", 404);
-		const type = found.app.definition.types.find((t) => t.key === found.record.type);
+		const def = workingDef(c, found.app);
+		const type = def.types.find((t) => t.key === found.record.type);
 		if (!type) return bad(c, "This record's type is no longer in its app.");
 		const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
-		const v = readValues(body, type, found.app.definition, true);
+		const v = readValues(body, type, def, true);
 		if ("error" in v) return bad(c, v.error!);
-		const problem = await checkValues(found.app.definition, found.app.id, type, found.record, v, found.record.id);
+		const problem = await checkValues(def, found.app.id, type, found.record, v, found.record.id);
 		if (problem) return bad(c, problem);
 		const [row] = await db
 			.update(record)

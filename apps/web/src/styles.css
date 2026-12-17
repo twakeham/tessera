@@ -480,6 +480,9 @@ textarea {
 }
 
 .ts-nav-group-name {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
 	padding: 0 var(--size-4-2) var(--size-4-1);
 	color: var(--text-faint);
 	font-size: var(--font-ui-smaller);
@@ -1379,6 +1382,407 @@ textarea.ts-cell-input {
 	font-weight: var(--font-semibold);
 	text-decoration: underline;
 	cursor: pointer;
+}
+
+/* Buttons: small, warning and danger */
+
+.ts-btn.is-small {
+	height: 28px;
+	padding: 0 var(--size-4-3);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-btn.is-warning {
+	border-color: color-mix(in srgb, var(--text-warning) 40%, transparent);
+	color: var(--text-warning);
+}
+
+.ts-btn.is-danger {
+	border-color: color-mix(in srgb, var(--text-error) 40%, transparent);
+	color: var(--text-error);
+}
+
+.ts-btn.is-danger:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--text-error) 10%, transparent);
+}
+
+.ts-icon-btn:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+
+.ts-badge {
+	padding: 0 6px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--color-orange) 18%, transparent);
+	color: var(--color-orange);
+	font-size: 11px;
+	font-weight: var(--font-semibold);
+}
+
+.ts-topbar-end {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-3);
+}
+
+/* Edit app: the draft's bar */
+
+.ts-draftbar {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-2);
+	min-height: 44px;
+	padding: var(--size-4-1) var(--size-4-4);
+	border-bottom: 1px solid color-mix(in srgb, var(--interactive-accent) 30%, transparent);
+	background: color-mix(in srgb, var(--interactive-accent) 9%, var(--background-primary));
+	color: var(--text-normal);
+}
+
+.ts-draftbar-title {
+	font-weight: var(--font-semibold);
+}
+
+.ts-draftbar-state {
+	margin-right: var(--size-4-2);
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-draftbar-end {
+	display: flex;
+	gap: var(--size-4-2);
+	margin-left: auto;
+}
+
+.ts-issue-list {
+	max-width: 420px;
+	margin: 0;
+	padding: var(--size-4-2) var(--size-4-2) var(--size-4-2) var(--size-4-6);
+	color: var(--text-error);
+}
+
+/* Edit app: the sidebar */
+
+.ts-sidebar.is-editing {
+	background: color-mix(in srgb, var(--interactive-accent) 4%, var(--background-secondary));
+}
+
+.ts-sidebar.is-editing > .ts-nav-item {
+	margin-bottom: var(--size-4-3);
+}
+
+.ts-nav-gear {
+	display: inline-flex;
+	padding: 2px;
+	border-radius: var(--radius-s);
+	color: var(--text-faint);
+}
+
+.ts-nav-gear:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.ts-nav-empty {
+	margin: 0;
+	padding: var(--size-4-1) var(--size-4-2);
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	font-style: italic;
+}
+
+.ts-nav-add {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	width: 100%;
+	margin-top: var(--size-4-4);
+	padding: var(--size-4-1) var(--size-4-2);
+	border: 1px dashed var(--background-modifier-border-hover);
+	border-radius: var(--radius-s);
+	background: none;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.ts-nav-add:hover {
+	border-color: var(--interactive-accent);
+	color: var(--text-normal);
+}
+
+/* Builder pages */
+
+.ts-build {
+	max-width: 760px;
+	padding: var(--size-4-4) var(--size-4-6) var(--size-4-12);
+}
+
+.ts-build-head {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	margin-bottom: var(--size-4-6);
+}
+
+.ts-build-head h1 {
+	font-size: var(--font-ui-large);
+}
+
+.ts-setting {
+	display: grid;
+	grid-template-columns: 160px minmax(0, 1fr);
+	gap: var(--size-4-4);
+	padding: var(--size-4-3) 0;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.ts-setting-label {
+	padding-top: 6px;
+	color: var(--text-muted);
+	font-weight: var(--font-medium);
+}
+
+.ts-setting-body {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--size-4-1);
+	min-width: 0;
+}
+
+.ts-setting-hint {
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
+
+@media (max-width: 720px) {
+	.ts-setting {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--size-4-1);
+	}
+}
+
+.ts-input {
+	width: 100%;
+	max-width: 360px;
+	height: var(--input-height);
+	padding: 0 var(--size-4-2);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--input-radius);
+	background: var(--background-modifier-form-field);
+}
+
+.ts-input:focus {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 1px;
+}
+
+.ts-input[aria-invalid="true"] {
+	border-color: var(--text-error);
+}
+
+.ts-build-danger {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-3);
+	padding-top: var(--size-4-4);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.ts-picker-wrap {
+	position: relative;
+}
+
+.ts-icon-choice {
+	gap: var(--size-4-2);
+	font-weight: var(--font-normal);
+}
+
+.ts-icon-popover {
+	width: 320px;
+	max-width: none;
+}
+
+.ts-icon-grid {
+	display: grid;
+	grid-template-columns: repeat(8, 1fr);
+	gap: 2px;
+	max-height: 240px;
+	margin-top: var(--size-4-1);
+	overflow: auto;
+}
+
+.ts-icon-cell {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	aspect-ratio: 1;
+	border: 0;
+	border-radius: var(--radius-s);
+	background: none;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.ts-icon-cell:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.ts-icon-cell.is-selected {
+	background: var(--background-modifier-active-hover);
+	color: var(--text-accent);
+}
+
+.ts-swatches {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-1);
+}
+
+.ts-swatch {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 50%;
+	background: none;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.ts-swatch.is-selected {
+	box-shadow:
+		0 0 0 2px var(--background-primary),
+		0 0 0 4px var(--interactive-accent);
+}
+
+.ts-swatch.is-custom input {
+	position: absolute;
+	inset: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.ts-dot {
+	display: inline-block;
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background: var(--ts-c, var(--text-faint));
+}
+
+.ts-dot.is-standard {
+	border: 1px dashed var(--text-faint);
+	background: none;
+}
+
+.ts-dot-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-s);
+	background: none;
+	cursor: pointer;
+}
+
+.ts-dot-btn:hover {
+	background: var(--background-modifier-hover);
+}
+
+.ts-status-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	width: 100%;
+}
+
+.ts-status-list > .ts-btn {
+	align-self: flex-start;
+	margin-top: var(--size-4-1);
+}
+
+.ts-status-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+
+.ts-status-name {
+	max-width: 240px;
+}
+
+/* The publish and discard dialogs */
+
+.ts-dialog.is-small {
+	width: min(420px, calc(100vw - 32px));
+}
+
+.ts-dialog h2 + p {
+	margin-top: var(--size-4-2);
+}
+
+.ts-dialog-sub {
+	margin: var(--size-4-4) 0 var(--size-4-2);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.ts-change-list {
+	margin: 0;
+	padding-left: var(--size-4-6);
+}
+
+.ts-effect-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ts-effect-list li {
+	display: flex;
+	gap: var(--size-4-2);
+	align-items: flex-start;
+}
+
+.ts-effect-list .ts-icon {
+	margin-top: 2px;
+}
+
+.ts-effect-list .is-danger {
+	color: var(--text-error);
+}
+
+.ts-effect-list .is-warning {
+	color: var(--text-warning);
+}
+
+.ts-effect-list .is-info {
+	color: var(--text-muted);
+}
+
+.ts-dialog-foot {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-6);
 }
 
 /* Phones: the sidebar becomes a strip across the top. */

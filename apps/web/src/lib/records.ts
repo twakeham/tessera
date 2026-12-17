@@ -12,7 +12,8 @@ import advancedFormat from "dayjs/plugin/advancedFormat";
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import utc from "dayjs/plugin/utc";
 import { useMemo } from "react";
-import { api, appQuery, recordsQuery, type AppDetail, type RecordOut } from "./api";
+import { api, recordsQuery, type AppDetail, type RecordOut } from "./api";
+import { DRAFT_HEADER, useEditing, useWorkingApp } from "./draft";
 import { useToast } from "../components/Toasts";
 
 dayjs.extend(utc);
@@ -95,11 +96,11 @@ export function buildAppData(app: AppDetail, records: RecordOut[]): AppData {
 	return { app, rows, byId, ctx, env, problems: (row) => entityProblems(row.type, row.frontmatter, { ...check, path: row.path }) };
 }
 
-/** An app and its records, ready for the core (undefined while loading). */
+/** An app and its records, ready for the core (undefined while loading). In Edit app, with the draft's definition. */
 export function useAppData(appId: string): { data?: AppData; error: Error | null } {
-	const app = useQuery(appQuery(appId));
+	const app = useWorkingApp(appId);
 	const records = useQuery(recordsQuery(appId));
-	const data = useMemo(() => (app.data && records.data ? buildAppData(app.data, records.data) : undefined), [app.data, records.data]);
+	const data = useMemo(() => (app.app && records.data ? buildAppData(app.app, records.data) : undefined), [app.app, records.data]);
 	return { data, error: app.error ?? records.error };
 }
 
@@ -130,6 +131,8 @@ const applyChanges = (r: RecordOut, c: RecordChanges): RecordOut => ({
 export function useRecordActions(appId: string) {
 	const queryClient = useQueryClient();
 	const toast = useToast();
+	const { app } = useWorkingApp(appId);
+	const headers = useEditing(appId) ? { [DRAFT_HEADER]: "1" } : undefined;
 	const key = recordsQuery(appId).queryKey;
 	const mutationKey = ["records", appId, "write"];
 	const settle = () => {
@@ -149,7 +152,7 @@ export function useRecordActions(appId: string) {
 
 	const update = useMutation({
 		mutationKey,
-		mutationFn: ({ id, changes }: { id: string; changes: RecordChanges }) => api<RecordOut>(`/api/records/${id}`, { method: "PATCH", json: changes }),
+		mutationFn: ({ id, changes }: { id: string; changes: RecordChanges }) => api<RecordOut>(`/api/records/${id}`, { method: "PATCH", json: changes, headers }),
 		onMutate: ({ id, changes }) => snapshot((list) => list.map((r) => (r.id === id ? applyChanges(r, changes) : r))),
 		onError: rollBack,
 		onSettled: settle,
@@ -158,10 +161,9 @@ export function useRecordActions(appId: string) {
 	const create = useMutation({
 		mutationKey,
 		mutationFn: ({ typeKey, name }: { typeKey: string; name: string }) => {
-			const app = queryClient.getQueryData(appQuery(appId).queryKey);
 			const type = app?.definition.types.find((t) => t.key === typeKey);
 			const blank = type && app ? emptyFormValues(type, app.definition.groups, name) : null;
-			return api<RecordOut>(`/api/apps/${appId}/records`, { method: "POST", json: { type: typeKey, name, ...(blank ? { status: blank.status, fields: blank.fields } : {}) } });
+			return api<RecordOut>(`/api/apps/${appId}/records`, { method: "POST", headers, json: { type: typeKey, name, ...(blank ? { status: blank.status, fields: blank.fields } : {}) } });
 		},
 		onSuccess: (rec) => queryClient.setQueryData(key, (list) => (list ? [...list, rec] : [rec])),
 		onError: (e) => toast.show({ message: e.message, tone: "error" }),

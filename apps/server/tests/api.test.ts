@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../src/app";
+import { createApp, DRAFT_HEADER } from "../src/app";
 import { createAuth } from "../src/auth";
 import { openDb, type Db } from "../src/db";
-import { record } from "../src/db/schema";
+import { appVersion, member, record } from "../src/db/schema";
 
 const ORIGIN = "http://localhost:5173";
 let db: Db;
@@ -29,11 +29,17 @@ async function signUp(email: string, name: string) {
 		.getSetCookie()
 		.map((c) => c.split(";")[0])
 		.join("; ");
-	const call = async (method: string, path: string, body?: unknown) => {
-		const r = await app.request(path, { method, headers: { cookie, origin: ORIGIN, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+	const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+		const r = await app.request(path, { method, headers: { cookie, origin: ORIGIN, ...headers, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
 		return { status: r.status, body: r.status === 204 ? null : ((await r.json()) as any) };
 	};
-	return { get: (p: string) => call("GET", p), post: (p: string, b?: unknown) => call("POST", p, b), patch: (p: string, b: unknown) => call("PATCH", p, b), del: (p: string) => call("DELETE", p) };
+	return {
+		get: (p: string) => call("GET", p),
+		post: (p: string, b?: unknown, h?: Record<string, string>) => call("POST", p, b, h),
+		put: (p: string, b: unknown) => call("PUT", p, b),
+		patch: (p: string, b: unknown) => call("PATCH", p, b),
+		del: (p: string) => call("DELETE", p),
+	};
 }
 
 describe("the API", () => {
@@ -125,6 +131,71 @@ describe("the API", () => {
 		await db.update(record).set({ fields: { assignee: person.id, estimate: "lots" } }).where(eq(record.id, task.body.id));
 		expect((await kim.patch(`/api/records/${task.body.id}`, { fields: { priority: "High" } })).status).toBe(200);
 		expect((await kim.patch(`/api/records/${task.body.id}`, { fields: { estimate: "more" } })).body.error).toBe("“more” isn't a number.");
+	});
+
+	it("keeps a shared draft of an app's design for builders, and publishes it", async () => {
+		const bo = await signUp("bo@example.com", "Bo");
+		const ws = (await bo.get("/api/me")).body.workspaces[0].id;
+		const appId = (await bo.post(`/api/workspaces/${ws}/apps`, { pack: "project-delivery" })).body.id;
+		const url = `/api/apps/${appId}`;
+		const first = (await bo.get(url)).body;
+		expect(first).toMatchObject({ version: 1, canBuild: true, draft: null, draftRevision: 0 });
+
+		// A draft: the app renamed, a type added, Risks deleted.
+		const design = { name: "Delivery", icon: first.icon, color: "#336699", definition: structuredClone(first.definition) };
+		design.definition.types = design.definition.types.filter((t: { key: string }) => t.key !== "risk");
+		design.definition.types.push({ key: "idea", name: "Idea", plural: "Ideas", icon: "lightbulb", color: "#ffaa00", group: "delivery", fields: [], builtIn: false });
+		expect((await bo.put(`${url}/draft`, { design: { nope: true }, revision: 0 })).body.error).toBe("That isn't an app design.");
+		const saved = await bo.put(`${url}/draft`, { design, revision: 0 });
+		expect(saved.body).toEqual({ revision: 1 });
+		expect((await bo.put(`${url}/draft`, { design, revision: 0 })).status).toBe(409);
+		expect((await bo.get(url)).body.draft).toMatchObject({ design: { name: "Delivery" }, revision: 1, updatedBy: "Bo" });
+		// Everyone else (and records) still see what's published.
+		expect((await bo.get(url)).body.name).toBe("Project delivery");
+
+		// Records of a draft-only type can be made in Edit app (the draft header) and not otherwise.
+		const records = `${url}/records`;
+		expect((await bo.post(records, { type: "idea", name: "Dark mode" })).status).toBe(400);
+		expect((await bo.post(records, { type: "idea", name: "Dark mode" }, { [DRAFT_HEADER]: "1" })).status).toBe(201);
+
+		// Problems block publishing.
+		const broken = structuredClone(design);
+		broken.definition.types.find((t: { key: string }) => t.key === "idea").group = "nowhere";
+		expect((await bo.put(`${url}/draft`, { design: broken, revision: 1 })).body.revision).toBe(2);
+		expect((await bo.post(`${url}/publish`, { revision: 2 })).body.error).toBe("Fix the draft's problems first. Idea: Choose a group.");
+		expect((await bo.put(`${url}/draft`, { design, revision: 2 })).body.revision).toBe(3);
+
+		const risks = ((await bo.get(records)).body as { type: string }[]).filter((r) => r.type === "risk").length;
+		expect(risks).toBeGreaterThan(0);
+		expect((await bo.post(`${url}/publish`, { revision: 2 })).status).toBe(409);
+		const published = await bo.post(`${url}/publish`, { revision: 3 });
+		expect(published.body).toMatchObject({ name: "Delivery", color: "#336699", version: 2, draft: null });
+		expect(published.body.definition.types.some((t: { key: string }) => t.key === "idea")).toBe(true);
+		expect(((await bo.get(records)).body as { type: string }[]).filter((r) => r.type === "risk")).toEqual([]);
+		const kept = await db.select().from(appVersion).where(eq(appVersion.appId, appId));
+		expect(kept).toEqual([expect.objectContaining({ version: 1, name: "Project delivery" })]);
+
+		// Discarding: back to no draft.
+		expect((await bo.put(`${url}/draft`, { design: { ...design, name: "Again" }, revision: published.body.draftRevision })).status).toBe(200);
+		expect((await bo.del(`${url}/draft`)).status).toBe(200);
+		expect((await bo.get(url)).body).toMatchObject({ name: "Delivery", draft: null });
+	});
+
+	it("lets only owners and admins change an app's design", async () => {
+		const owner = await signUp("lead@example.com", "Lead");
+		const ws = (await owner.get("/api/me")).body.workspaces[0].id;
+		const appId = (await owner.post(`/api/workspaces/${ws}/apps`, { pack: "crm-basic" })).body.id;
+		const mo = await signUp("mo@example.com", "Mo");
+		const moId = (await mo.get("/api/me")).body.user.id;
+		await db.insert(member).values({ workspaceId: ws, userId: moId, role: "member" });
+
+		const seen = (await mo.get(`/api/apps/${appId}`)).body;
+		expect(seen.canBuild).toBe(false);
+		expect(seen).not.toHaveProperty("draft");
+		const design = { name: "Mine", icon: seen.icon, color: null, definition: seen.definition };
+		expect((await mo.put(`/api/apps/${appId}/draft`, { design, revision: 0 })).status).toBe(403);
+		expect((await mo.post(`/api/apps/${appId}/publish`, { revision: 0 })).status).toBe(403);
+		expect((await mo.del(`/api/apps/${appId}/draft`)).status).toBe(403);
 	});
 
 	it("keeps each workspace's apps and records to its members", async () => {

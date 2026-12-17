@@ -1,5 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
+import type { AppDefinition, AppDesign } from "@tessera/core/appDesign";
 import type { EntityTypeDef, GroupDef } from "@tessera/core/types";
+
+export type { AppDefinition, AppDesign } from "@tessera/core/appDesign";
 
 /** A request the server turned down, with its message. */
 export class ApiError extends Error {
@@ -49,11 +52,6 @@ export interface Pack {
 	examples: boolean;
 }
 
-export interface AppDefinition {
-	groups: GroupDef[];
-	types: EntityTypeDef[];
-}
-
 export interface AppDetail {
 	id: string;
 	workspaceId: string;
@@ -61,6 +59,13 @@ export interface AppDetail {
 	icon: string;
 	color: string | null;
 	definition: AppDefinition;
+	/** the published version's number */
+	version: number;
+	/** whether this person can change the app's design (Edit app) */
+	canBuild: boolean;
+	/** builders only: the shared draft, if there is one, and the draft's revision (for saving) */
+	draft?: { design: AppDesign; revision: number; updatedAt: string | null; updatedBy: string | null } | null;
+	draftRevision?: number;
 }
 
 export interface RecordOut {
@@ -81,10 +86,10 @@ export const appsQuery = (ws: string) => queryOptions({ queryKey: ["apps", ws], 
 export const appQuery = (app: string) => queryOptions({ queryKey: ["app", app], queryFn: () => api<AppDetail>(`/api/apps/${app}`) });
 export const recordsQuery = (app: string) => queryOptions({ queryKey: ["records", app], queryFn: () => api<RecordOut[]>(`/api/apps/${app}/records`) });
 
-/** An app's types in sidebar order: by group (in the app's group order), then any whose group is missing. */
-export function typesByGroup(def: AppDefinition): { group: GroupDef | null; types: EntityTypeDef[] }[] {
+/** An app's types in sidebar order: by group (in the app's group order), then any whose group is missing. Empty groups are left out unless `empty`. */
+export function typesByGroup(def: AppDefinition, empty = false): { group: GroupDef | null; types: EntityTypeDef[] }[] {
 	const out = def.groups.map((group) => ({ group: group as GroupDef | null, types: def.types.filter((t) => t.group === group.key) }));
 	const orphans = def.types.filter((t) => !def.groups.some((g) => g.key === t.group));
 	if (orphans.length) out.push({ group: null, types: orphans });
-	return out.filter((g) => g.types.length > 0);
+	return empty ? out : out.filter((g) => g.types.length > 0);
 }

@@ -2,6 +2,8 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, Link, Outlet, redirect } from "@tanstack/react-router";
 import { ApiError, appQuery, meQuery } from "./lib/api";
 import { AppLayout, EmptyApp } from "./pages/AppLayout";
+import { AppSettingsPage } from "./pages/build/AppSettingsPage";
+import { GroupPage } from "./pages/build/GroupPage";
 import { RecordPage } from "./pages/RecordPage";
 import { SignInPage } from "./pages/SignIn";
 import { TypePage } from "./pages/TypePage";
@@ -83,7 +85,14 @@ const typeRoute = createRoute({ getParentRoute: () => appRoute, path: "/t/$type"
 
 const recordRoute = createRoute({ getParentRoute: () => appRoute, path: "/r/$id", component: RecordPage });
 
-const routeTree = rootRoute.addChildren([signInRoute, signUpRoute, authedRoute.addChildren([indexRoute, workspaceRoute, appRoute.addChildren([appIndexRoute, typeRoute, recordRoute])])]);
+const appSettingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/edit", component: AppSettingsPage });
+const groupSettingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/edit/g/$group", component: GroupPage });
+
+const routeTree = rootRoute.addChildren([
+	signInRoute,
+	signUpRoute,
+	authedRoute.addChildren([indexRoute, workspaceRoute, appRoute.addChildren([appIndexRoute, typeRoute, recordRoute, appSettingsRoute, groupSettingsRoute])]),
+]);
 
 export const createAppRouter = (queryClient: QueryClient) => createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent", defaultPreloadStaleTime: 0 });
 

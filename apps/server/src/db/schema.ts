@@ -1,4 +1,4 @@
-import { doublePrecision, index, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
 
 export * from "./auth-schema";
@@ -28,7 +28,12 @@ export const member = pgTable(
 	(t) => [primaryKey({ columns: [t.workspaceId, t.userId] }), index("member_user_idx").on(t.userId)],
 );
 
-/** An app in a workspace. Its definition (groups, types, workflows, views) is one JSON document: `AppDefinition`. */
+/**
+ * An app in a workspace. Its definition (groups, types, workflows, views) is one JSON document: `AppDefinition`.
+ * Builders change a draft (`draft`: an `AppDesign`, its settings and definition), shared by them, until they publish
+ * it; each publish keeps the version it replaces in `app_version`. `draftRevision` goes up with every change to the
+ * draft, so a stale editor's save is refused rather than overwriting someone else's.
+ */
 export const app = pgTable(
 	"app",
 	{
@@ -42,6 +47,12 @@ export const app = pgTable(
 		/** the pack it was installed from, if any */
 		pack: text("pack"),
 		definition: jsonb("definition").notNull(),
+		/** the published version's number (1 when installed) */
+		version: integer("version").notNull().default(1),
+		draft: jsonb("draft"),
+		draftRevision: integer("draft_revision").notNull().default(0),
+		draftUpdatedAt: timestamp("draft_updated_at"),
+		draftUpdatedBy: text("draft_updated_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: timestamp("created_at").defaultNow().notNull(),
 		updatedAt: timestamp("updated_at")
 			.defaultNow()
@@ -49,6 +60,25 @@ export const app = pgTable(
 			.notNull(),
 	},
 	(t) => [index("app_workspace_idx").on(t.workspaceId)],
+);
+
+/** A published version of an app's design, kept when a newer one replaces it (for history and, later, rolling back). */
+export const appVersion = pgTable(
+	"app_version",
+	{
+		appId: text("app_id")
+			.notNull()
+			.references(() => app.id, { onDelete: "cascade" }),
+		version: integer("version").notNull(),
+		name: text("name").notNull(),
+		icon: text("icon").notNull(),
+		color: text("color"),
+		definition: jsonb("definition").notNull(),
+		/** when it was replaced, and by whom */
+		replacedAt: timestamp("replaced_at").defaultNow().notNull(),
+		replacedBy: text("replaced_by").references(() => user.id, { onDelete: "set null" }),
+	},
+	(t) => [primaryKey({ columns: [t.appId, t.version] })],
 );
 
 /**
