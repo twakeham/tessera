@@ -2680,3 +2680,112 @@ select.ts-input {
 	width: 100%;
 	max-width: none;
 }
+
+/* Conditions ("show only when", "required when") */
+
+.ts-when {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--size-4-2);
+	width: 100%;
+}
+
+.ts-when-head {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	color: var(--text-muted);
+}
+
+select.ts-input.is-narrow {
+	min-width: 0;
+}
+
+.ts-when-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--size-4-2);
+	width: 100%;
+	padding: var(--size-4-2);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+}
+
+.ts-when-row select.ts-input {
+	min-width: 0;
+}
+
+.ts-when-row > .ts-input:not(select) {
+	width: auto;
+	flex: 1 1 140px;
+}
+
+.ts-when-row > .ts-icon-btn {
+	margin-left: auto;
+}
+
+.ts-when-row.is-invalid {
+	border-color: color-mix(in srgb, var(--text-error) 50%, var(--background-modifier-border));
+}
+
+.ts-when-issue {
+	display: flex;
+	flex-basis: 100%;
+	align-items: center;
+	gap: var(--size-4-1);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-when-row.is-invalid .ts-when-issue {
+	color: var(--text-error);
+}
+
+.ts-when-date {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.ts-when-date .ts-input {
+	width: 170px;
+}
+
+.ts-when-options,
+.ts-when-links {
+	display: inline-flex;
+	flex: 1 1 200px;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+
+.ts-when-option {
+	--ts-c: var(--text-muted);
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 1px 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 999px;
+	background: none;
+	color: var(--text-normal);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+}
+
+.ts-when-option.is-on {
+	border-color: color-mix(in srgb, var(--ts-c) 60%, transparent);
+	background: color-mix(in srgb, var(--ts-c) 16%, transparent);
+	font-weight: var(--font-medium);
+}
+
+.ts-when-option:not([class*="ts-c-"]).is-on {
+	--ts-c: var(--interactive-accent);
+}
+
+.ts-when-links .ts-input {
+	width: 180px;
+}

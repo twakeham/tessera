@@ -159,6 +159,13 @@ test("a builder adds, changes and removes fields, and the table follows once it'
 	await page.getByRole("menuitem", { name: "Red" }).click();
 	await detail.getByRole("switch", { name: "Each choice has a value" }).click();
 	await detail.getByRole("textbox", { name: "Value of M" }).fill("2");
+	// Required only for tasks still to do.
+	await tab("Validation");
+	await detail.getByRole("button", { name: "Add a condition" }).click();
+	await detail.getByRole("combobox", { name: "Condition 1: field" }).selectOption({ label: "Status" });
+	await expect(detail.getByText("It needs a value. It's ignored until it has one.")).toBeVisible();
+	await detail.getByRole("group", { name: "Condition 1: value" }).getByRole("button", { name: "todo" }).click();
+	await expect(detail.getByRole("group", { name: "Condition 1: value" }).getByRole("button", { name: "todo" })).toHaveAttribute("aria-pressed", "true");
 
 	// A formula, written with field labels.
 	await page.getByRole("button", { name: "Add field" }).click();
@@ -219,6 +226,7 @@ test("a builder adds, changes and removes fields, and the table follows once it'
 	await page.getByRole("textbox", { name: "Effort points" }).press("Enter");
 	await expect(page.getByText("Must be between 1 and 13.")).toBeVisible();
 	await expect(cellOf(page, "Write the launch FAQ", "effort_points")).toHaveText("");
+	await expect(cellOf(page, "Write the launch FAQ", "size")).toContainText("Size is required when Status is any of todo.");
 	await cellOf(page, "Write the launch FAQ", "size").click();
 	await page.getByRole("combobox", { name: "Size" }).selectOption("M");
 	await expect(cellOf(page, "Write the launch FAQ", "size")).toHaveText("M");

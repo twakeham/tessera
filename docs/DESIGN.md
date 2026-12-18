@@ -167,7 +167,7 @@ To settle before or while building the area concerned:
    - **In order, one commit each:**
      1. draft and publish, the app's settings and groups ✅;
      2. types' General tab ✅ (and adding, deleting, and dragging types and groups in the sidebar);
-     3. the Fields tab ✅: every kind, choices with colours and values, relations, defaults, display formats, validation rules, roll-ups and formulas, with a preview of what a roll-up gives for one of the type's records. A field's key follows its label until it's published (or records have values for it). Conditions ("required when", a roll-up's "only include") are shown in words and can be removed, but not yet built: that waits for the view filter builder;
+     3. the Fields tab ✅: every kind, choices with colours and values, relations, defaults, display formats, validation rules, roll-ups and formulas, with a preview of what a roll-up gives for one of the type's records. A field's key follows its label until it's published (or records have values for it). A roll-up's "only include" is shown in words and can be removed, but not yet built: that waits for the view filter builder;
      4. the Relationships tab ✅ (a diagram, both directions, and Add relationship), and the Display tab ✅: parent fields (a record's page shows what it sits inside), the subtitle (under the name, in link pickers and in search) and hiding empty fields on record pages;
      5. the formula editor ✅, in the field's Formula tab and saving as you type:
         - fields and functions are coloured, and names it doesn't know are marked;
@@ -178,4 +178,20 @@ To settle before or while building the area concerned:
         - the result type is automatic or chosen;
         - a preview shows what it gives for the type's first five records.
 
-     The form designer (Layout tab) and workflow editing come later.
+     Workflow editing comes later.
+
+6. **The builder, second round: forms.**
+   - **Conditions** ✅: a compact editor of *field, test, value* rows, all or any of which must hold. The value control suits the field (a choice's options, a date or a relative one like `-7d`, records to link to). Rows that can't be used yet say why. It's used for layout conditions and a field's "Required when".
+   - **The Layout tab**, laid out like the plugin's designer:
+     - a palette of the type's fields, the record's own properties and layout pieces (frames, columns, tabs, headings, text);
+     - a canvas that looks like the record page, with a real record's values;
+     - settings for whatever's selected.
+     - Things are added by clicking or dragging, and moved with the keyboard too.
+     - "Start from fields" and "Reset" are offered, and a preview toggle shows the form as it will look.
+   - **A create dialog** laid out by the same layout:
+     - Name at the top, required fields it wouldn't otherwise show in a "Required" frame, and "Show more fields".
+     - Create (Ctrl+Enter) or Create and open.
+     - The table's "type a name" row stays for quick adds.
+     - The designer switches between the record page and the create dialog.
+   - **Copy and paste** frames, columns and tabs through the system clipboard, between types and apps. Pasting offers to add fields the type doesn't have, or to move ones already placed.
+   - **Saved components**: each person's own library on the server, in a "Saved" section of the palette.

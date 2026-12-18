@@ -6,7 +6,7 @@ import { isEmptyValue } from "@tessera/core/frontmatter";
 import { hasValues, pruneValues } from "@tessera/core/choiceValues";
 import { autoText, defaultKinds, linkedTypes, nextAutoNumber, type DefaultFrom } from "@tessera/core/defaults";
 import { BOOLEAN_FORMATS, datePresetLabels, FIELD_DATE_PRESETS, FIELD_NUMBER_PRESETS, formattedKind, formatValue, showDate, urlText, type FormatEnv } from "@tessera/core/fieldFormats";
-import { todayDays, whenText } from "@tessera/core/formConditions";
+import { todayDays } from "@tessera/core/formConditions";
 import { compile, FormulaError, FTYPE_LABEL, FTYPES, toDisplay, toStored, type FType } from "@tessera/core/formula";
 import { boundDays, DATE_COMPARE_LABELS, ruleGroups, takesUnique, type DateCompareOp, type FieldRules } from "@tessera/core/rules";
 import { isCalculated, storedFields, type EntityTypeDef, type FieldDef, type FieldKind, type GroupDef } from "@tessera/core/types";
@@ -17,6 +17,7 @@ import { Icon } from "../Icon";
 import { Setting } from "./controls";
 import { ChoicesInput, NumberBox, Segmented, TargetPicker, Toggle } from "./fieldControls";
 import { FormulaEditor, type FormulaCheck } from "./FormulaEditor";
+import { WhenEditor } from "./WhenEditor";
 
 /** What a field pane works with. */
 export interface FieldEnv {
@@ -789,15 +790,12 @@ export function ValidationPane({ env }: { env: FieldEnv }) {
 					<Toggle label="Unique" value={!!r.unique} onChange={(v) => setRule("unique", v || undefined)} />
 				</Setting>
 			)}
-			{r.requiredWhen && (
-				<Setting label="Required when" problems={env.problems("rules")}>
-					<span>Required when {whenText(r.requiredWhen, type, { groups })}.</span>
-					<button type="button" className="ts-btn is-small" onClick={() => setRule("requiredWhen", undefined)}>
-						Remove the condition
-					</button>
+			{!isCalculated(f) && (
+				<Setting label="Required when" hint={f.required ? "It's always required, so this has no effect while Required is on." : "Required only for records that meet these conditions."} problems={env.problems("rules")}>
+					<WhenEditor when={r.requiredWhen} type={type} types={env.types} groups={groups} data={data} exclude={f.key} lead="Required when" onChange={(w) => setRule("requiredWhen", w)} />
 				</Setting>
 			)}
-			{!r.requiredWhen && env.problems("rules").length > 0 && <Setting label="Problems" problems={env.problems("rules")}>{null}</Setting>}
+			{isCalculated(f) && env.problems("rules").length > 0 && <Setting label="Problems" problems={env.problems("rules")}>{null}</Setting>}
 		</>
 	);
 }
