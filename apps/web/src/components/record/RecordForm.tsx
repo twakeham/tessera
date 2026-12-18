@@ -20,6 +20,8 @@ export interface FormEnv {
 	setEditing(key: string | null): void;
 	write(key: string, value: unknown): void;
 	visible(when: LayoutWhen | undefined): boolean;
+	/** fields left out (empty ones, when the type hides them) */
+	hidden?: Set<string>;
 }
 
 /** The column behind a slot's key: a field, or status / tags. */
@@ -147,7 +149,7 @@ function Tabs({ node, env }: { node: LayoutTabs; env: FormEnv }) {
 /** One value on the form: its label (above, beside or hidden), the value (click to edit), help and problems. */
 function Slot({ slot, env }: { slot: LayoutField; env: FormEnv }) {
 	const { row, data } = env;
-	if (!env.visible(slot.when) || isWorkflowItem(slot.key)) return null;
+	if (!env.visible(slot.when) || isWorkflowItem(slot.key) || (env.hidden?.has(slot.key) && env.editing !== slot.key)) return null;
 	if (isNoteItem(slot.key)) return <NoteItem slot={slot} env={env} />;
 	const col = env.columns.get(columnId(slot.key));
 	if (!col) return null;

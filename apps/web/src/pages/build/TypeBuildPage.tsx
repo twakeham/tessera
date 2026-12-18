@@ -8,6 +8,7 @@ const TABS = [
 	{ label: "General", to: "/a/$app/edit/t/$type" },
 	{ label: "Fields", to: "/a/$app/edit/t/$type/fields" },
 	{ label: "Relationships", to: "/a/$app/edit/t/$type/relationships" },
+	{ label: "Display", to: "/a/$app/edit/t/$type/display" },
 ] as const;
 
 /** A type's settings page: its name, the tabs, and the tab's contents (`wide`: tabs that need the room). */

@@ -7,6 +7,7 @@ import { GroupPage } from "./pages/build/GroupPage";
 import { TypeGeneralPage } from "./pages/build/TypeGeneralPage";
 import { TypeFieldsPage } from "./pages/build/TypeFieldsPage";
 import { TypeRelationshipsPage } from "./pages/build/TypeRelationshipsPage";
+import { TypeDisplayPage } from "./pages/build/TypeDisplayPage";
 import { RecordPage } from "./pages/RecordPage";
 import { SignInPage } from "./pages/SignIn";
 import { TypePage } from "./pages/TypePage";
@@ -99,6 +100,7 @@ const typeFieldsRoute = createRoute({
 	component: TypeFieldsPage,
 });
 const typeRelationshipsRoute = createRoute({ getParentRoute: () => appRoute, path: "/edit/t/$type/relationships", component: TypeRelationshipsPage });
+const typeDisplayRoute = createRoute({ getParentRoute: () => appRoute, path: "/edit/t/$type/display", component: TypeDisplayPage });
 
 const routeTree = rootRoute.addChildren([
 	signInRoute,
@@ -106,7 +108,7 @@ const routeTree = rootRoute.addChildren([
 	authedRoute.addChildren([
 		indexRoute,
 		workspaceRoute,
-		appRoute.addChildren([appIndexRoute, typeRoute, recordRoute, appSettingsRoute, groupSettingsRoute, typeGeneralRoute, typeFieldsRoute, typeRelationshipsRoute]),
+		appRoute.addChildren([appIndexRoute, typeRoute, recordRoute, appSettingsRoute, groupSettingsRoute, typeGeneralRoute, typeFieldsRoute, typeRelationshipsRoute, typeDisplayRoute]),
 	]),
 ]);
 

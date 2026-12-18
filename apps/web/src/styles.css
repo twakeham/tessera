@@ -2445,3 +2445,143 @@ select.ts-input {
 		display: none;
 	}
 }
+
+/* The Display tab */
+
+.ts-build-section {
+	margin: var(--size-4-6) 0 var(--size-4-1);
+	font-size: var(--font-ui-medium);
+}
+
+.ts-ordered {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	width: 100%;
+	max-width: 420px;
+}
+
+.ts-ordered-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: 2px var(--size-4-1) 2px var(--size-4-2);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+}
+
+.ts-ordered-n {
+	width: 1em;
+	font-variant-numeric: tabular-nums;
+}
+
+.ts-ordered-tools {
+	display: inline-flex;
+	margin-left: auto;
+}
+
+/* Subtitles and where a record sits */
+
+.ts-record-path {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-1);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-record-crumb {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+
+.ts-record-crumb a {
+	color: var(--text-muted);
+	text-decoration: none;
+}
+
+.ts-record-crumb a:hover {
+	color: var(--text-normal);
+	text-decoration: underline;
+}
+
+.ts-record-subtitle {
+	margin: var(--size-4-1) 0 0;
+	color: var(--text-muted);
+}
+
+.ts-show-empty {
+	margin-top: var(--size-4-4);
+}
+
+.ts-picker-sub {
+	display: block;
+	overflow: hidden;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	text-overflow: ellipsis;
+}
+
+/* Formula help */
+
+.ts-fn-help {
+	width: 100%;
+}
+
+.ts-fn-help summary {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	color: var(--text-accent);
+	cursor: pointer;
+}
+
+.ts-fn-help[open] summary {
+	margin-bottom: var(--size-4-2);
+}
+
+.ts-fn-ops {
+	margin: 0 0 var(--size-4-2);
+}
+
+.ts-fn-list {
+	max-height: 320px;
+	margin-top: var(--size-4-2);
+	padding-right: var(--size-4-2);
+	overflow: auto;
+}
+
+.ts-fn-list h4 {
+	margin: var(--size-4-3) 0 var(--size-4-1);
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.ts-fn {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: var(--size-4-1) 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.ts-fn-sig {
+	align-self: flex-start;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--text-accent);
+	cursor: pointer;
+}
+
+.ts-fn-sig:hover code {
+	text-decoration: underline;
+}
+
+.ts-fn-example {
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}

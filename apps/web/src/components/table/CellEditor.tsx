@@ -296,7 +296,10 @@ function RelationPicker({ label, field, row, data, value, onChange, onClose }: {
 				{candidates.map((r) => (
 					<button key={r.path} type="button" role="option" aria-selected={linkedSet.has(r.path)} className={`ts-popover-item${linkedSet.has(r.path) ? " is-selected" : ""}`} onClick={() => toggle(r.path)}>
 						<Icon name={r.type.icon} size={14} color={r.type.color} />
-						<span className="ts-picker-name">{r.name}</span>
+						<span className="ts-picker-name">
+							{r.name}
+							{r.subtitle && <span className="ts-picker-sub">{r.subtitle}</span>}
+						</span>
 						{linkedSet.has(r.path) && <Icon name="check" size={14} className="ts-picker-check" />}
 					</button>
 				))}

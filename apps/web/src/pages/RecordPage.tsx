@@ -1,7 +1,7 @@
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import type { FieldProblem } from "@tessera/core/form";
 import { resolveLayout } from "@tessera/core/formLayout";
-import { columnFromId, fieldColumn, incomingLabel, NAME_COLUMN, runView, emptyView, type LinkValue, type ViewDef } from "@tessera/core/views";
+import { columnFromId, fieldColumn, hierarchyOf, incomingLabel, NAME_COLUMN, runView, emptyView, type LinkValue, type ViewDef } from "@tessera/core/views";
 import { useMemo, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Menu } from "../components/Menu";
@@ -46,18 +46,32 @@ function RecordView({ id, data }: { id: string; data: AppData }) {
 	}, [row, data]);
 	const cells = result.rows[0]?.cells ?? {};
 	const write = (key: string, value: unknown) => actions.update(row.path, changeOf(key, value));
-	const env: FormEnv = { row, data, cells, columns: result.known, problems, editing, setEditing, write, visible: whenChecker(row, data) };
+	const [showEmpty, setShowEmpty] = useState(false);
+	// Fields with nothing in them (and nothing wrong), left out when the type hides empty fields.
+	const emptyKeys = type.form?.hideEmpty && !showEmpty ? type.fields.filter((f) => !cells[fieldColumn(f.key).id]?.text && !problems.has(f.key) && f.kind !== "boolean").map((f) => f.key) : [];
+	const env: FormEnv = { row, data, cells, columns: result.known, problems, editing, setEditing, write, visible: whenChecker(row, data), hidden: new Set(emptyKeys) };
 	const layout = type.form?.layout;
 	const statusPlaced = !!layout && resolveLayout(layout, type).placesStatus;
 	const status = result.known.get("status")!;
+	const ancestors = hierarchyOf(row, data.ctx).reverse();
 
 	return (
 		<div className="ts-record">
 			<header className="ts-record-head">
-				<Link to="/a/$app/t/$type" params={{ app: data.app.id, type: type.key }} className="ts-record-type">
-					<Icon name={type.icon} size={14} color={type.color} />
-					{type.plural || type.name}
-				</Link>
+				<div className="ts-record-path">
+					<Link to="/a/$app/t/$type" params={{ app: data.app.id, type: type.key }} className="ts-record-type">
+						<Icon name={type.icon} size={14} color={type.color} />
+						{type.plural || type.name}
+					</Link>
+					{ancestors.map((a) => (
+						<span key={a.path} className="ts-record-crumb">
+							<Icon name="chevron-right" size={12} className="ts-faint" />
+							<Link to="/a/$app/r/$id" params={{ app: data.app.id, id: a.path }}>
+								{a.name}
+							</Link>
+						</span>
+					))}
+				</div>
 				<div className="ts-record-title">
 					{editing === "name" ? (
 						<div className="ts-record-name is-editing">
@@ -93,6 +107,7 @@ function RecordView({ id, data }: { id: string; data: AppData }) {
 						)}
 					</Menu>
 				</div>
+				{row.subtitle && <p className="ts-record-subtitle">{row.subtitle}</p>}
 				{(problems.get("status") ?? []).map((p, i) => (
 					<div key={i} className={`ts-cell-problem is-${p.severity}`}>
 						{p.message}
@@ -100,7 +115,14 @@ function RecordView({ id, data }: { id: string; data: AppData }) {
 				))}
 			</header>
 			<div className="ts-record-body">
-				<RecordForm env={env} layout={layout} />
+				<div>
+					<RecordForm env={env} layout={layout} />
+					{type.form?.hideEmpty && (emptyKeys.length > 0 || showEmpty) && (
+						<button type="button" className="ts-btn is-small ts-show-empty" onClick={() => setShowEmpty((s) => !s)}>
+							{showEmpty ? "Hide empty fields" : `Show ${emptyKeys.length === 1 ? "1 empty field" : `${emptyKeys.length} empty fields`}`}
+						</button>
+					)}
+				</div>
 				<LinksPanel id={id} data={data} cells={cells} />
 			</div>
 		</div>

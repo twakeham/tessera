@@ -325,3 +325,49 @@ export function TargetChips({ targets, types, groups }: { targets: string[] | un
 		</span>
 	);
 }
+
+/** Some of a list of options, in an order that matters: each chosen one can be moved or removed; Add… adds another. */
+export function OrderedPicker({ label, values, options, empty, onChange }: { label: string; values: string[]; options: { value: string; label: string; icon?: string }[]; empty: string; onChange: (v: string[]) => void }) {
+	const left = options.filter((o) => !values.includes(o.value));
+	const move = (i: number, by: -1 | 1) => {
+		const next = [...values];
+		[next[i], next[i + by]] = [next[i + by], next[i]];
+		onChange(next);
+	};
+	return (
+		<div className="ts-ordered" role="group" aria-label={label}>
+			{values.length === 0 && <span className="ts-faint">{empty}</span>}
+			{values.map((v, i) => {
+				const o = options.find((x) => x.value === v);
+				return (
+					<div key={v} className="ts-ordered-row">
+						<span className="ts-faint ts-ordered-n">{i + 1}</span>
+						{o?.icon && <Icon name={o.icon} size={14} className="ts-muted" />}
+						<span className={o ? undefined : "ts-error"}>{o?.label ?? `${v} (missing)`}</span>
+						<span className="ts-ordered-tools">
+							<button type="button" className="ts-icon-btn" aria-label={`Move ${o?.label ?? v} up`} disabled={i === 0} onClick={() => move(i, -1)}>
+								<Icon name="arrow-up" size={14} />
+							</button>
+							<button type="button" className="ts-icon-btn" aria-label={`Move ${o?.label ?? v} down`} disabled={i === values.length - 1} onClick={() => move(i, 1)}>
+								<Icon name="arrow-down" size={14} />
+							</button>
+							<button type="button" className="ts-icon-btn" aria-label={`Remove ${o?.label ?? v}`} onClick={() => onChange(values.filter((x) => x !== v))}>
+								<Icon name="x" size={14} />
+							</button>
+						</span>
+					</div>
+				);
+			})}
+			{left.length > 0 && (
+				<select className="ts-input" aria-label={`Add to ${label.toLowerCase()}`} value="" onChange={(e) => e.target.value && onChange([...values, e.target.value])}>
+					<option value="">Add…</option>
+					{left.map((o) => (
+						<option key={o.value} value={o.value}>
+							{o.label}
+						</option>
+					))}
+				</select>
+			)}
+		</div>
+	);
+}

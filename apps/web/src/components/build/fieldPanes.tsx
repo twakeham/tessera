@@ -7,11 +7,11 @@ import { hasValues, pruneValues } from "@tessera/core/choiceValues";
 import { autoText, defaultKinds, linkedTypes, nextAutoNumber, type DefaultFrom } from "@tessera/core/defaults";
 import { BOOLEAN_FORMATS, datePresetLabels, FIELD_DATE_PRESETS, FIELD_NUMBER_PRESETS, formattedKind, formatValue, showDate, urlText, type FormatEnv } from "@tessera/core/fieldFormats";
 import { todayDays, whenText } from "@tessera/core/formConditions";
-import { toDisplay, toStored } from "@tessera/core/formula";
+import { FUNCTIONS, toDisplay, toStored, type FnCategory } from "@tessera/core/formula";
 import { boundDays, DATE_COMPARE_LABELS, ruleGroups, takesUnique, type DateCompareOp, type FieldRules } from "@tessera/core/rules";
 import { isCalculated, storedFields, type EntityTypeDef, type FieldDef, type FieldKind, type GroupDef } from "@tessera/core/types";
 import { AGG_FIELD_KINDS, calcCell, calcInfo, fieldColumn, filterText, formatCell, formulaRefColumns, isFiltered, resolveColumn, rollupFilterColumns, rollupSources, ROLLUP_AGGS, typeViewDef, type RollupAgg, type RollupDef, type ViewRow } from "@tessera/core/views";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AppData } from "../../lib/records";
 import { Icon } from "../Icon";
 import { Setting } from "./controls";
@@ -499,35 +499,79 @@ function FormulaBox({ env }: { env: FieldEnv }) {
 		if (toStored(text, refCols) !== (f.formula ?? "")) setText(shown);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [f.formula]);
-	const insert = (label: string) => {
-		const next = `${text}${text && !/\s$/.test(text) ? " " : ""}[${label}]`;
+	const box = useRef<HTMLTextAreaElement>(null);
+	const write = (next: string) => {
 		setText(next);
 		set((x) => void (x.formula = toStored(next, refCols)), `formula:${env.index}`);
 	};
+	/** Insert text where the cursor is (or at the end), leaving the cursor after it. */
+	const insert = (piece: string) => {
+		const el = box.current;
+		const at = el ? el.selectionStart : text.length;
+		const end = el ? el.selectionEnd : text.length;
+		const next = text.slice(0, at) + piece + text.slice(end);
+		write(next);
+		requestAnimationFrame(() => {
+			el?.focus();
+			el?.setSelectionRange(at + piece.length, at + piece.length);
+		});
+	};
 	return (
 		<Setting label="Formula" hint="Use the type's fields by their labels in [ ], such as if([Due] < today(), &quot;Late&quot;, &quot;&quot;)." problems={env.problems("calc")}>
-			<textarea
-				className="ts-input is-mono ts-formula"
-				aria-label="Formula"
-				rows={3}
-				value={text}
-				spellCheck={false}
-				onChange={(e) => {
-					setText(e.target.value);
-					set((x) => void (x.formula = toStored(e.target.value, refCols)), `formula:${env.index}`);
-				}}
-			/>
-			<div className="ts-formula-fields">
+			<textarea ref={box} className="ts-input is-mono ts-formula" aria-label="Formula" rows={3} value={text} spellCheck={false} onChange={(e) => write(e.target.value)} />
+			<div className="ts-formula-fields" aria-label="Fields">
 				{refCols
 					.filter((c) => c.label !== f.label)
 					.slice(0, 40)
 					.map((c) => (
-						<button key={c.id} type="button" className="ts-chip ts-chip-btn" onClick={() => insert(c.label)}>
+						<button key={c.id} type="button" className="ts-chip ts-chip-btn" onClick={() => insert(`[${c.label}]`)}>
 							{c.label}
 						</button>
 					))}
 			</div>
+			<FunctionHelp onInsert={(name) => insert(`${name}(`)} />
 		</Setting>
+	);
+}
+
+const CATEGORY_ORDER: FnCategory[] = ["Logic", "Maths", "Text", "Dates", "Lists", "Links"];
+
+/** The functions a formula can use, by category and searchable, each with what it does and an example. */
+function FunctionHelp({ onInsert }: { onInsert: (name: string) => void }) {
+	const [query, setQuery] = useState("");
+	const q = query.trim().toLowerCase();
+	const shown = FUNCTIONS.filter((fn) => !fn.workflow && (!q || fn.name.includes(q) || fn.desc.toLowerCase().includes(q))).sort((a, b) => Number(!a.name.includes(q)) - Number(!b.name.includes(q)));
+	return (
+		<details className="ts-fn-help">
+			<summary>
+				<Icon name="book-open" size={14} /> Functions and operators
+			</summary>
+			<p className="ts-faint ts-fn-ops">
+				Operators: <code>+ - * /</code> for numbers (and dates: <code>[Due] - today()</code> is days), <code>&amp;</code> joins text, <code>= != &lt; &gt; &lt;= &gt;=</code> compare, <code>and</code>, <code>or</code>, <code>not</code>. Text goes in "quotes".
+			</p>
+			<input className="ts-input" aria-label="Search functions" placeholder="Search functions…" value={query} onChange={(e) => setQuery(e.target.value)} />
+			<div className="ts-fn-list">
+				{CATEGORY_ORDER.map((cat) => {
+					const fns = shown.filter((fn) => fn.cat === cat);
+					if (!fns.length) return null;
+					return (
+						<section key={cat}>
+							<h4>{cat}</h4>
+							{fns.map((fn) => (
+								<div key={fn.name} className="ts-fn">
+									<button type="button" className="ts-fn-sig" title="Insert" onClick={() => onInsert(fn.name)}>
+										<code>{fn.sig}</code>
+									</button>
+									<span className="ts-muted">{fn.desc}</span>
+									<code className="ts-fn-example">{fn.example}</code>
+								</div>
+							))}
+						</section>
+					);
+				})}
+				{!shown.length && <p className="ts-faint">No functions match.</p>}
+			</div>
+		</details>
 	);
 }
 

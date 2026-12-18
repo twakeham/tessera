@@ -166,7 +166,11 @@ test("a builder adds, changes and removes fields, and the table follows once it'
 	await detail.getByRole("textbox", { name: "Label" }).fill("Double estimate");
 	await tab("Formula");
 	await detail.getByRole("textbox", { name: "Formula" }).fill("[Estimate (h)] * 2");
-	await expect(detail.getByText("a number")).toBeVisible();
+	await expect(detail.getByText("a number", { exact: true })).toBeVisible();
+	// The function help: searchable, each with an example.
+	await detail.getByText("Functions and operators").click();
+	await detail.getByRole("textbox", { name: "Search functions" }).fill("round");
+	await expect(detail.locator(".ts-fn").first()).toContainText("round(number, places?)");
 
 	// A published choice loses an option, and a published field goes: publishing says what that does.
 	await page.locator('.ts-field-row[data-field="priority"]').click();
@@ -253,6 +257,44 @@ test("a builder adds a relationship, which shows on both types and links records
 	await page.getByRole("link", { name: "Open Load test the API" }).click();
 	await expect(page.getByRole("region", { name: "Links to here" })).toContainText("Risks");
 	await expect(page.getByRole("region", { name: "Links to here" }).getByRole("link", { name: risk })).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
+test("the Display tab sets a type's subtitle, what its records sit inside, and hides empty fields", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Tasks");
+	const bar = page.getByRole("region", { name: "Draft" });
+	const openTask = async () => {
+		await page.getByRole("link", { name: /^Tasks/ }).click();
+		await rowOf(page, "Load test the API").hover();
+		await page.getByRole("link", { name: "Open Load test the API" }).click();
+		await expect(page.getByRole("heading", { name: "Load test the API", level: 1 })).toBeVisible();
+	};
+
+	// As the template has it: under its milestone, inside its project; its due date as the subtitle.
+	await openTask();
+	const path = page.locator(".ts-record-path");
+	await expect(path.getByRole("link")).toHaveText(["Tasks", "Customer Portal", "Beta release"]);
+	await expect(page.locator(".ts-record-subtitle")).toHaveText(/^\d{2}\/\d{2}\/\d{4}$/);
+
+	await page.getByRole("button", { name: "Edit app" }).click();
+	await page.getByRole("link", { name: "Tasks settings" }).click();
+	await page.getByRole("navigation", { name: "Type settings" }).getByRole("link", { name: "Display" }).click();
+	await page.getByRole("button", { name: "Remove Milestone" }).click();
+	await page.getByRole("combobox", { name: "Add to subtitle fields" }).selectOption("Priority");
+	await page.getByRole("button", { name: "Move Priority up" }).click();
+	await page.getByRole("switch", { name: "Hide empty fields" }).click();
+	await bar.getByRole("button", { name: "Publish" }).click();
+	await page.getByRole("dialog", { name: "Publish the draft" }).getByRole("button", { name: "Publish" }).click();
+	await expect(page.getByText("Published version 2.")).toBeVisible();
+	await bar.getByRole("button", { name: "Done" }).click();
+
+	await openTask();
+	await expect(path.getByRole("link")).toHaveText(["Tasks", "Customer Portal"]);
+	await expect(page.locator(".ts-record-subtitle")).toHaveText(/^Medium · \d{2}\/\d{2}\/\d{4}$/);
+	await expect(page.locator('.ts-slot[data-key="completed"]')).toHaveCount(0);
+	await page.getByRole("button", { name: /^Show \d+ empty fields?$/ }).click();
+	await expect(page.locator('.ts-slot[data-key="completed"]')).toBeVisible();
 	expect(errors).toEqual([]);
 });
 

@@ -6,7 +6,8 @@ import { entityProblems, type CheckContext, type FieldProblem } from "@tessera/c
 import { todayDays } from "@tessera/core/formConditions";
 import type { MomentLike } from "@tessera/core/formats";
 import { extractEdges } from "@tessera/core/relations";
-import { formatEnvOfView, type IncomingLink, type ViewContext, type ViewRow } from "@tessera/core/views";
+import { calcCell, fieldColumn, formatCell, formatEnvOfView, resolveColumn, typeViewDef, type IncomingLink, type ViewContext, type ViewRow } from "@tessera/core/views";
+import { subtitleOf } from "@tessera/core/card";
 import dayjs from "dayjs";
 import advancedFormat from "dayjs/plugin/advancedFormat";
 import customParseFormat from "dayjs/plugin/customParseFormat";
@@ -81,6 +82,10 @@ export function buildAppData(app: AppDetail, records: RecordOut[]): AppData {
 		dateFormat: DEFAULT_DATE_FORMAT,
 	};
 	const env = formatEnvOfView(ctx);
+	// Subtitles (the type's subtitle fields, formatted), for record pages, pickers and search.
+	for (const r of rows)
+		if (r.type.card?.subtitle?.length)
+			r.subtitle = subtitleOf(r.type, r.frontmatter, env, (f) => formatCell(calcCell(r, f, ctx), resolveColumn(fieldColumn(f.key), typeViewDef(r.type), ctx), undefined, ctx).text);
 	const check: CheckContext = {
 		types: ctx.types,
 		groups: ctx.groups,
