@@ -4,7 +4,7 @@ import { targetName } from "@tessera/core/typeEditing";
 /** The core's wording ("Any entity") in Tessera's ("Any record"). */
 export const recordWords = (s: string) => s.replace(/\bentit(y|ies)\b/g, (_m, end: string) => (end === "y" ? "record" : "records"));
 import type { EntityTypeDef, GroupDef } from "@tessera/core/types";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../Icon";
 import { useDismiss } from "../useDismiss";
 
@@ -209,50 +209,103 @@ export function PaletteDot({ label, value, onChange }: { label: string; value: P
 	);
 }
 
-/** What a relation can link to: chosen types, whole groups, or any record. */
+/**
+ * What a relation can link to, as a tree: Any record, then each group (choose the whole group) with its types under it.
+ * A group's box is part-ticked when some of its types are chosen; unticking one type of a chosen group keeps the others.
+ */
 export function TargetPicker({ label, values, types, groups, onChange }: { label: string; values: string[]; types: EntityTypeDef[]; groups: GroupDef[]; onChange: (v: string[]) => void }) {
 	const any = values.length === 0 || values.includes("*");
-	const toggle = (k: string) => {
-		const cur = values.filter((x) => x !== "*");
-		onChange(cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]);
+	const chosen = any ? [] : values;
+	const [closed, setClosed] = useState<Set<string>>(() => new Set());
+	const toggleOpen = (k: string) =>
+		setClosed((s) => {
+			const next = new Set(s);
+			if (next.has(k)) next.delete(k);
+			else next.add(k);
+			return next;
+		});
+	const inGroup = (g: string) => types.filter((t) => t.group === g).map((t) => t.key);
+	const toggleGroup = (g: string) => {
+		const keys = inGroup(g);
+		const rest = chosen.filter((k) => k !== `@${g}` && !keys.includes(k));
+		onChange(chosen.includes(`@${g}`) ? rest : [...rest, `@${g}`]);
 	};
-	const box = (k: string, children: ReactNode) => (
-		<label key={k} className="ts-target">
-			<input type="checkbox" checked={!any && values.includes(k)} onChange={() => toggle(k)} />
-			{children}
-		</label>
-	);
+	const toggleType = (t: EntityTypeDef) => {
+		const whole = chosen.includes(`@${t.group}`);
+		// Unticking one type of a chosen group: the group's other types stay.
+		if (whole) return onChange([...chosen.filter((k) => k !== `@${t.group}`), ...inGroup(t.group).filter((k) => k !== t.key)]);
+		const next = chosen.includes(t.key) ? chosen.filter((k) => k !== t.key) : [...chosen, t.key];
+		// Every type of the group: the group itself.
+		const keys = inGroup(t.group);
+		onChange(keys.length > 1 && keys.every((k) => next.includes(k)) ? [...next.filter((k) => !keys.includes(k)), `@${t.group}`] : next);
+	};
+	const summary = any ? "Any record" : chosen.map((k) => recordWords(targetName(k, types, true, groups))).join(", ");
+
 	return (
-		<div className="ts-targets" role="group" aria-label={label}>
-			<label className="ts-target">
+		<div className="ts-tree" role="group" aria-label={label}>
+			<div className="ts-tree-summary">
+				<span className="ts-faint">Links to</span> {summary || "nothing yet"}
+			</div>
+			<label className={`ts-tree-row is-root${any ? " is-on" : ""}`}>
 				<input type="checkbox" checked={any} onChange={() => onChange(any ? [] : ["*"])} />
-				<Icon name="asterisk" size={14} />
-				Any record
+				<Icon name="asterisk" size={15} />
+				<span className="ts-tree-name">Any record</span>
+				<span className="ts-faint ts-tree-count">every type, now and later</span>
 			</label>
-			{groups.map((g) => (
-				<div key={g.key} className="ts-target-group">
-					{box(
-						`@${g.key}`,
-						<>
-							<Icon name={g.icon} size={14} />
-							<span>{recordWords(targetName(`@${g.key}`, types, true, groups))}</span>
-						</>,
-					)}
-					{types
-						.filter((t) => t.group === g.key)
-						.map((t) =>
-							box(
-								t.key,
-								<>
-									<Icon name={t.icon} size={14} color={t.color} />
-									<span>{t.plural || t.name}</span>
-								</>,
-							),
-						)}
-				</div>
-			))}
+			<div className={`ts-tree-branches${any ? " is-covered" : ""}`}>
+				{groups.map((g) => {
+					const keys = inGroup(g.key);
+					const whole = !any && chosen.includes(`@${g.key}`);
+					const picked = whole ? keys.length : keys.filter((k) => chosen.includes(k)).length;
+					// Every type ticked looks like the whole group (it's the same until another type is added).
+					const all = whole || (keys.length > 0 && picked === keys.length);
+					const some = !all && picked > 0;
+					const open = !closed.has(g.key);
+					return (
+						<div key={g.key} className="ts-tree-branch">
+							<div className={`ts-tree-row is-group${all ? " is-on" : ""}`}>
+								<button type="button" className="ts-tree-twisty" aria-label={`${open ? "Collapse" : "Expand"} ${g.name}`} aria-expanded={open} onClick={() => toggleOpen(g.key)}>
+									<Icon name={open ? "chevron-down" : "chevron-right"} size={14} />
+								</button>
+								<label className="ts-tree-label">
+									<TriBox checked={all} mixed={some} label={`Any ${g.name} record`} onChange={() => (all && !whole ? onChange(chosen.filter((k) => !keys.includes(k))) : toggleGroup(g.key))} />
+									<Icon name={g.icon} size={15} />
+									<span className="ts-tree-name">{g.name}</span>
+									<span className="ts-faint ts-tree-count">{whole ? "the whole group" : picked ? `${picked} of ${keys.length}` : `${keys.length} type${keys.length === 1 ? "" : "s"}`}</span>
+								</label>
+							</div>
+							{open && (
+								<div className="ts-tree-leaves">
+									{types
+										.filter((t) => t.group === g.key)
+										.map((t) => {
+											const on = whole || chosen.includes(t.key);
+											return (
+												<label key={t.key} className={`ts-tree-row is-type${on && !any ? " is-on" : ""}`} style={{ "--ts-type": t.color } as React.CSSProperties}>
+													<input type="checkbox" aria-label={t.plural || t.name} checked={!any && on} onChange={() => toggleType(t)} />
+													<Icon name={t.icon} size={15} color={t.color} />
+													<span className="ts-tree-name">{t.plural || t.name}</span>
+												</label>
+											);
+										})}
+									{keys.length === 0 && <span className="ts-faint ts-tree-empty">No types yet</span>}
+								</div>
+							)}
+						</div>
+					);
+				})}
+			</div>
 		</div>
 	);
+}
+
+/** A checkbox that can show "some" (part-ticked). */
+function TriBox({ checked, mixed, disabled, label, onChange }: { checked: boolean; mixed: boolean; disabled?: boolean; label: string; onChange: () => void }) {
+	const ref = useRef<HTMLInputElement>(null);
+	useEffect(() => {
+		if (ref.current) ref.current.indeterminate = mixed;
+	}, [mixed]);
+	return <input ref={ref} type="checkbox" aria-label={label} aria-checked={mixed ? "mixed" : checked} checked={checked} disabled={disabled} onChange={onChange} />;
 }
 
 /** Chips naming a relation's targets. */

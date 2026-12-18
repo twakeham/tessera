@@ -231,7 +231,7 @@ function AddRelationshipDialog({ ref, type: t, types, groups, onAdd }: { ref: Re
 	const set = (p: Partial<RelationshipSpec>) => setSpec((s) => ({ ...s, ...p }));
 	const key = toKey(spec.label);
 	const clash = !!key && t.fields.some((f) => f.key === key);
-	const ready = !!spec.label.trim() && spec.targets.length > 0;
+	const ready = !!spec.label.trim();
 	const close = () => {
 		ref.current?.close();
 		setSpec(blank);

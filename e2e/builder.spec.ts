@@ -208,6 +208,14 @@ test("a builder adds a relationship, which shows on both types and links records
 	await page.getByRole("button", { name: "Add relationship" }).click();
 	const dialog = page.getByRole("dialog", { name: "Add a relationship" });
 	await expect(dialog.getByRole("button", { name: "Add relationship" })).toBeDisabled();
+	// The tree: a whole group, then one of its types left out.
+	const tree = dialog.getByRole("group", { name: "Links to" });
+	await tree.getByRole("checkbox", { name: "Any Delivery record" }).check();
+	await expect(tree.locator(".ts-tree-summary")).toHaveText("Links to Any Delivery records");
+	await tree.getByRole("checkbox", { name: "Projects" }).uncheck();
+	await expect(tree.locator(".ts-tree-summary")).toHaveText("Links to Milestones, Tasks");
+	await expect(tree.getByRole("checkbox", { name: "Any Delivery record" })).toHaveAttribute("aria-checked", "mixed");
+	await tree.getByRole("checkbox", { name: "Milestones" }).uncheck();
 	await dialog.getByRole("group", { name: "Links to" }).getByRole("checkbox", { name: "Tasks" }).check();
 	await dialog.getByRole("textbox", { name: "Relationship name" }).fill("Affects");
 	await dialog.getByRole("textbox", { name: "Name on the other record" }).fill("Risks");

@@ -1688,31 +1688,112 @@ select.ts-input {
 	margin-top: var(--size-4-1);
 }
 
-.ts-targets {
+.ts-tree {
 	display: flex;
 	flex-direction: column;
-	gap: var(--size-4-2);
+	gap: 2px;
+	width: 100%;
+	max-width: 420px;
+	padding: var(--size-4-2);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background: var(--background-primary);
 }
 
-.ts-target-group {
+.ts-tree-summary {
+	padding: 0 var(--size-4-1) var(--size-4-2);
+	margin-bottom: var(--size-4-1);
+	border-bottom: 1px solid var(--background-modifier-border);
+	font-weight: var(--font-medium);
+}
+
+.ts-tree-row {
 	display: flex;
-	flex-wrap: wrap;
-	gap: var(--size-4-1) var(--size-4-3);
-	padding-left: var(--size-4-2);
-	border-left: 2px solid var(--background-modifier-border);
-}
-
-.ts-target {
-	display: inline-flex;
 	align-items: center;
-	gap: var(--size-4-1);
+	gap: var(--size-4-2);
+	min-height: 30px;
+	padding: 0 var(--size-4-2);
+	border-radius: var(--radius-s);
 	cursor: pointer;
 }
 
-.ts-target-group > .ts-target:first-child {
-	flex-basis: 100%;
-	color: var(--text-muted);
+.ts-tree-row:hover {
+	background: var(--background-modifier-hover);
+}
+
+.ts-tree-row.is-on {
+	background: var(--background-modifier-active-hover);
+}
+
+.ts-tree-row input {
+	margin: 0;
+	accent-color: var(--interactive-accent);
+	cursor: pointer;
+}
+
+.ts-tree-row.is-group {
+	padding-left: 0;
 	font-weight: var(--font-medium);
+}
+
+.ts-tree-label {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--size-4-2);
+	min-width: 0;
+	cursor: pointer;
+}
+
+.ts-tree-twisty {
+	display: inline-flex;
+	padding: 2px;
+	border: 0;
+	border-radius: var(--radius-s);
+	background: none;
+	color: var(--text-faint);
+	cursor: pointer;
+}
+
+.ts-tree-twisty:hover {
+	color: var(--text-normal);
+}
+
+.ts-tree-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ts-tree-count {
+	margin-left: auto;
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-normal);
+	white-space: nowrap;
+}
+
+.ts-tree-branches.is-covered {
+	opacity: 0.6;
+}
+
+.ts-tree-leaves {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0 0 var(--size-4-1) 13px;
+	padding-left: var(--size-4-3);
+	border-left: 1px solid var(--background-modifier-border);
+}
+
+.ts-tree-row.is-type.is-on {
+	background: color-mix(in srgb, var(--ts-type) 12%, transparent);
+}
+
+.ts-tree-empty {
+	padding: var(--size-4-1) var(--size-4-2);
+	font-size: var(--font-ui-smaller);
+	font-style: italic;
 }
 
 .ts-checks {
