@@ -173,7 +173,7 @@ describe("relationships", () => {
 
 	it("describes a relationship in plain English", () => {
 		const s = describeRelationship({ label: "Crew", targets: ["person"], inverse: "Serves on", many: true, symmetric: false, labelled: false }, "Ship", types);
-		expect(s).toBe('A ship can link to several people through "Crew". On the other note it\'s listed as "Serves on".');
+		expect(s).toBe('A ship can link to several people through "Crew". On the other record it\'s listed as "Serves on".');
 		const a = describeRelationship({ label: "Partners", targets: ["@directory"], inverse: "", many: true, symmetric: true, labelled: false }, "Organisation", types, GROUPS);
 		expect(a).toMatch(/^An organisation can link to several any directory entities/);
 		expect(a).toMatch(/reads both ways.*"Partners"/);

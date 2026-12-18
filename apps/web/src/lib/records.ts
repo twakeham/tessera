@@ -13,7 +13,7 @@ import customParseFormat from "dayjs/plugin/customParseFormat";
 import utc from "dayjs/plugin/utc";
 import { useMemo } from "react";
 import { api, recordsQuery, type AppDetail, type RecordOut } from "./api";
-import { DRAFT_HEADER, useEditing, useWorkingApp } from "./draft";
+import { DRAFT_HEADER, draftSaved, useEditing, useWorkingApp } from "./draft";
 import { useToast } from "../components/Toasts";
 
 dayjs.extend(utc);
@@ -152,7 +152,10 @@ export function useRecordActions(appId: string) {
 
 	const update = useMutation({
 		mutationKey,
-		mutationFn: ({ id, changes }: { id: string; changes: RecordChanges }) => api<RecordOut>(`/api/records/${id}`, { method: "PATCH", json: changes, headers }),
+		mutationFn: async ({ id, changes }: { id: string; changes: RecordChanges }) => {
+			if (headers) await draftSaved(appId);
+			return api<RecordOut>(`/api/records/${id}`, { method: "PATCH", json: changes, headers });
+		},
 		onMutate: ({ id, changes }) => snapshot((list) => list.map((r) => (r.id === id ? applyChanges(r, changes) : r))),
 		onError: rollBack,
 		onSettled: settle,
@@ -160,7 +163,8 @@ export function useRecordActions(appId: string) {
 
 	const create = useMutation({
 		mutationKey,
-		mutationFn: ({ typeKey, name }: { typeKey: string; name: string }) => {
+		mutationFn: async ({ typeKey, name }: { typeKey: string; name: string }) => {
+			if (headers) await draftSaved(appId);
 			const type = app?.definition.types.find((t) => t.key === typeKey);
 			const blank = type && app ? emptyFormValues(type, app.definition.groups, name) : null;
 			return api<RecordOut>(`/api/apps/${appId}/records`, { method: "POST", headers, json: { type: typeKey, name, ...(blank ? { status: blank.status, fields: blank.fields } : {}) } });

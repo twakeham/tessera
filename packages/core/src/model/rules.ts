@@ -196,7 +196,7 @@ export function ruleMessages(f: FieldDef, raw: unknown, ctx: RuleContext): strin
 	}
 	if (r.unique && ctx.others) {
 		const same = ctx.others(f.key).filter((o) => !isEmptyValue(o.value) && norm(o.value) === norm(raw));
-		if (same.length) out.push(`Must be unique: ${same.length === 1 ? `“${same[0].name}” has` : `${same.length} other notes have`} the same value.`);
+		if (same.length) out.push(`Must be unique: ${same.length === 1 ? `“${same[0].name}” has` : `${same.length} other records have`} the same value.`);
 	}
 	return out;
 }

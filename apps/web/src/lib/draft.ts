@@ -127,6 +127,14 @@ async function flush(appId: string, qc: QueryClient, notify: (m: string) => void
 	}
 }
 
+/** How each app's draft is flushed (set by the editor), so record changes can wait for the draft to be saved. */
+const flushers = new Map<string, () => Promise<void>>();
+
+/** Wait until the app's draft is saved: the server checks records in Edit app against the saved draft. */
+export async function draftSaved(appId: string): Promise<void> {
+	await flushers.get(appId)?.();
+}
+
 window.addEventListener("beforeunload", (e) => {
 	if ([...sessions.values()].some((s) => s.pending || s.saving)) e.preventDefault();
 });
@@ -140,6 +148,7 @@ export function useDraft(appId: string) {
 	return useMemo(() => {
 		if (!s || !on) return undefined;
 		const notify = (message: string) => toast.show({ message, tone: "error" });
+		flushers.set(appId, () => flush(appId, qc, notify));
 		const schedule = () => {
 			window.clearTimeout(timers.get(appId));
 			timers.set(appId, window.setTimeout(() => void save(appId, qc, notify), 400));

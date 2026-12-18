@@ -4,12 +4,16 @@ import type { ReactNode } from "react";
 import { Icon } from "../../components/Icon";
 
 /** The tabs of a type's settings, each at its own address. */
-const TABS = [{ label: "General", to: "/a/$app/edit/t/$type" }] as const;
+const TABS = [
+	{ label: "General", to: "/a/$app/edit/t/$type" },
+	{ label: "Fields", to: "/a/$app/edit/t/$type/fields" },
+	{ label: "Relationships", to: "/a/$app/edit/t/$type/relationships" },
+] as const;
 
-/** A type's settings page: its name, the tabs, and the tab's contents. */
-export function TypeBuildPage({ appId, type, children }: { appId: string; type: EntityTypeDef; children: ReactNode }) {
+/** A type's settings page: its name, the tabs, and the tab's contents (`wide`: tabs that need the room). */
+export function TypeBuildPage({ appId, type, wide, children }: { appId: string; type: EntityTypeDef; wide?: boolean; children: ReactNode }) {
 	return (
-		<div className="ts-build">
+		<div className={`ts-build${wide ? " is-wide" : ""}`}>
 			<header className="ts-build-head">
 				<Icon name={type.icon} size={20} color={type.color} />
 				<h1>{type.name || "Type"}</h1>
@@ -19,7 +23,7 @@ export function TypeBuildPage({ appId, type, children }: { appId: string; type: 
 			</header>
 			<nav className="ts-tab-bar ts-build-tabs" aria-label="Type settings">
 				{TABS.map((t) => (
-					<Link key={t.to} to={t.to} params={{ app: appId, type: type.key }} className="ts-tab" activeOptions={{ exact: true }} activeProps={{ className: "is-active", "aria-current": "page" }}>
+					<Link key={t.to} to={t.to} params={{ app: appId, type: type.key }} search={{}} className="ts-tab" activeOptions={{ exact: true, includeSearch: false }} activeProps={{ className: "is-active", "aria-current": "page" }}>
 						{t.label}
 					</Link>
 				))}

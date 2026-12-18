@@ -167,7 +167,7 @@ To settle before or while building the area concerned:
    - **In order, one commit each:**
      1. draft and publish, the app's settings and groups ✅;
      2. types' General tab ✅ (and adding, deleting, and dragging types and groups in the sidebar);
-     3. the Fields tab;
-     4. the Relationships and Display tabs.
+     3. the Fields tab ✅: every kind, choices with colours and values, relations, defaults, display formats, validation rules, roll-ups and formulas, with a preview on one of the type's records. A field's key follows its label until it's published (or records have values for it). Conditions ("required when", a roll-up's "only include") are shown in words and can be removed, but not yet built: that waits for the view filter builder;
+     4. the Relationships tab ✅ (a diagram, both directions, and Add relationship), then the Display tab.
 
      The form designer (Layout tab) and workflow editing come later.

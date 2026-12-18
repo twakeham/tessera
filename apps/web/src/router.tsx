@@ -5,6 +5,8 @@ import { AppLayout, EmptyApp } from "./pages/AppLayout";
 import { AppSettingsPage } from "./pages/build/AppSettingsPage";
 import { GroupPage } from "./pages/build/GroupPage";
 import { TypeGeneralPage } from "./pages/build/TypeGeneralPage";
+import { TypeFieldsPage } from "./pages/build/TypeFieldsPage";
+import { TypeRelationshipsPage } from "./pages/build/TypeRelationshipsPage";
 import { RecordPage } from "./pages/RecordPage";
 import { SignInPage } from "./pages/SignIn";
 import { TypePage } from "./pages/TypePage";
@@ -89,11 +91,23 @@ const recordRoute = createRoute({ getParentRoute: () => appRoute, path: "/r/$id"
 const appSettingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/edit", component: AppSettingsPage });
 const groupSettingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/edit/g/$group", component: GroupPage });
 const typeGeneralRoute = createRoute({ getParentRoute: () => appRoute, path: "/edit/t/$type", component: TypeGeneralPage });
+const typeFieldsRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/edit/t/$type/fields",
+	// The chosen field, by key (a new field's key is "" until it has a label).
+	validateSearch: (s: Record<string, unknown>): { field?: string } => (typeof s.field === "string" ? { field: s.field } : {}),
+	component: TypeFieldsPage,
+});
+const typeRelationshipsRoute = createRoute({ getParentRoute: () => appRoute, path: "/edit/t/$type/relationships", component: TypeRelationshipsPage });
 
 const routeTree = rootRoute.addChildren([
 	signInRoute,
 	signUpRoute,
-	authedRoute.addChildren([indexRoute, workspaceRoute, appRoute.addChildren([appIndexRoute, typeRoute, recordRoute, appSettingsRoute, groupSettingsRoute, typeGeneralRoute])]),
+	authedRoute.addChildren([
+		indexRoute,
+		workspaceRoute,
+		appRoute.addChildren([appIndexRoute, typeRoute, recordRoute, appSettingsRoute, groupSettingsRoute, typeGeneralRoute, typeFieldsRoute, typeRelationshipsRoute]),
+	]),
 ]);
 
 export const createAppRouter = (queryClient: QueryClient) => createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent", defaultPreloadStaleTime: 0 });

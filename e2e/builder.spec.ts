@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { freshApp, watchErrors } from "./helpers";
+import { cellOf, freshApp, rowOf, watchErrors } from "./helpers";
 
 test("a builder edits the app's settings and groups in a draft, then publishes it", async ({ page }) => {
 	const errors = watchErrors(page);
@@ -119,6 +119,127 @@ test("a builder adds, arranges and deletes types, and gives a type its own statu
 	await bar.getByRole("button", { name: "Done" }).click();
 	await expect(sidebar.locator("section h2")).toHaveText(["Governance", "Team", "Delivery"]);
 	await expect(sidebar.getByRole("link", { name: /^Issues 1$/ })).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
+test("a builder adds, changes and removes fields, and the table follows once it's published", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Tasks");
+	const bar = page.getByRole("region", { name: "Draft" });
+	await page.getByRole("button", { name: "Edit app" }).click();
+	await page.getByRole("link", { name: "Tasks settings" }).click();
+	await page.getByRole("navigation", { name: "Type settings" }).getByRole("link", { name: "Fields" }).click();
+	const detail = page.locator(".ts-field-detail");
+	const tab = (name: string) => detail.getByRole("tab", { name }).click();
+
+	// A number with rules: its key follows its label while it's new.
+	await page.getByRole("button", { name: "Add field" }).click();
+	await page.getByRole("menuitem", { name: /^Number/ }).click();
+	await detail.getByRole("textbox", { name: "Label" }).fill("Effort points");
+	await expect(page).toHaveURL(/field=effort_points/);
+	await expect(detail.getByText("Key: effort_points. It follows the label until the field is published.")).toBeVisible();
+	await tab("Validation");
+	await detail.getByRole("textbox", { name: "Range: at least" }).fill("1");
+	await detail.getByRole("textbox", { name: "Range: at most" }).fill("13");
+	await detail.getByRole("switch", { name: "Whole numbers only" }).click();
+
+	// A choice with coloured, valued choices.
+	await page.getByRole("button", { name: "Add field" }).click();
+	await page.getByRole("menuitem", { name: /^Choice/ }).click();
+	await detail.getByRole("textbox", { name: "Label" }).fill("Size");
+	await tab("Choices");
+	await detail.getByRole("textbox", { name: "Add to choices" }).fill("S, M, L");
+	await detail.getByRole("textbox", { name: "Add to choices" }).press("Enter");
+	await detail.getByRole("button", { name: "Colour of L: standard" }).click();
+	await page.getByRole("menuitem", { name: "Red" }).click();
+	await detail.getByRole("switch", { name: "Each choice has a value" }).click();
+	await detail.getByRole("textbox", { name: "Value of M" }).fill("2");
+
+	// A formula, written with field labels.
+	await page.getByRole("button", { name: "Add field" }).click();
+	await page.getByRole("menuitem", { name: /^Formula/ }).click();
+	await detail.getByRole("textbox", { name: "Label" }).fill("Double estimate");
+	await tab("Formula");
+	await detail.getByRole("textbox", { name: "Formula" }).fill("[Estimate (h)] * 2");
+	await expect(detail.getByText("a number")).toBeVisible();
+
+	// A published choice loses an option, and a published field goes: publishing says what that does.
+	await page.locator('.ts-field-row[data-field="priority"]').click();
+	await tab("Choices");
+	await detail.getByRole("button", { name: "Remove Low" }).click();
+	await page.locator('.ts-field-row[data-field="completed"]').click();
+	await detail.getByRole("button", { name: "Delete field" }).click();
+	await expect(page.locator('.ts-field-row[data-field="completed"]')).toHaveCount(0);
+
+	await bar.getByRole("button", { name: "Publish" }).click();
+	const dialog = page.getByRole("dialog", { name: "Publish the draft" });
+	await expect(dialog).toContainText("Changed Tasks: added Effort points, Size and Double estimate; removed Completed; changed Priority");
+	await expect(dialog).toContainText(/Removing Completed hides its values on \d+ tasks?\./);
+	await expect(dialog).toContainText(/Priority: 2 tasks have a value that no longer fits\./);
+	await dialog.getByRole("button", { name: "Publish" }).click();
+	await expect(page.getByText("Published version 2.")).toBeVisible();
+	await bar.getByRole("button", { name: "Done" }).click();
+
+	// The table has the new columns, works out the formula, and checks the rules.
+	await page.getByRole("link", { name: /^Tasks/ }).click();
+	await expect(page.locator(".ts-table thead")).toContainText("Effort points");
+	await expect(page.locator(".ts-table thead")).not.toContainText("Completed");
+	await expect(cellOf(page, "Write the launch FAQ", "double_estimate")).toHaveText("6");
+	await expect(cellOf(page, "Write the launch FAQ", "priority")).toContainText("isn't one of the options");
+	await cellOf(page, "Write the launch FAQ", "effort_points").click();
+	await page.getByRole("textbox", { name: "Effort points" }).fill("20");
+	await page.getByRole("textbox", { name: "Effort points" }).press("Enter");
+	await expect(page.getByText("Must be between 1 and 13.")).toBeVisible();
+	await expect(cellOf(page, "Write the launch FAQ", "effort_points")).toHaveText("");
+	await cellOf(page, "Write the launch FAQ", "size").click();
+	await page.getByRole("combobox", { name: "Size" }).selectOption("M");
+	await expect(cellOf(page, "Write the launch FAQ", "size")).toHaveText("M");
+	expect(errors).toEqual([]);
+});
+
+test("a builder adds a relationship, which shows on both types and links records", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Risks");
+	const bar = page.getByRole("region", { name: "Draft" });
+	await page.getByRole("button", { name: "Edit app" }).click();
+	await page.getByRole("link", { name: "Risks settings" }).click();
+	await page.getByRole("navigation", { name: "Type settings" }).getByRole("link", { name: "Relationships" }).click();
+
+	await page.getByRole("button", { name: "Add relationship" }).click();
+	const dialog = page.getByRole("dialog", { name: "Add a relationship" });
+	await expect(dialog.getByRole("button", { name: "Add relationship" })).toBeDisabled();
+	await dialog.getByRole("group", { name: "Links to" }).getByRole("checkbox", { name: "Tasks" }).check();
+	await dialog.getByRole("textbox", { name: "Relationship name" }).fill("Affects");
+	await dialog.getByRole("textbox", { name: "Name on the other record" }).fill("Risks");
+	await expect(dialog).toContainText(`A risk can link to several tasks through "Affects". On the other record it's listed as "Risks".`);
+	await dialog.getByRole("button", { name: "Add relationship" }).click();
+
+	// It opens on the new field; the Relationships tabs of both types show it.
+	await expect(page).toHaveURL(/\/edit\/t\/risk\/fields\?field=affects/);
+	await expect(page.locator(".ts-field-detail h2")).toHaveText("Affects");
+	await page.getByRole("navigation", { name: "Type settings" }).getByRole("link", { name: "Relationships" }).click();
+	await expect(page.getByRole("region", { name: "Links from Risks" })).toContainText("Affects");
+	await page.getByRole("link", { name: "Tasks settings" }).click();
+	await page.getByRole("navigation", { name: "Type settings" }).getByRole("link", { name: "Relationships" }).click();
+	await expect(page.getByRole("region", { name: "Links to Tasks" }).getByRole("button", { name: /Risk Affects/ })).toContainText("shown here as “Risks”");
+
+	await bar.getByRole("button", { name: "Publish" }).click();
+	await page.getByRole("dialog", { name: "Publish the draft" }).getByRole("button", { name: "Publish" }).click();
+	await expect(page.getByText("Published version 2.")).toBeVisible();
+	await bar.getByRole("button", { name: "Done" }).click();
+
+	// A risk linked to a task: the task lists it under the relationship's other name.
+	await page.getByRole("link", { name: /^Risks/ }).click();
+	const risk = (await page.locator('.ts-table tbody td[data-col="name"]').first().innerText()).trim();
+	await cellOf(page, risk, "affects").click();
+	await page.getByRole("dialog", { name: "Affects" }).getByRole("option", { name: "Load test the API" }).click();
+	await page.keyboard.press("Escape");
+	await expect(cellOf(page, risk, "affects")).toHaveText("Load test the API");
+	await page.getByRole("link", { name: /^Tasks/ }).click();
+	await rowOf(page, "Load test the API").hover();
+	await page.getByRole("link", { name: "Open Load test the API" }).click();
+	await expect(page.getByRole("region", { name: "Links to here" })).toContainText("Risks");
+	await expect(page.getByRole("region", { name: "Links to here" }).getByRole("link", { name: risk })).toBeVisible();
 	expect(errors).toEqual([]);
 });
 

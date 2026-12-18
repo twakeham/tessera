@@ -1,7 +1,8 @@
-import { PALETTE, PALETTE_LABELS, renameColor, withColor, pruneColors, type ColorMap, type PaletteColor } from "@tessera/core/colors";
+import { renameColor, withColor, pruneColors, type ColorMap, type PaletteColor } from "@tessera/core/colors";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, useIconNames } from "../Icon";
 import { useDismiss } from "../useDismiss";
+import { PaletteDot, RenameBox } from "./fieldControls";
 
 /** A labelled control on a builder page, with its problems under it. */
 export function Setting({ label, hint, problems = [], children }: { label: string; hint?: string; problems?: string[]; children: ReactNode }) {
@@ -97,38 +98,6 @@ export function ColorPicker({ label, value, onChange, none }: { label: string; v
 	);
 }
 
-/** One of the palette's colours for a value (a status or a choice), or the standard look. */
-function PaletteDot({ label, value, onChange }: { label: string; value: PaletteColor | null; onChange: (c: PaletteColor | null) => void }) {
-	const [open, setOpen] = useState(false);
-	const ref = useRef<HTMLDivElement>(null);
-	useDismiss(ref, () => setOpen(false));
-	const pick = (c: PaletteColor | null) => {
-		onChange(c);
-		setOpen(false);
-	};
-	return (
-		<div className="ts-picker-wrap" ref={ref}>
-			<button type="button" className={`ts-dot-btn${value ? ` ts-c-${value}` : ""}`} aria-label={`${label}: ${value ? PALETTE_LABELS[value] : "standard"}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-				<span className={`ts-dot${value ? "" : " is-standard"}`} />
-			</button>
-			{open && (
-				<div className="ts-popover" role="menu" aria-label={label}>
-					<button type="button" role="menuitem" className="ts-popover-item" onClick={() => pick(null)}>
-						<span className="ts-dot is-standard" />
-						Standard
-					</button>
-					{PALETTE.map((c) => (
-						<button key={c} type="button" role="menuitem" className={`ts-popover-item ts-c-${c}`} onClick={() => pick(c)}>
-							<span className="ts-dot" />
-							{PALETTE_LABELS[c]}
-						</button>
-					))}
-				</div>
-			)}
-		</div>
-	);
-}
-
 /** A list of statuses: each renamed in place (on leaving the box), coloured, moved or removed; and Add status. */
 export function StatusList({ statuses, colors, onChange }: { statuses: string[]; colors: ColorMap | undefined; onChange: (statuses: string[], colors: ColorMap | undefined) => void }) {
 	const set = (next: string[], map = colors) => onChange(next, pruneColors(map, next));
@@ -147,9 +116,9 @@ export function StatusList({ statuses, colors, onChange }: { statuses: string[];
 			{statuses.map((s, i) => (
 				<div key={`${i}:${s}`} className="ts-status-row">
 					<PaletteDot label={`Colour of ${s}`} value={(colors?.[s] as PaletteColor | undefined) ?? null} onChange={(c) => set(statuses, withColor(colors, s, c))} />
-					<StatusName
+					<RenameBox
+						label={`Status ${s}`}
 						value={s}
-						first={i === 0}
 						onRename={(to) => {
 							const next = statuses.map((x, j) => (j === i ? to : x));
 							onChange(next, renameColor(colors, s, to));
@@ -171,29 +140,5 @@ export function StatusList({ statuses, colors, onChange }: { statuses: string[];
 				Add status
 			</button>
 		</div>
-	);
-}
-
-/** A status's name: typed freely, changed (with its colour) on Enter or leaving the box. */
-function StatusName({ value, first, onRename }: { value: string; first: boolean; onRename: (to: string) => void }) {
-	const [text, setText] = useState(value);
-	const commit = () => {
-		const to = text.trim();
-		if (to && to !== value) onRename(to);
-		else setText(value);
-	};
-	return (
-		<input
-			className="ts-input ts-status-name"
-			aria-label={`Status ${value}`}
-			value={text}
-			title={first ? "The first status is the one new records start with." : undefined}
-			onChange={(e) => setText(e.target.value)}
-			onBlur={commit}
-			onKeyDown={(e) => {
-				if (e.key === "Enter") e.currentTarget.blur();
-				if (e.key === "Escape") setText(value);
-			}}
-		/>
 	);
 }

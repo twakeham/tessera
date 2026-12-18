@@ -1581,6 +1581,473 @@ textarea.ts-cell-input {
 	gap: var(--size-4-2);
 }
 
+/* Field controls */
+
+.ts-input.is-mono {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-input.is-number {
+	width: 110px;
+}
+
+select.ts-input {
+	width: auto;
+	min-width: 180px;
+}
+
+.ts-inline {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.ts-inline > .ts-input {
+	width: auto;
+}
+
+.ts-toggle {
+	position: relative;
+	width: 36px;
+	height: 20px;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: var(--background-modifier-border-hover);
+	cursor: pointer;
+	transition: background 0.15s;
+}
+
+.ts-toggle > span {
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: #fff;
+	box-shadow: var(--shadow-xs);
+	transition: transform 0.15s;
+}
+
+.ts-toggle.is-on {
+	background: var(--interactive-accent);
+}
+
+.ts-toggle.is-on > span {
+	transform: translateX(16px);
+}
+
+.ts-toggle:focus-visible,
+.ts-segmented button:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 2px;
+}
+
+.ts-segmented {
+	display: inline-flex;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--input-radius);
+	overflow: hidden;
+}
+
+.ts-segmented button {
+	padding: var(--size-4-1) var(--size-4-3);
+	border: 0;
+	background: none;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.ts-segmented button + button {
+	border-left: 1px solid var(--background-modifier-border);
+}
+
+.ts-segmented button.is-on {
+	background: var(--background-modifier-active-hover);
+	color: var(--text-normal);
+	font-weight: var(--font-medium);
+}
+
+.ts-segmented button:disabled {
+	cursor: default;
+	opacity: 0.6;
+}
+
+.ts-choice-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	width: 100%;
+}
+
+.ts-choice-list > .ts-input {
+	max-width: 300px;
+	margin-top: var(--size-4-1);
+}
+
+.ts-targets {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+
+.ts-target-group {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-1) var(--size-4-3);
+	padding-left: var(--size-4-2);
+	border-left: 2px solid var(--background-modifier-border);
+}
+
+.ts-target {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	cursor: pointer;
+}
+
+.ts-target-group > .ts-target:first-child {
+	flex-basis: 100%;
+	color: var(--text-muted);
+	font-weight: var(--font-medium);
+}
+
+.ts-checks {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-1) var(--size-4-3);
+}
+
+.ts-checks label {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+
+.ts-formula {
+	max-width: none;
+	height: auto;
+	padding: var(--size-4-2);
+	resize: vertical;
+}
+
+.ts-formula-fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-1);
+}
+
+.ts-chip-btn {
+	cursor: pointer;
+}
+
+.ts-chip-btn:hover {
+	border-color: var(--interactive-accent);
+}
+
+.ts-menu-item.has-sep {
+	margin-top: var(--size-4-1);
+	border-top: 1px solid var(--background-modifier-border);
+	border-radius: 0;
+}
+
+.ts-badge.is-plain {
+	background: var(--background-modifier-hover);
+	color: var(--text-muted);
+	font-weight: var(--font-normal);
+}
+
+.ts-ok {
+	color: var(--text-success);
+}
+
+.ts-pane-note {
+	margin: var(--size-4-2) 0;
+	font-size: var(--font-ui-smaller);
+}
+
+/* The Fields tab */
+
+.ts-build.is-wide {
+	max-width: 1180px;
+}
+
+.ts-fields {
+	display: grid;
+	grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
+	gap: var(--size-4-6);
+	align-items: start;
+	margin-top: var(--size-4-4);
+}
+
+@media (max-width: 900px) {
+	.ts-fields {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.ts-field-list {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	overflow: hidden;
+}
+
+.ts-field-list-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	padding: var(--size-4-2) var(--size-4-3);
+	border-bottom: 1px solid var(--background-modifier-border);
+	background: var(--background-secondary);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-field-list-head .ts-menu {
+	min-width: 340px;
+}
+
+.ts-field-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	width: 100%;
+	padding: var(--size-4-2) var(--size-4-3);
+	border: 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+	background: none;
+	text-align: left;
+	cursor: pointer;
+}
+
+.ts-field-row:last-child {
+	border-bottom: 0;
+}
+
+.ts-field-row:hover {
+	background: var(--background-modifier-hover);
+}
+
+.ts-field-row.is-selected {
+	background: var(--background-modifier-active-hover);
+}
+
+.ts-field-row.is-dragging {
+	opacity: 0.4;
+}
+
+.ts-field-row.drop-before {
+	box-shadow: inset 0 2px 0 var(--interactive-accent);
+}
+
+.ts-field-row.drop-after {
+	box-shadow: inset 0 -2px 0 var(--interactive-accent);
+}
+
+.ts-field-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ts-field-row .ts-chips {
+	flex-wrap: nowrap;
+	overflow: hidden;
+}
+
+.ts-field-details {
+	min-width: 0;
+}
+
+.ts-field-detail-head {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	margin-bottom: var(--size-4-2);
+}
+
+.ts-field-detail-title {
+	flex: 1;
+	min-width: 0;
+}
+
+.ts-field-detail-title h2 {
+	font-size: var(--font-ui-medium);
+}
+
+.ts-icon-btn.is-danger:hover {
+	color: var(--text-error);
+}
+
+.ts-field-pane .ts-setting {
+	grid-template-columns: 150px minmax(0, 1fr);
+}
+
+.ts-field-pane .ts-setting:first-child {
+	border-top: 0;
+}
+
+/* The Relationships tab */
+
+.ts-rel-section {
+	margin-top: var(--size-4-6);
+}
+
+.ts-rel-section > h2,
+.ts-rel-head h2 {
+	font-size: var(--font-ui-medium);
+}
+
+.ts-rel-section > p,
+.ts-rel-head p {
+	margin: var(--size-4-1) 0 var(--size-4-3);
+}
+
+.ts-rel-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--size-4-4);
+}
+
+.ts-rel-list {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	overflow: hidden;
+}
+
+.ts-rel-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	width: 100%;
+	padding: var(--size-4-2) var(--size-4-3);
+	border: 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+	background: none;
+	text-align: left;
+	cursor: pointer;
+}
+
+.ts-rel-row:last-child {
+	border-bottom: 0;
+}
+
+.ts-rel-row:hover {
+	background: var(--background-modifier-hover);
+}
+
+.ts-rel-name {
+	font-weight: var(--font-medium);
+}
+
+.ts-rel-note {
+	flex: 1;
+	min-width: 0;
+	font-size: var(--font-ui-smaller);
+	text-align: right;
+}
+
+.ts-rel-generic {
+	margin-top: var(--size-4-3);
+}
+
+.ts-rel-generic summary {
+	margin-bottom: var(--size-4-2);
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.ts-diagram {
+	position: relative;
+	padding: var(--size-4-2) 0;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background: var(--background-primary-alt);
+	overflow: hidden;
+}
+
+.ts-diagram-svg {
+	position: absolute;
+	inset: 0;
+}
+
+.ts-diagram-svg path {
+	fill: none;
+	stroke: var(--text-faint);
+	stroke-width: 1.5;
+}
+
+.ts-diagram-svg marker path {
+	fill: var(--text-faint);
+	stroke: none;
+}
+
+.ts-diagram-svg text {
+	fill: var(--text-muted);
+	font-size: 11px;
+}
+
+.ts-node {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	padding: 0 var(--size-4-2);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-primary);
+	font-size: var(--font-ui-smaller);
+	white-space: nowrap;
+	overflow: hidden;
+	cursor: pointer;
+}
+
+.ts-node:disabled {
+	cursor: default;
+}
+
+.ts-node.is-center {
+	border-color: var(--interactive-accent);
+	font-weight: var(--font-semibold);
+	justify-content: center;
+}
+
+.ts-node:hover:not(:disabled) {
+	border-color: var(--interactive-accent);
+}
+
+.ts-diagram-none {
+	position: absolute;
+	top: 50%;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	transform: translateY(-50%);
+}
+
+.ts-diagram-none.is-left {
+	left: var(--size-4-3);
+}
+
+.ts-diagram-none.is-right {
+	right: var(--size-4-3);
+}
+
+.ts-sentence {
+	display: flex;
+	gap: var(--size-4-2);
+	margin: var(--size-4-4) 0 0;
+	padding: var(--size-4-3);
+	border-radius: var(--radius-m);
+	background: var(--background-secondary);
+	color: var(--text-muted);
+}
+
 /* Builder pages */
 
 .ts-build {

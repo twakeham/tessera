@@ -78,7 +78,7 @@ describe("validation rules", () => {
 			{ name: "Beta", value: "abc-1 " },
 			{ name: "Gamma", value: "XYZ-9" },
 		];
-		expect(msgs(code, "ABC-1", {}, others)).toEqual(["Must be unique: 2 other notes have the same value."]);
+		expect(msgs(code, "ABC-1", {}, others)).toEqual(["Must be unique: 2 other records have the same value."]);
 		expect(msgs(code, "XYZ-9", {}, others)).toEqual(["Must be unique: “Gamma” has the same value."]);
 		expect(msgs(code, "NEW-1", {}, others)).toEqual([]);
 	});

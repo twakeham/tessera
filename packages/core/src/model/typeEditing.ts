@@ -292,9 +292,9 @@ export function describeRelationship(spec: RelationshipSpec, typeName: string, t
 	let s = `${article} ${typeName.toLowerCase()} can link to ${many ? "several" : "one"} ${names.toLowerCase()} through "${label}"`;
 	s += spec.labelled ? ", giving each link its own label (e.g. mentor, client)." : ".";
 	const other = spec.symmetric ? spec.inverse.trim() || label : spec.inverse.trim();
-	if (spec.symmetric) s += ` It reads both ways: the other note lists it as "${other}" too.`;
-	else if (other) s += ` On the other note it's listed as "${other}".`;
-	else s += ` On the other note it's listed as "${label} (from ${typeName})".`;
+	if (spec.symmetric) s += ` It reads both ways: the other record lists it as "${other}" too.`;
+	else if (other) s += ` On the other record it's listed as "${other}".`;
+	else s += ` On the other record it's listed as "${label} (from ${typeName})".`;
 	return s;
 }
 
