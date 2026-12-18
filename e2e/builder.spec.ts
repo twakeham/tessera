@@ -508,6 +508,68 @@ test("New opens a create dialog laid out by the type's layout, which asks for re
 	expect(errors).toEqual([]);
 });
 
+test("parts of a layout are copied to other types, and saved as components to reuse", async ({ page, context }) => {
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Projects");
+	await page.getByRole("button", { name: "Edit app" }).click();
+	const openLayout = async (plural: string) => {
+		await page.getByRole("link", { name: `${plural} settings` }).click();
+		await page.getByRole("navigation", { name: "Type settings" }).getByRole("link", { name: "Layout" }).click();
+	};
+	const palette = page.getByRole("complementary", { name: "Add to the layout" });
+	const canvas = page.getByRole("region", { name: "Layout", exact: true });
+	const settings = page.getByRole("complementary", { name: "Selected part" });
+	const datesFields = canvas.getByRole("group", { name: "Frame Dates" }).locator('[data-kind="field"] .ts-ld-label-text');
+
+	// On Projects: a "Dates" frame with the start and due dates.
+	await openLayout("Projects");
+	await page.locator(".ts-ld-toolbar").getByRole("button", { name: "Start from fields" }).click();
+	await canvas.click({ position: { x: 4, y: 4 } });
+	await palette.getByRole("button", { name: "Add frame" }).click();
+	await settings.getByRole("textbox", { name: "Caption" }).fill("Dates");
+	for (const field of ["Start", "Due"]) {
+		await canvas.getByRole("button", { name: `${field}: options`, exact: true }).click();
+		await page.getByRole("menuitem", { name: "Move to “Dates”" }).click();
+	}
+	await expect(datesFields).toHaveText(["Start", "Due"]);
+
+	// Saved as a component of my own, and copied.
+	await canvas.getByRole("button", { name: "Dates: options" }).click();
+	await page.getByRole("menuitem", { name: "Save as component…" }).click();
+	const save = page.getByRole("dialog", { name: "Save as component" });
+	await expect(save.getByRole("textbox", { name: "Component name" })).toHaveValue("Dates");
+	await save.getByRole("textbox", { name: "Component name" }).fill("Key dates");
+	await save.getByRole("button", { name: "Save" }).click();
+	await expect(palette.getByRole("button", { name: "Add Key dates" })).toBeVisible();
+	await canvas.getByRole("button", { name: "Dates: options" }).click();
+	await page.getByRole("menuitem", { name: "Copy", exact: true }).click();
+	await expect(page.getByText("Copied: Frame “Dates” · 2 fields: Start, Due")).toBeVisible();
+
+	// Pasted into Milestones, which has a due date but no start: the start is added with it.
+	await openLayout("Milestones");
+	await page.locator(".ts-ld-toolbar").getByRole("button", { name: "Paste" }).click();
+	const ask = page.getByRole("dialog", { name: "Paste" });
+	await expect(ask).toContainText("1 field isn't in Milestones: Start.");
+	await ask.getByRole("button", { name: "Paste" }).click();
+	await expect(datesFields).toHaveText(["Start", "Due"]);
+	await expect(palette.getByRole("button", { name: "Start (placed)" })).toBeVisible();
+
+	// The saved component on Tasks: its due date (already placed) moves into it; the start is left out.
+	await openLayout("Tasks");
+	await page.locator(".ts-ld-toolbar").getByRole("button", { name: "Start from fields" }).click();
+	await canvas.click({ position: { x: 4, y: 4 } });
+	await palette.getByRole("button", { name: "Add Key dates" }).click();
+	const ask2 = page.getByRole("dialog", { name: "Paste" });
+	await expect(ask2).toContainText("Due is already on this layout.");
+	await ask2.getByRole("checkbox", { name: "Add it to Tasks" }).uncheck();
+	await ask2.getByRole("button", { name: "Paste" }).click();
+	await expect(datesFields).toHaveText(["Due"]);
+	await expect(canvas.locator('[data-kind="field"][aria-label="Due"]')).toHaveCount(1);
+	await expect(palette.getByRole("button", { name: /^(Add )?Start/ })).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
 test("discarding the draft goes back to what's published", async ({ page }) => {
 	const errors = watchErrors(page);
 	await freshApp(page, "Basic CRM", "Contacts");

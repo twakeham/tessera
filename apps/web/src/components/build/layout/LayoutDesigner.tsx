@@ -46,25 +46,29 @@ import {
 } from "@tessera/core/formLayout";
 import { conditionProblems, todayDays, whenText, type WhenContext } from "@tessera/core/formConditions";
 import { isoDateAdapter } from "@tessera/core/dates";
-import { COMMON_KEYS, type EntityTypeDef } from "@tessera/core/types";
+import { clipNodes, clipOfNode, clipOfTab, clipSummary, clipText, placeNode, placeTab, planPaste, preparePaste, readClip, type LayoutClip, type PastePlan, type SavedComponent } from "@tessera/core/layoutClipboard";
+import { COMMON_KEYS, type EntityTypeDef, type FieldDef } from "@tessera/core/types";
 import { fieldColumn, type ViewRow } from "@tessera/core/views";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent as PointerEvent_, type ReactNode } from "react";
 import type { Draft } from "../../../lib/draft";
 import { issuesOf } from "../../../lib/draft";
+import { useComponents } from "../../../lib/components";
 import type { AppData } from "../../../lib/records";
 import { Icon } from "../../Icon";
 import { usePopupMenu, type PopupItem } from "../../PopupMenu";
+import { useToast } from "../../Toasts";
 import { CreateForm } from "../../record/CreateDialog";
 import { RecordForm, recordCells, whenChecker, type FormEnv } from "../../record/RecordForm";
 import { KIND_INFO } from "../fieldPanes";
 import { Segmented } from "../fieldControls";
 import { WhenEditor } from "../WhenEditor";
 import { ABOUT, BUILTIN_INFO, COMPONENTS, isWithin, pk, plural, PROPERTIES, TABS_ICON, type TabRef } from "./common";
+import { ComponentDialog, PasteDialog } from "./ClipDialogs";
 import { LayoutSettings, type DesignerEnv } from "./LayoutSettings";
 
 const EMPTY: FormLayout = { items: [] };
 
-type DragSource = { from: "palette"; node: LayoutNode } | { from: "canvas"; path: LayoutPath; node: LayoutNode } | { from: "tab"; group: LayoutPath; tab: number };
+type DragSource = { from: "palette"; node: LayoutNode } | { from: "saved"; id: string; node: LayoutNode } | { from: "canvas"; path: LayoutPath; node: LayoutNode } | { from: "tab"; group: LayoutPath; tab: number };
 type DropTarget = { list: LayoutList; index: number } | { remove: true } | { strip: LayoutPath; index: number };
 
 export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { type: EntityTypeDef; typeIndex: number; draft: Draft; data?: AppData; onEditField: (key: string) => void }) {
@@ -120,14 +124,15 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 	};
 
 	// ---- changes, into the draft
-	type CommitOpts = { select?: LayoutPath | null; tab?: TabRef; focus?: boolean; tag?: string };
-	/** Change the layout (null: no custom layout). `tag`: repeated edits of one box are one undo step. */
+	type CommitOpts = { select?: LayoutPath | null; tab?: TabRef; focus?: boolean; tag?: string; addFields?: FieldDef[] };
+	/** Change the layout (null: no custom layout). `tag`: repeated edits of one box are one undo step. `addFields`: with fields a paste brought (one undo step with it). */
 	const commit = (rawNext: FormLayout | null, opts: CommitOpts = {}) => {
 		// Saved tidied, as it's read back.
 		const next = rawNext ? normaliseLayout(rawNext) : null;
-		if (JSON.stringify(next) !== JSON.stringify(layout))
+		if (JSON.stringify(next) !== JSON.stringify(layout) || opts.addFields?.length)
 			draft.change((d) => {
 				const t = d.definition.types[typeIndex];
+				for (const f of opts.addFields ?? []) if (!t.fields.some((x) => x.key === f.key)) t.fields.push(structuredClone(f));
 				const form = { ...(t.form ?? {}) };
 				if (next) form.layout = next;
 				else delete form.layout;
@@ -219,6 +224,152 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 		if (r) commit(r.layout, { tab: { group: r.group, tab: r.tab }, focus: true });
 	};
 
+	// ---- copy, paste, duplicate, saved components
+	const toast = useToast();
+	const components = useComponents();
+	const [pasting, setPasting] = useState<{ summary: string; plan: PastePlan; run: (o: { add: boolean; move: boolean }) => void } | null>(null);
+	const [naming, setNaming] = useState<{ title: string; init: { name: string; icon: string }; summary: string; save: (v: { name: string; icon: string }) => void } | null>(null);
+	/** a clip's keys in words: this type's fields by their labels, others by the copy's */
+	const clipLabel = (clip: LayoutClip) => (k: string) => (fieldOf(k) || BUILTIN_INFO[k] ? labelOf(k) : clip.fields.find((f) => f.key === k)?.label || k);
+	/** what's at a part or a tab, as a copy */
+	const clipAt = (path: LayoutPath | null, t: TabRef | null): LayoutClip | null => {
+		if (t) {
+			const g = nodeAt(base, t.group);
+			return g?.kind === "tabs" && g.tabs[t.tab] ? clipOfTab(g.tabs[t.tab], type) : null;
+		}
+		const n = path ? nodeAt(base, path) : null;
+		return n ? clipOfNode(n, type) : null;
+	};
+	const selectedClip = () => clipAt(selTab ? null : sel, selTab);
+	const copied = (clip: LayoutClip, cut?: () => void) => {
+		cut?.();
+		toast.show({ message: `${cut ? "Cut" : "Copied"}: ${clipSummary(clip, clipLabel(clip))}` });
+	};
+	const copy = async (clip: LayoutClip | null, cut?: () => void) => {
+		if (!clip) return;
+		try {
+			await navigator.clipboard.writeText(clipText(clip));
+		} catch {
+			toast.show({ message: "Couldn't copy to the clipboard: try Ctrl+C.", tone: "error" });
+			return;
+		}
+		copied(clip, cut);
+	};
+	type Anchor = { path: LayoutPath | null; tab: TabRef | null };
+	/** Where a paste goes: a tab into a tab group (after the anchor's tab); anything else as a palette click would add it. */
+	const pasteTarget = (clip: LayoutClip, at: { list: LayoutList; index: number } | undefined, anchor: Anchor): { group: LayoutPath; index: number } | { list: LayoutList; index: number } => {
+		if (clip.tab && !at) {
+			if (anchor.tab) return { group: anchor.tab.group, index: anchor.tab.tab + 1 };
+			const n = anchor.path ? nodeAt(base, anchor.path) : null;
+			if (n?.kind === "tabs") return { group: anchor.path!, index: n.tabs.length };
+			if (anchor.path && anchor.path.length >= 2 && nodeAt(base, [anchor.path[0]])?.kind === "tabs") return { group: [anchor.path[0]], index: anchor.path[1] + 1 };
+		}
+		if (at) return at;
+		return insertionPoint(base, anchor.tab ? anchor.tab.group : anchor.path, clipNodes(clip)[0], (g) => (anchor.tab && pk(anchor.tab.group) === pk(g) ? anchor.tab.tab : openTab(g)));
+	};
+	/**
+	 * Paste a copy: its fields matched to this type's (by key, then label). Fields the type doesn't have can be added
+	 * with it, and fields already placed moved here; when there's that to decide, a dialog asks. One undo step.
+	 */
+	const paste = (clip: LayoutClip, opts: { at?: { list: LayoutList; index: number }; anchor?: Anchor; duplicate?: boolean } = {}) => {
+		const plan = planPaste(clip, type, base);
+		const target = pasteTarget(clip, opts.at, opts.anchor ?? { path: sel, tab: selTab });
+		const label = clipLabel(clip);
+		const place = ({ add, move }: { add: boolean; move: boolean }) => {
+			const ready = preparePaste(clip, plan, { add, move });
+			const moveKeys = move ? plan.placed : [];
+			const addFields = add ? plan.missing : undefined;
+			if ("group" in target && ready.tab) {
+				const tab = opts.duplicate ? { ...ready.tab, caption: `${ready.tab.caption} copy` } : ready.tab;
+				const r = placeTab(base, target.group, target.index, tab, moveKeys);
+				if (r) commit(r.layout, { tab: { group: r.group, tab: r.tab }, focus: true, addFields });
+				return;
+			}
+			const node: LayoutNode | undefined = ready.node ?? (ready.tab ? { kind: "tabs", tabs: [ready.tab] } : undefined);
+			if (!node) {
+				toast.show({ message: opts.duplicate ? "A field can only be placed once, so there's nothing to duplicate." : `Nothing to paste: ${plan.placed.map(label).join(", ")} ${plan.placed.length === 1 ? "is" : "are"} already in the layout.` });
+				return;
+			}
+			const at = "group" in target ? insertionPoint(base, null, node) : target;
+			const r = placeNode(base, at.list, at.index, node, moveKeys);
+			if (!r) return toast.show({ message: "That can't go here.", tone: "error" });
+			commit(r.layout, { select: r.path, focus: true, addFields });
+		};
+		if (plan.missing.length || (plan.placed.length && !opts.duplicate)) setPasting({ summary: clipSummary(clip, label), plan, run: place });
+		else place({ add: false, move: false });
+	};
+	const pasteText = (text: string, anchor: Anchor) => {
+		const clip = readClip(text);
+		if (clip) paste(clip, { anchor });
+		else toast.show({ message: "The clipboard doesn't hold a copied part of a layout." });
+	};
+	const pasteFromClipboard = async (anchor: Anchor) => {
+		let text: string;
+		try {
+			text = await navigator.clipboard.readText();
+		} catch {
+			toast.show({ message: "The browser wouldn't share the clipboard: press Ctrl+V on the layout instead." });
+			return;
+		}
+		pasteText(text, anchor);
+	};
+	/** A copy right after the part (fields already placed are left out of it). */
+	const duplicate = (path: LayoutPath | null, t: TabRef | null) => {
+		const clip = clipAt(path, t);
+		if (!clip) return;
+		if (t) paste(clip, { anchor: { path: null, tab: t }, duplicate: true });
+		else if (path) {
+			const { list, index } = parentList(base, path);
+			paste(clip, { at: { list, index: index + 1 }, duplicate: true });
+		}
+	};
+	const saveAsComponent = (clip: LayoutClip | null) => {
+		if (!clip) return;
+		const n = clip.node;
+		const name = clip.tab?.caption ?? (n?.kind === "frame" ? n.caption : n?.kind === "heading" ? n.text : "") ?? "";
+		const icon = clip.tab?.icon ?? (n?.kind === "frame" ? n.icon : undefined) ?? "package";
+		setNaming({
+			title: "Save as component",
+			init: { name, icon },
+			summary: clipSummary(clip, clipLabel(clip)),
+			save: (v) => void components.save({ ...v, clip }).then(() => toast.show({ message: `Saved “${v.name}”: it's under Saved in the palette.` })),
+		});
+	};
+	const componentItems = (c: SavedComponent): PopupItem[] => {
+		const cur = selectedClip();
+		return [
+			{ label: "Rename or change icon…", icon: "pencil", onSelect: () => setNaming({ title: "Change component", init: { name: c.name, icon: c.icon }, summary: clipSummary(c.clip), save: (v) => components.change(c.id, v) }) },
+			{ label: "Replace with the selection", icon: "replace", disabled: !cur, onSelect: () => cur && components.change(c.id, { clip: cur }) },
+			{ label: "Copy", icon: "copy", onSelect: () => void copy(c.clip) },
+			"separator",
+			{ label: "Delete", icon: "trash-2", danger: true, onSelect: () => components.remove(c) },
+		];
+	};
+	/** Copy, Cut, Paste, Duplicate and Save as component, for a part's or a tab's menu. */
+	const clipboardItems = (path: LayoutPath | null, t: TabRef | null, cut: () => void): PopupItem[] => [
+		{ label: "Copy", icon: "copy", onSelect: () => void copy(clipAt(path, t)) },
+		{ label: "Cut", icon: "scissors", onSelect: () => void copy(clipAt(path, t), cut) },
+		{ label: "Paste", icon: "clipboard-paste", onSelect: () => void pasteFromClipboard({ path, tab: t }) },
+		{ label: "Duplicate", icon: "copy-plus", onSelect: () => duplicate(path, t) },
+		{ label: "Save as component…", icon: "package-plus", onSelect: () => saveAsComponent(clipAt(path, t)) },
+		"separator",
+	];
+	/** Keyboard copy, cut and paste on the layout (the browser's own events: no permission needed). */
+	const typing = (el: EventTarget | null) => el instanceof HTMLElement && !!el.closest("input, textarea, select, [contenteditable]");
+	const onCopyCut = (e: React.ClipboardEvent, cut: boolean) => {
+		if (typing(e.target) || mode !== "design") return;
+		const clip = selectedClip();
+		if (!clip) return;
+		e.preventDefault();
+		e.clipboardData.setData("text/plain", clipText(clip));
+		copied(clip, cut ? () => (selTab ? dropTab(selTab, false) : sel && remove(sel)) : undefined);
+	};
+	const onPaste = (e: React.ClipboardEvent) => {
+		if (typing(e.target) || mode !== "design") return;
+		e.preventDefault();
+		pasteText(e.clipboardData.getData("text/plain"), { path: sel, tab: selTab });
+	};
+
 	// ---- menus
 	/** e.g. Tab “Main” › “Overview” › column 2 */
 	const crumbs = (list: LayoutList): string[] => {
@@ -247,6 +398,7 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 		const { list, index } = parentList(base, path);
 		const count = listItems(base, list).length;
 		const items: PopupItem[] = [
+			...clipboardItems(path, null, () => remove(path)),
 			{ label: "Move up", icon: "arrow-up", disabled: index === 0, onSelect: () => move(path, list, index - 1) },
 			{ label: "Move down", icon: "arrow-down", disabled: index >= count - 1, onSelect: () => move(path, list, index + 2) },
 		];
@@ -280,6 +432,7 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 	const tabItems = (t: TabRef, at: { x: number; y: number }): PopupItem[] => {
 		const g = nodeAt(base, t.group) as LayoutTabs;
 		const items: PopupItem[] = [
+			...clipboardItems(null, t, () => dropTab(t, false)),
 			{ label: "Move left", icon: "arrow-left", disabled: t.tab === 0, onSelect: () => shiftTab(t, { group: t.group, index: t.tab - 1 }) },
 			{ label: "Move right", icon: "arrow-right", disabled: t.tab >= g.tabs.length - 1, onSelect: () => shiftTab(t, { group: t.group, index: t.tab + 2 }) },
 		];
@@ -497,6 +650,10 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 			if (src.from === "tab") shiftTab(src, { group: target.strip, index: target.index });
 		} else if (src.from === "canvas") move(src.path, target.list, target.index);
 		else if (src.from === "palette") add(src.node, target);
+		else if (src.from === "saved") {
+			const c = components.list.find((x) => x.id === src.id);
+			if (c) paste(c.clip, { at: target });
+		}
 	};
 	const onMove = (e: PointerEvent) => {
 		const d = drag.current;
@@ -864,7 +1021,19 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 	})();
 
 	return (
-		<div className={`ts-ld${dragging ? " is-dragging" : ""}`}>
+		<div
+			className={`ts-ld${dragging ? " is-dragging" : ""}`}
+			onCopy={(e) => onCopyCut(e, false)}
+			onCut={(e) => onCopyCut(e, true)}
+			onPaste={onPaste}
+			onKeyDown={(e) => {
+				// Ctrl+D: duplicate the selection (not the browser's bookmark).
+				if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "d" && !typing(e.target) && mode === "design" && (sel || selTab)) {
+					e.preventDefault();
+					duplicate(selTab ? null : sel, selTab);
+				}
+			}}
+		>
 			<aside ref={paletteRef} className={`ts-ld-palette${drop && "remove" in drop ? " is-drop-remove" : ""}`} aria-label="Add to the layout">
 				{dragging?.from === "canvas" && (
 					<div className="ts-ld-remove-hint">
@@ -894,6 +1063,33 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 						</button>
 					))}
 				</section>
+				<section className="ts-ld-pal-section" aria-label="Saved components">
+					<h3>Saved</h3>
+					{components.list.map((c) => (
+						<div key={c.id} className="ts-ld-pal-saved">
+							<button
+								type="button"
+								className="ts-ld-pal-item is-component is-saved"
+								data-saved={c.id}
+								title={`${clipSummary(c.clip)}. Drag onto the layout, or click to add it.`}
+								aria-label={`Add ${c.name}`}
+								onPointerDown={(e) => startPointer(e, { from: "saved", id: c.id, node: clipNodes(c.clip)[0] })}
+								onClick={() => !justDragged.current && paste(c.clip)}
+								onContextMenu={(e) => {
+									e.preventDefault();
+									popup.open({ x: e.clientX, y: e.clientY }, componentItems(c), c.name);
+								}}
+							>
+								<Icon name={c.icon} size={14} />
+								<span className="ts-ld-pal-label">{c.name}</span>
+							</button>
+							<button type="button" className="ts-icon-btn ts-ld-pal-more" aria-label={`${c.name}: options`} onClick={(e) => popup.open(below(e.currentTarget), componentItems(c), c.name)}>
+								<Icon name="ellipsis" size={14} />
+							</button>
+						</div>
+					))}
+					{!components.list.length && <p className="ts-faint ts-ld-note">Your own frames, columns and tabs to reuse in any type: choose one on the layout, then ⋯ → Save as component.</p>}
+				</section>
 			</aside>
 
 			<div className="ts-ld-main">
@@ -919,6 +1115,11 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 					)}
 					<span className="ts-faint ts-ld-toolbar-note">{layout ? `${plural(frames, "frame")}, ${plural(placedAt.size, "item")} placed` : "No custom layout"}</span>
 					<span className="ts-spacer" />
+					{mode === "design" && (
+						<button type="button" className="ts-btn is-small" title="Paste a copied part of a layout (Ctrl+V)" onClick={() => void pasteFromClipboard({ path: sel, tab: selTab })}>
+							<Icon name="clipboard-paste" size={14} /> Paste
+						</button>
+					)}
 					<button type="button" className="ts-btn is-small" onClick={() => commit(layoutFromFields(type), { select: null })}>
 						<Icon name="list-restart" size={14} /> {layout ? "Start again from fields" : "Start from fields"}
 					</button>
@@ -981,6 +1182,8 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 				<LayoutSettings env={env} />
 			</aside>
 			{popup.menu}
+			{pasting && <PasteDialog summary={pasting.summary} typeName={type.plural || type.name || "this type"} plan={pasting.plan} labelOf={labelOf} onPaste={pasting.run} onClose={() => setPasting(null)} />}
+			{naming && <ComponentDialog title={naming.title} init={naming.init} summary={naming.summary} onSave={naming.save} onClose={() => setNaming(null)} />}
 		</div>
 	);
 }

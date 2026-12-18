@@ -113,3 +113,26 @@ export const record = pgTable(
 	},
 	(t) => [index("record_app_type_idx").on(t.appId, t.type), index("record_workspace_idx").on(t.workspaceId)],
 );
+
+/**
+ * A person's saved layout components ("Saved" in the Layout tab's palette): frames, columns or tabs they reuse in any
+ * type of any app. `clip` is a `LayoutClip`: the part, and the definitions of the fields it places.
+ */
+export const layoutComponent = pgTable(
+	"layout_component",
+	{
+		id: text("id").primaryKey(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		name: text("name").notNull(),
+		icon: text("icon").notNull(),
+		clip: jsonb("clip").notNull(),
+		createdAt: timestamp("created_at").defaultNow().notNull(),
+		updatedAt: timestamp("updated_at")
+			.defaultNow()
+			.$onUpdate(() => new Date())
+			.notNull(),
+	},
+	(t) => [index("layout_component_user_idx").on(t.userId)],
+);

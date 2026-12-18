@@ -109,7 +109,7 @@ describe("the API", () => {
 	});
 
 	it("checks values with the core's validation, only on what's being changed", async () => {
-		const kim = await signUp("kim@example.com", "Kim");
+		const kim = await signUp("kim.components@example.com", "Kim");
 		const ws = (await kim.get("/api/me")).body.workspaces[0].id;
 		const appId = (await kim.post(`/api/workspaces/${ws}/apps`, { pack: "project-delivery" })).body.id;
 		const base = `/api/apps/${appId}/records`;
@@ -212,5 +212,24 @@ describe("the API", () => {
 		expect((await other.post(`/api/apps/${appId}/records`, { type: "task", name: "X" })).status).toBe(404);
 		expect((await other.patch(`/api/records/${recId}`, { name: "X" })).status).toBe(404);
 		expect((await other.del(`/api/records/${recId}`)).status).toBe(404);
+	});
+	it("keeps each person's saved layout components, for them alone", async () => {
+		const kim = await signUp("kim@example.com", "Kim");
+		const lee = await signUp("lee.components@example.com", "Lee");
+		const clip = { node: { kind: "frame", caption: "Contact", items: [{ kind: "field", key: "email" }] }, fields: [{ key: "email", label: "Email", kind: "url" }] };
+		expect((await kim.post("/api/me/components", { name: "Contact", icon: "phone", clip: { nonsense: true } })).status).toBe(400);
+		expect((await kim.post("/api/me/components", { name: " ", icon: "phone", clip })).status).toBe(400);
+		const made = await kim.post("/api/me/components", { name: "Contact", icon: "phone", clip });
+		expect(made.status).toBe(201);
+		expect(made.body).toMatchObject({ name: "Contact", icon: "phone", clip: { node: { kind: "frame", caption: "Contact" }, fields: [{ key: "email" }] } });
+		expect((await kim.get("/api/me/components")).body).toHaveLength(1);
+		expect((await lee.get("/api/me/components")).body).toEqual([]);
+
+		const renamed = await kim.patch(`/api/me/components/${made.body.id}`, { name: "Contact details", icon: "contact" });
+		expect(renamed.body).toMatchObject({ name: "Contact details", icon: "contact" });
+		expect((await lee.patch(`/api/me/components/${made.body.id}`, { name: "Mine" })).status).toBe(404);
+		expect((await lee.del(`/api/me/components/${made.body.id}`)).status).toBe(404);
+		expect((await kim.del(`/api/me/components/${made.body.id}`)).status).toBe(204);
+		expect((await kim.get("/api/me/components")).body).toEqual([]);
 	});
 });

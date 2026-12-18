@@ -3563,3 +3563,52 @@ select.ts-input.ts-ld-sample {
 	background: var(--background-modifier-hover);
 	color: var(--text-muted);
 }
+
+/* The designer: saved components and the clipboard dialogs */
+
+.ts-ld-pal-saved {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.ts-ld-pal-saved > .ts-ld-pal-item {
+	flex: 1;
+	min-width: 0;
+}
+
+.ts-ld-pal-more {
+	flex: none;
+}
+
+.ts-paste-choice {
+	margin-top: var(--size-4-3);
+}
+
+.ts-paste-choice p {
+	margin: 0 0 var(--size-4-1);
+}
+
+.ts-check-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: 2px 0;
+	cursor: pointer;
+}
+
+.ts-component-form {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	margin: var(--size-4-3) 0;
+}
+
+.ts-component-form .ts-input {
+	flex: 1;
+	max-width: none;
+}
+
+.ts-dialog:has(.ts-icon-popover) {
+	overflow: visible;
+}

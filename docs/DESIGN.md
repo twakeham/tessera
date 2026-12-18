@@ -193,5 +193,5 @@ To settle before or while building the area concerned:
      - Values are edited as on a record's page. Defaults fill in, "from a linked record" ones as the link is chosen, and auto-numbered fields get their number on creating.
      - Create (Ctrl+Enter) or Create and open; it waits for required fields and values that break a rule.
      - The table's last row adds a record by name, for quick adds.
-   - **Copy and paste** frames, columns and tabs through the system clipboard, between types and apps. Pasting offers to add fields the type doesn't have, or to move ones already placed.
-   - **Saved components**: each person's own library on the server, in a "Saved" section of the palette.
+   - **Copy and paste** ✅ frames, columns, tabs and fields through the system clipboard (the ⋯ menu, or Ctrl+C, Ctrl+X, Ctrl+V; Ctrl+D duplicates), between types and apps. Fields are matched by key, then label. If the pasted part uses fields the type doesn't have, a dialog offers to add them; if fields are already placed, it offers to move them here.
+   - **Saved components** ✅: each person's own library on the server (`/api/me/components`), in a "Saved" section of the palette. They're dragged or clicked in like a paste, and renamed, replaced with the selection, copied or deleted (with Undo) from their menu.

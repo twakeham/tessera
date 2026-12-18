@@ -1,4 +1,5 @@
 import { designIssues, type AppDefinition, type AppDesign } from "@tessera/core/appDesign";
+import { readClipObject, type LayoutClip } from "@tessera/core/layoutClipboard";
 import { installPack, type TypePack } from "@tessera/core/packs";
 import { GALLERY } from "@tessera/core/gallery";
 import { statusesFor, storedFields, type EntityTypeDef } from "@tessera/core/types";
@@ -6,7 +7,7 @@ import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import type { Auth } from "./auth";
 import type { Db } from "./db";
-import { app as appTable, appVersion, member, record, user as userTable, workspace } from "./db/schema";
+import { app as appTable, appVersion, layoutComponent, member, record, user as userTable, workspace } from "./db/schema";
 import { exampleRecords, resolveRefs } from "./examples";
 import { newId } from "./ids";
 import { valuesProblem } from "./validate";
@@ -176,6 +177,63 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 			.where(eq(member.userId, user.id))
 			.orderBy(asc(workspace.createdAt));
 		return c.json({ user, workspaces: rows });
+	});
+
+	// A person's saved layout components: parts of layouts they reuse in any type of any app.
+	const componentOut = (r: typeof layoutComponent.$inferSelect) => ({ id: r.id, name: r.name, icon: r.icon, clip: r.clip as LayoutClip });
+	const readComponent = (body: Record<string, unknown>, partial: boolean) => {
+		const out: { name?: string; icon?: string; clip?: LayoutClip } = {};
+		if (body.name !== undefined || !partial) {
+			if (typeof body.name !== "string" || !body.name.trim()) return { error: "Give it a name." };
+			out.name = body.name.trim().slice(0, 120);
+		}
+		if (body.icon !== undefined || !partial) {
+			if (typeof body.icon !== "string" || !body.icon.trim()) return { error: "Choose an icon." };
+			out.icon = body.icon.trim().slice(0, 80);
+		}
+		if (body.clip !== undefined || !partial) {
+			const clip = readClipObject(body.clip);
+			if (!clip) return { error: "That isn't a part of a layout." };
+			out.clip = clip;
+		}
+		return out;
+	};
+
+	api.get("/api/me/components", async (c) => {
+		const rows = await db.select().from(layoutComponent).where(eq(layoutComponent.userId, c.get("user").id)).orderBy(asc(layoutComponent.createdAt));
+		return c.json(rows.map(componentOut));
+	});
+
+	api.post("/api/me/components", async (c) => {
+		const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+		const v = readComponent(body, false);
+		if ("error" in v) return bad(c, v.error!);
+		const [row] = await db
+			.insert(layoutComponent)
+			.values({ id: newId("cmp"), userId: c.get("user").id, name: v.name!, icon: v.icon!, clip: v.clip! })
+			.returning();
+		return c.json(componentOut(row), 201);
+	});
+
+	api.patch("/api/me/components/:id", async (c) => {
+		const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+		const v = readComponent(body, true);
+		if ("error" in v) return bad(c, v.error!);
+		if (!Object.keys(v).length) return bad(c, "Nothing to change.");
+		const [row] = await db
+			.update(layoutComponent)
+			.set(v)
+			.where(and(eq(layoutComponent.id, c.req.param("id")), eq(layoutComponent.userId, c.get("user").id)))
+			.returning();
+		return row ? c.json(componentOut(row)) : bad(c, "No such component.", 404);
+	});
+
+	api.delete("/api/me/components/:id", async (c) => {
+		const [row] = await db
+			.delete(layoutComponent)
+			.where(and(eq(layoutComponent.id, c.req.param("id")), eq(layoutComponent.userId, c.get("user").id)))
+			.returning({ id: layoutComponent.id });
+		return row ? c.body(null, 204) : bad(c, "No such component.", 404);
 	});
 
 	// The packs a new app can start from.
