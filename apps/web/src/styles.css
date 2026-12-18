@@ -3632,3 +3632,8 @@ select.ts-input.ts-ld-sample {
 		grid-template-columns: minmax(0, 1fr);
 	}
 }
+
+/* A gap between the palette's items and its scrollbar. */
+.ts-ld-palette {
+	padding-right: 4px;
+}
