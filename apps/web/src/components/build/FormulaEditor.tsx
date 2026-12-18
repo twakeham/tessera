@@ -107,6 +107,8 @@ export function FormulaEditor({
 	// The latest callbacks and columns, for the editor's extensions (made once).
 	const latest = useRef({ columns, check, onChange });
 	latest.current = { columns, check, onChange };
+	/** edits sent out that haven't come back as `value` yet, oldest first */
+	const sent = useRef<string[]>([]);
 	const [text, setText] = useState(value);
 	const [search, setSearch] = useState("");
 	const status = check(text);
@@ -219,7 +221,10 @@ export function FormulaEditor({
 						const doc = u.state.doc.toString();
 						setText(doc);
 						// Changes made here (not ones from outside, below) are the caller's to keep.
-						if (!u.transactions.some((t) => t.annotation(external))) latest.current.onChange(doc);
+						if (!u.transactions.some((t) => t.annotation(external))) {
+							sent.current = [...sent.current.slice(-49), doc];
+							latest.current.onChange(doc);
+						}
 					}),
 				],
 			}),
@@ -233,10 +238,18 @@ export function FormulaEditor({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
-	// A change from elsewhere (undo, a field renamed): put it in the editor.
+	// A change from elsewhere (undo, a field renamed): put it in the editor. An edit made here coming back (perhaps
+	// after more typing, so older than what's in the editor) isn't one.
 	useEffect(() => {
 		const v = view.current;
-		if (!v || same(v.state.doc.toString(), value)) return;
+		if (!v) return;
+		const echo = sent.current.findIndex((s) => same(s, value));
+		if (echo >= 0) {
+			sent.current = sent.current.slice(echo + 1);
+			return;
+		}
+		sent.current = [];
+		if (same(v.state.doc.toString(), value)) return;
 		v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value }, annotations: external.of(true) });
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [value]);
