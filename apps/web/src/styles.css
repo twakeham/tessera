@@ -2523,65 +2523,160 @@ select.ts-input {
 	text-overflow: ellipsis;
 }
 
-/* Formula help */
+/* Formula editor */
 
-.ts-fn-help {
+.ts-fx {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
 	width: 100%;
+	min-width: 0;
 }
 
-.ts-fn-help summary {
-	display: inline-flex;
-	align-items: center;
+.ts-fx-editor {
+	overflow: hidden;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+}
+
+.ts-fx-editor:focus-within {
+	border-color: var(--interactive-accent);
+	box-shadow: 0 0 0 1px var(--interactive-accent);
+}
+
+.ts-fx-editor.has-error {
+	border-color: var(--text-error);
+}
+
+.ts-fx-editor.has-error:focus-within {
+	box-shadow: 0 0 0 1px var(--text-error);
+}
+
+.ts-fx-status {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-fx-status.is-error {
+	color: var(--text-error);
+}
+
+.ts-fx-ref { color: var(--color-blue); }
+.ts-fx-str { color: var(--color-green); }
+.ts-fx-num { color: var(--color-orange); }
+.ts-fx-kw { color: var(--color-purple); font-weight: var(--font-semibold); }
+.ts-fx-fn { color: var(--text-accent); }
+.ts-fx-op { color: var(--text-muted); }
+.ts-fx-name { color: var(--text-normal); }
+
+.ts-fx-editor .is-bad {
+	color: var(--text-error);
+	text-decoration: underline dotted var(--text-error);
+	text-underline-offset: 3px;
+}
+
+.ts-fx-ref-panel {
+	display: flex;
+	flex-direction: column;
 	gap: var(--size-4-1);
-	color: var(--text-accent);
-	cursor: pointer;
 }
 
-.ts-fn-help[open] summary {
-	margin-bottom: var(--size-4-2);
-}
-
-.ts-fn-ops {
-	margin: 0 0 var(--size-4-2);
-}
-
-.ts-fn-list {
-	max-height: 320px;
-	margin-top: var(--size-4-2);
-	padding-right: var(--size-4-2);
+.ts-fx-ref-list {
+	max-height: 260px;
+	padding: 0 var(--size-4-1) var(--size-4-1);
 	overflow: auto;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
 }
 
-.ts-fn-list h4 {
-	margin: var(--size-4-3) 0 var(--size-4-1);
+.ts-fx-ref-list h4 {
+	position: sticky;
+	top: 0;
+	margin: 0;
+	padding: var(--size-4-2) var(--size-4-1) var(--size-4-1);
+	background: var(--background-primary);
 	color: var(--text-faint);
 	font-size: var(--font-ui-smaller);
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
 }
 
-.ts-fn {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	padding: var(--size-4-1) 0;
-	border-bottom: 1px solid var(--background-modifier-border);
+.ts-fx-ref-list p {
+	margin: var(--size-4-2) var(--size-4-1);
 }
 
-.ts-fn-sig {
-	align-self: flex-start;
-	padding: 0;
+.ts-fx-ref-item {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	width: 100%;
+	padding: var(--size-4-1);
 	border: 0;
+	border-radius: var(--radius-s);
 	background: none;
-	color: var(--text-accent);
+	color: var(--text-normal);
+	font-size: var(--font-ui-small);
+	text-align: left;
 	cursor: pointer;
 }
 
-.ts-fn-sig:hover code {
-	text-decoration: underline;
+.ts-fx-ref-item:hover,
+.ts-fx-ref-item:focus-visible {
+	background: var(--background-modifier-hover);
 }
 
-.ts-fn-example {
-	color: var(--text-faint);
+.ts-fx-ref-item > .ts-fx-ref,
+.ts-fx-ref-item .ts-fx-fn {
+	font-family: var(--font-monospace);
+}
+
+.ts-fx-ref-item.is-fn {
+	flex-direction: column;
+	gap: 0;
+}
+
+.ts-fx-ref-desc {
 	font-size: var(--font-ui-smaller);
+}
+
+.ts-fx-info {
+	max-width: 360px;
+	padding: var(--size-4-2) var(--size-4-3);
+	font-size: var(--font-ui-small);
+}
+
+.ts-fx-info-sig {
+	margin-bottom: var(--size-4-1);
+	font-family: var(--font-monospace);
+	color: var(--text-accent);
+}
+
+.ts-fx-info-ex {
+	margin-top: var(--size-4-1);
+	color: var(--text-faint);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-fx-preview {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--font-ui-small);
+}
+
+.ts-fx-preview td {
+	padding: var(--size-4-1) var(--size-4-2);
+	border-bottom: 1px solid var(--background-modifier-border);
+	vertical-align: top;
+}
+
+.ts-fx-preview td:first-child {
+	width: 40%;
+	color: var(--text-muted);
+}
+
+.ts-fx-ref-panel > .ts-input {
+	width: 100%;
+	max-width: none;
 }

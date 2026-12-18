@@ -167,7 +167,15 @@ To settle before or while building the area concerned:
    - **In order, one commit each:**
      1. draft and publish, the app's settings and groups ✅;
      2. types' General tab ✅ (and adding, deleting, and dragging types and groups in the sidebar);
-     3. the Fields tab ✅: every kind, choices with colours and values, relations, defaults, display formats, validation rules, roll-ups and formulas, with a preview on one of the type's records. A field's key follows its label until it's published (or records have values for it). Conditions ("required when", a roll-up's "only include") are shown in words and can be removed, but not yet built: that waits for the view filter builder;
-     4. the Relationships tab ✅ (a diagram, both directions, and Add relationship), and the Display tab ✅: parent fields (a record's page shows what it sits inside), the subtitle (under the name, in link pickers and in search) and hiding empty fields on record pages. Formulas have a help panel of their functions and operators.
+     3. the Fields tab ✅: every kind, choices with colours and values, relations, defaults, display formats, validation rules, roll-ups and formulas, with a preview of what a roll-up gives for one of the type's records. A field's key follows its label until it's published (or records have values for it). Conditions ("required when", a roll-up's "only include") are shown in words and can be removed, but not yet built: that waits for the view filter builder;
+     4. the Relationships tab ✅ (a diagram, both directions, and Add relationship), and the Display tab ✅: parent fields (a record's page shows what it sits inside), the subtitle (under the name, in link pickers and in search) and hiding empty fields on record pages;
+     5. the formula editor ✅, in the field's Formula tab and saving as you type:
+        - fields and functions are coloured, and names it doesn't know are marked;
+        - typing `[` suggests the type's fields, and a word suggests functions;
+        - hovering over a function shows what it does;
+        - errors are underlined and explained;
+        - a searchable list of fields and functions inserts at the cursor;
+        - the result type is automatic or chosen;
+        - a preview shows what it gives for the type's first five records.
 
      The form designer (Layout tab) and workflow editing come later.

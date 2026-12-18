@@ -7,15 +7,16 @@ import { hasValues, pruneValues } from "@tessera/core/choiceValues";
 import { autoText, defaultKinds, linkedTypes, nextAutoNumber, type DefaultFrom } from "@tessera/core/defaults";
 import { BOOLEAN_FORMATS, datePresetLabels, FIELD_DATE_PRESETS, FIELD_NUMBER_PRESETS, formattedKind, formatValue, showDate, urlText, type FormatEnv } from "@tessera/core/fieldFormats";
 import { todayDays, whenText } from "@tessera/core/formConditions";
-import { FUNCTIONS, toDisplay, toStored, type FnCategory } from "@tessera/core/formula";
+import { compile, FormulaError, FTYPE_LABEL, FTYPES, toDisplay, toStored, type FType } from "@tessera/core/formula";
 import { boundDays, DATE_COMPARE_LABELS, ruleGroups, takesUnique, type DateCompareOp, type FieldRules } from "@tessera/core/rules";
 import { isCalculated, storedFields, type EntityTypeDef, type FieldDef, type FieldKind, type GroupDef } from "@tessera/core/types";
-import { AGG_FIELD_KINDS, calcCell, calcInfo, fieldColumn, filterText, formatCell, formulaRefColumns, isFiltered, resolveColumn, rollupFilterColumns, rollupSources, ROLLUP_AGGS, typeViewDef, type RollupAgg, type RollupDef, type ViewRow } from "@tessera/core/views";
+import { AGG_FIELD_KINDS, calcCell, calcInfo, fieldColumn, filterText, formatCell, formulaRefColumns, isFiltered, linkTyping, resolveColumn, rollupFilterColumns, rollupSources, ROLLUP_AGGS, typeViewDef, type RollupAgg, type RollupDef, type ViewRow } from "@tessera/core/views";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AppData } from "../../lib/records";
 import { Icon } from "../Icon";
 import { Setting } from "./controls";
 import { ChoicesInput, NumberBox, Segmented, TargetPicker, Toggle } from "./fieldControls";
+import { FormulaEditor, type FormulaCheck } from "./FormulaEditor";
 
 /** What a field pane works with. */
 export interface FieldEnv {
@@ -468,7 +469,7 @@ export function CalcPane({ env }: { env: FieldEnv }) {
 			</>
 		);
 	} else {
-		rows = <FormulaBox env={env} />;
+		return <FormulaPane env={env} />;
 	}
 	const kind = info && !info.invalid ? info.kind : null;
 	return (
@@ -488,92 +489,90 @@ export function CalcPane({ env }: { env: FieldEnv }) {
 	);
 }
 
-/** A formula, written with the type's field labels in [ ]; stored with their keys, so renaming a field keeps it working. */
-function FormulaBox({ env }: { env: FieldEnv }) {
-	const { field: f, type: t, types, groups, set } = env;
-	const refCols = useMemo(() => formulaRefColumns(typeViewDef(t), { types, groups }), [t, types, groups]);
-	const [text, setText] = useState(() => (f.formula ? toDisplay(f.formula, refCols) : ""));
-	// Follow changes from elsewhere (undo, a field renamed).
-	const shown = f.formula ? toDisplay(f.formula, refCols) : "";
-	useEffect(() => {
-		if (toStored(text, refCols) !== (f.formula ?? "")) setText(shown);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [f.formula]);
-	const box = useRef<HTMLTextAreaElement>(null);
-	const write = (next: string) => {
-		setText(next);
-		set((x) => void (x.formula = toStored(next, refCols)), `formula:${env.index}`);
+/**
+ * A formula field: the editor (fields by their labels in [ ], stored by key, so renaming a field keeps it working),
+ * its result type, and what it gives for the type's first records. Changes save into the draft as you type.
+ */
+function FormulaPane({ env }: { env: FieldEnv }) {
+	const { field: f, type: t, types, groups, set, data } = env;
+	const lookup = useMemo(() => ({ types, groups }), [types, groups]);
+	const own = fieldColumn(f.key).id;
+	const refCols = useMemo(() => formulaRefColumns(typeViewDef(t), lookup).filter((c) => c.id !== own), [t, lookup, own]);
+	const value = f.formula ? toDisplay(f.formula, refCols) : "";
+	const check = (src: string): FormulaCheck => {
+		try {
+			const c = compile(src, refCols, { links: linkTyping(typeViewDef(t), lookup) });
+			// What the field as a whole makes of it: loops through other calculated fields, and the like.
+			const probe: FieldDef = { ...f, formula: toStored(src, refCols) };
+			const withProbe: EntityTypeDef = { ...t, fields: t.fields.map((x) => (x === f ? probe : x)) };
+			const info = calcInfo(withProbe, probe, { types: types.map((x) => (x.key === t.key ? withProbe : x)), groups });
+			if (info.invalid) return { error: { message: info.invalid, from: 0, to: src.length } };
+			return { gives: GIVES[f.formulaType ?? c.type] };
+		} catch (e) {
+			return e instanceof FormulaError ? { error: { message: e.message, from: e.from, to: e.to } } : { error: { message: String(e), from: 0, to: src.length } };
+		}
 	};
-	/** Insert text where the cursor is (or at the end), leaving the cursor after it. */
-	const insert = (piece: string) => {
-		const el = box.current;
-		const at = el ? el.selectionStart : text.length;
-		const end = el ? el.selectionEnd : text.length;
-		const next = text.slice(0, at) + piece + text.slice(end);
-		write(next);
-		requestAnimationFrame(() => {
-			el?.focus();
-			el?.setSelectionRange(at + piece.length, at + piece.length);
-		});
-	};
+	// The type's first records, with the formula as it stands.
+	const written = !!f.formula?.trim();
+	// eslint-disable-next-line react-hooks/exhaustive-deps
+	const broken = useMemo(() => written && !!check(value).error, [written, value, refCols, t, types]);
+	const preview = useMemo(() => {
+		if (!data || !f.key || !written || broken) return [];
+		const ctx = { ...data.ctx, types };
+		const col = resolveColumn(fieldColumn(f.key), typeViewDef(t), ctx);
+		return data.rows
+			.filter((r) => r.type.key === t.key)
+			.slice(0, 5)
+			.map((r) => {
+				const cell = calcCell({ ...r, type: t }, f, ctx);
+				return { name: r.name, error: cell.error, text: formatCell(cell, col, undefined, ctx).text };
+			});
+	}, [data, f, t, types, written, broken]);
+
 	return (
-		<Setting label="Formula" hint="Use the type's fields by their labels in [ ], such as if([Due] < today(), &quot;Late&quot;, &quot;&quot;)." problems={env.problems("calc")}>
-			<textarea ref={box} className="ts-input is-mono ts-formula" aria-label="Formula" rows={3} value={text} spellCheck={false} onChange={(e) => write(e.target.value)} />
-			<div className="ts-formula-fields" aria-label="Fields">
-				{refCols
-					.filter((c) => c.label !== f.label)
-					.slice(0, 40)
-					.map((c) => (
-						<button key={c.id} type="button" className="ts-chip ts-chip-btn" onClick={() => insert(`[${c.label}]`)}>
-							{c.label}
-						</button>
+		<>
+			{/* A broken formula is explained under the editor, so its problem isn't repeated here. */}
+			<Setting label="Formula" problems={broken ? [] : env.problems("calc")}>
+				<FormulaEditor
+					label="Formula"
+					value={value}
+					columns={refCols}
+					check={check}
+					same={(a, b) => toStored(a, refCols) === toStored(b, refCols)}
+					onChange={(src) => set((x) => void (x.formula = toStored(src, refCols)), `formula:${env.index}`)}
+				/>
+			</Setting>
+			<Setting label="Result type" hint="Automatic works it out from the formula. Choose one to be sure, so a number column sorts and totals as numbers.">
+				<select className="ts-input" aria-label="Result type" value={f.formulaType ?? ""} onChange={(e) => set((x) => (e.target.value ? (x.formulaType = e.target.value as FType) : delete x.formulaType))}>
+					<option value="">Automatic</option>
+					{FTYPES.map((ft) => (
+						<option key={ft} value={ft}>
+							{FTYPE_LABEL[ft]}
+						</option>
 					))}
-			</div>
-			<FunctionHelp onInsert={(name) => insert(`${name}(`)} />
-		</Setting>
-	);
-}
-
-const CATEGORY_ORDER: FnCategory[] = ["Logic", "Maths", "Text", "Dates", "Lists", "Links"];
-
-/** The functions a formula can use, by category and searchable, each with what it does and an example. */
-function FunctionHelp({ onInsert }: { onInsert: (name: string) => void }) {
-	const [query, setQuery] = useState("");
-	const q = query.trim().toLowerCase();
-	const shown = FUNCTIONS.filter((fn) => !fn.workflow && (!q || fn.name.includes(q) || fn.desc.toLowerCase().includes(q))).sort((a, b) => Number(!a.name.includes(q)) - Number(!b.name.includes(q)));
-	return (
-		<details className="ts-fn-help">
-			<summary>
-				<Icon name="book-open" size={14} /> Functions and operators
-			</summary>
-			<p className="ts-faint ts-fn-ops">
-				Operators: <code>+ - * /</code> for numbers (and dates: <code>[Due] - today()</code> is days), <code>&amp;</code> joins text, <code>= != &lt; &gt; &lt;= &gt;=</code> compare, <code>and</code>, <code>or</code>, <code>not</code>. Text goes in "quotes".
-			</p>
-			<input className="ts-input" aria-label="Search functions" placeholder="Search functions…" value={query} onChange={(e) => setQuery(e.target.value)} />
-			<div className="ts-fn-list">
-				{CATEGORY_ORDER.map((cat) => {
-					const fns = shown.filter((fn) => fn.cat === cat);
-					if (!fns.length) return null;
-					return (
-						<section key={cat}>
-							<h4>{cat}</h4>
-							{fns.map((fn) => (
-								<div key={fn.name} className="ts-fn">
-									<button type="button" className="ts-fn-sig" title="Insert" onClick={() => onInsert(fn.name)}>
-										<code>{fn.sig}</code>
-									</button>
-									<span className="ts-muted">{fn.desc}</span>
-									<code className="ts-fn-example">{fn.example}</code>
-								</div>
+				</select>
+			</Setting>
+			<Setting label="Preview" hint={preview.length ? `The first ${preview.length === 1 ? "record" : `${preview.length} records`} of the type.` : undefined}>
+				{preview.length === 0 ? (
+					<span className="ts-faint">{broken ? "Fix the formula to see what it gives." : written ? `No ${(t.plural || "records").toLowerCase()} yet.` : "What it gives appears here."}</span>
+				) : (
+					<table className="ts-fx-preview">
+						<tbody>
+							{preview.map((p, i) => (
+								<tr key={i}>
+									<td>{p.name}</td>
+									<td className={p.error ? "ts-error" : undefined}>{p.error ? `– ${p.error}` : p.text || <span className="ts-faint">(empty)</span>}</td>
+								</tr>
 							))}
-						</section>
-					);
-				})}
-				{!shown.length && <p className="ts-faint">No functions match.</p>}
-			</div>
-		</details>
+						</tbody>
+					</table>
+				)}
+			</Setting>
+		</>
 	);
 }
+
+const GIVES: Record<FType, string> = { number: "a number", text: "text", bool: "true or false", date: "a date", list: "a list", links: "links", any: "a value" };
 
 // ---------------------------------------------------------------- display
 

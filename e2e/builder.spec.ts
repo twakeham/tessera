@@ -165,12 +165,25 @@ test("a builder adds, changes and removes fields, and the table follows once it'
 	await page.getByRole("menuitem", { name: /^Formula/ }).click();
 	await detail.getByRole("textbox", { name: "Label" }).fill("Double estimate");
 	await tab("Formula");
-	await detail.getByRole("textbox", { name: "Formula" }).fill("[Estimate (h)] * 2");
-	await expect(detail.getByText("a number", { exact: true })).toBeVisible();
-	// The function help: searchable, each with an example.
-	await detail.getByText("Functions and operators").click();
-	await detail.getByRole("textbox", { name: "Search functions" }).fill("round");
-	await expect(detail.locator(".ts-fn").first()).toContainText("round(number, places?)");
+	const formula = detail.getByRole("textbox", { name: "Formula" });
+	const status = detail.locator(".ts-fx-status");
+	// An unknown field is underlined and explained.
+	await formula.fill("[Estimat] * 2");
+	await expect(status).toContainText("Estimat");
+	await expect(detail.locator(".ts-fx-editor")).toHaveClass(/has-error/);
+	// Typing [ suggests the type's fields.
+	await formula.fill("");
+	await formula.pressSequentially("[Est");
+	await page.getByRole("option", { name: /Estimate \(h\)/ }).click();
+	await formula.press("End");
+	await formula.pressSequentially(" * 2");
+	await expect(formula).toHaveText("[Estimate (h)] * 2");
+	await expect(status).toHaveText("Gives a number.");
+	await expect(detail.locator(".ts-fx-preview tr")).toHaveCount(5);
+	// The reference: fields and functions, searchable, inserted at the cursor.
+	await detail.getByRole("searchbox", { name: "Search fields and functions" }).fill("round");
+	await expect(detail.locator(".ts-fx-ref-item").first()).toContainText("round(number, places?)");
+	await detail.getByRole("searchbox", { name: "Search fields and functions" }).fill("");
 
 	// A published choice loses an option, and a published field goes: publishing says what that does.
 	await page.locator('.ts-field-row[data-field="priority"]').click();
