@@ -32,7 +32,7 @@ export function TextSetting({ label, value, onChange, problems, hint, placeholde
 }
 
 /** Choose a Lucide icon: a button showing it, opening a search over every icon. */
-export function IconPicker({ label, value, color, onChange }: { label: string; value: string; color?: string; onChange: (icon: string) => void }) {
+export function IconPicker({ label, value, color, empty, onChange }: { label: string; value: string; color?: string; /** shown when there's no icon (value "") */ empty?: string; onChange: (icon: string) => void }) {
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
 	const ref = useRef<HTMLDivElement>(null);
@@ -44,9 +44,9 @@ export function IconPicker({ label, value, color, onChange }: { label: string; v
 	}, [names, query]);
 	return (
 		<div className="ts-picker-wrap" ref={ref}>
-			<button type="button" className="ts-btn ts-icon-choice" aria-label={`${label}: ${value}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-				<Icon name={value} size={18} color={color} />
-				<span className="ts-faint">{value}</span>
+			<button type="button" className="ts-btn ts-icon-choice" aria-label={`${label}: ${value || empty || "none"}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+				{value && <Icon name={value} size={18} color={color} />}
+				<span className="ts-faint">{value || empty}</span>
 			</button>
 			{open && (
 				<div className="ts-popover ts-icon-popover" role="dialog" aria-label={label}>

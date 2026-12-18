@@ -182,11 +182,11 @@ To settle before or while building the area concerned:
 
 6. **The builder, second round: forms.**
    - **Conditions** ✅: a compact editor of *field, test, value* rows, all or any of which must hold. The value control suits the field (a choice's options, a date or a relative one like `-7d`, records to link to). Rows that can't be used yet say why. It's used for layout conditions and a field's "Required when".
-   - **The Layout tab**, laid out like the plugin's designer:
+   - **The Layout tab** ✅, laid out like the plugin's designer:
      - a palette of the type's fields, the record's own properties and layout pieces (frames, columns, tabs, headings, text);
      - a canvas that looks like the record page, with a real record's values;
      - settings for whatever's selected.
-     - Things are added by clicking or dragging, and moved with the keyboard too.
+     - Things are added by clicking (dragging comes next), and moved from their ⋯ menu or with the keyboard.
      - "Start from fields" and "Reset" are offered, and a preview toggle shows the form as it will look.
    - **A create dialog** laid out by the same layout:
      - Name at the top, required fields it wouldn't otherwise show in a "Required" frame, and "Show more fields".

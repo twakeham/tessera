@@ -1,11 +1,10 @@
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import type { FieldProblem } from "@tessera/core/form";
 import { resolveLayout } from "@tessera/core/formLayout";
-import { columnFromId, fieldColumn, hierarchyOf, incomingLabel, NAME_COLUMN, runView, emptyView, type LinkValue, type ViewDef } from "@tessera/core/views";
-import { useMemo, useState } from "react";
+import { fieldColumn, hierarchyOf, incomingLabel, type LinkValue } from "@tessera/core/views";
+import { useState } from "react";
 import { Icon } from "../components/Icon";
 import { Menu } from "../components/Menu";
-import { RecordForm, whenChecker, type FormEnv } from "../components/record/RecordForm";
+import { RecordForm, useRecordCells, whenChecker, type FormEnv } from "../components/record/RecordForm";
 import { CellEditor } from "../components/table/CellEditor";
 import { CellView, RecordChip } from "../components/table/CellView";
 import { changeOf, useAppData, useRecordActions, type AppData } from "../lib/records";
@@ -36,23 +35,16 @@ function RecordView({ id, data }: { id: string; data: AppData }) {
 	const navigate = useNavigate();
 	const [editing, setEditing] = useState<string | null>(null);
 
-	// The record as a one-row view: every field's cell, worked out (and formatted) as the table does.
-	const def = useMemo<ViewDef>(() => ({ ...emptyView([type.key]), columns: [NAME_COLUMN, columnFromId("status"), columnFromId("tags"), ...type.fields.map((f) => fieldColumn(f.key))] }), [type]);
-	const result = useMemo(() => runView(def, [row], data.ctx), [def, row, data]);
-	const problems = useMemo(() => {
-		const byKey = new Map<string, FieldProblem[]>();
-		for (const p of data.problems(row)) byKey.set(p.key, [...(byKey.get(p.key) ?? []), p]);
-		return byKey;
-	}, [row, data]);
-	const cells = result.rows[0]?.cells ?? {};
+	const { cells, columns, problems } = useRecordCells(row, data);
 	const write = (key: string, value: unknown) => actions.update(row.path, changeOf(key, value));
 	const [showEmpty, setShowEmpty] = useState(false);
 	// Fields with nothing in them (and nothing wrong), left out when the type hides empty fields.
 	const emptyKeys = type.form?.hideEmpty && !showEmpty ? type.fields.filter((f) => !cells[fieldColumn(f.key).id]?.text && !problems.has(f.key) && f.kind !== "boolean").map((f) => f.key) : [];
-	const env: FormEnv = { row, data, cells, columns: result.known, problems, editing, setEditing, write, visible: whenChecker(row, data), hidden: new Set(emptyKeys) };
+	const env: FormEnv = { row, data, cells, columns, problems, editing, setEditing, write, visible: whenChecker(row, data), hidden: new Set(emptyKeys) };
 	const layout = type.form?.layout;
-	const statusPlaced = !!layout && resolveLayout(layout, type).placesStatus;
-	const status = result.known.get("status")!;
+	const placed = layout ? resolveLayout(layout, type) : null;
+	const statusPlaced = !!placed?.placesStatus;
+	const status = columns.get("status")!;
 	const ancestors = hierarchyOf(row, data.ctx).reverse();
 
 	return (
@@ -107,7 +99,7 @@ function RecordView({ id, data }: { id: string; data: AppData }) {
 						)}
 					</Menu>
 				</div>
-				{row.subtitle && <p className="ts-record-subtitle">{row.subtitle}</p>}
+				{row.subtitle && !placed?.placesSubtitle && <p className="ts-record-subtitle">{row.subtitle}</p>}
 				{(problems.get("status") ?? []).map((p, i) => (
 					<div key={i} className={`ts-cell-problem is-${p.severity}`}>
 						{p.message}

@@ -325,6 +325,75 @@ test("the Display tab sets a type's subtitle, what its records sit inside, and h
 	expect(errors).toEqual([]);
 });
 
+test("the Layout tab arranges a type's record page: frames, columns, tabs and conditions", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Projects");
+	const bar = page.getByRole("region", { name: "Draft" });
+	await page.getByRole("button", { name: "Edit app" }).click();
+	await page.getByRole("link", { name: "Projects settings" }).click();
+	await page.getByRole("navigation", { name: "Type settings" }).getByRole("link", { name: "Layout" }).click();
+	const palette = page.getByRole("complementary", { name: "Add to the layout" });
+	const canvas = page.getByRole("region", { name: "Layout", exact: true });
+	const settings = page.getByRole("complementary", { name: "Selected part" });
+
+	// One frame of every field, renamed, with a solid header.
+	await page.locator(".ts-ld-toolbar").getByRole("button", { name: "Start from fields" }).click();
+	await expect(palette.getByRole("heading", { name: /^Fields/ })).toContainText("all placed");
+	await canvas.getByRole("group", { name: "Frame Project" }).click({ position: { x: 40, y: 12 } });
+	await settings.getByRole("textbox", { name: "Caption" }).press("End");
+	await settings.getByRole("textbox", { name: "Caption" }).pressSequentially(" overview");
+	await settings.getByRole("radiogroup", { name: "Frame header" }).getByRole("radio", { name: "Solid" }).click();
+	await expect(canvas.getByRole("group", { name: "Frame Project overview" })).toBeVisible();
+
+	// Columns after it (nothing selected: at the end), and the description moved into the first (from its menu).
+	await canvas.click({ position: { x: 4, y: 4 } });
+	await expect(settings.getByRole("heading", { name: "Layout" })).toBeVisible();
+	await palette.getByRole("button", { name: "Add 2 columns" }).click();
+	await canvas.getByRole("button", { name: "Description: options" }).click();
+	await page.getByRole("menuitem", { name: "Move to Column 1" }).click();
+	await expect(canvas.getByRole("group", { name: "2 columns" }).getByRole("group", { name: "Description" })).toBeVisible();
+
+	// Moved with the keyboard: Owner goes below Team.
+	await canvas.getByRole("group", { name: "Owner" }).focus();
+	await page.keyboard.press("Alt+ArrowDown");
+	await expect(canvas.locator('[data-kind="frame"] .ts-ld-rows > [data-kind="field"] .ts-ld-label-text').first()).toHaveText("Team");
+
+	// Tabs: the second renamed, shown only for high-priority projects, with the start date moved into it.
+	await palette.getByRole("button", { name: "Add tabs" }).click();
+	await canvas.getByRole("tab", { name: "Tab 2" }).click();
+	await settings.getByRole("textbox", { name: "Tab caption" }).fill("Planning");
+	await settings.getByRole("button", { name: "Show only when…" }).click();
+	await settings.getByRole("combobox", { name: "Condition 1: field" }).selectOption({ label: "Priority" });
+	await settings.getByRole("group", { name: "Condition 1: value" }).getByRole("button", { name: "High" }).click();
+	await canvas.getByRole("button", { name: "Start: options" }).click();
+	await page.getByRole("menuitem", { name: "Move to Tab “Planning”" }).click();
+	await expect(canvas.getByRole("tab", { name: "Planning" })).toHaveAttribute("aria-selected", "true");
+	await expect(canvas.getByRole("group", { name: "Start" })).toBeVisible();
+
+	// The preview: as it will look, for a sample record.
+	await page.getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name: "Preview" }).click();
+	const preview = page.getByRole("region", { name: "Preview", exact: true });
+	await page.getByRole("combobox", { name: "Sample record" }).selectOption({ label: "Data warehouse" });
+	await expect(preview.getByRole("tab")).toHaveText(["Tab 1"]);
+	await page.getByRole("combobox", { name: "Sample record" }).selectOption({ label: "Customer Portal" });
+	await expect(preview.getByRole("tab")).toHaveText(["Tab 1", "Planning"]);
+
+	await bar.getByRole("button", { name: "Publish" }).click();
+	await page.getByRole("dialog", { name: "Publish the draft" }).getByRole("button", { name: "Publish" }).click();
+	await expect(page.getByText("Published version 2.")).toBeVisible();
+	await bar.getByRole("button", { name: "Done" }).click();
+
+	// The record page follows it.
+	await page.getByRole("link", { name: /^Projects/ }).click();
+	await page.getByRole("row", { name: /^Name: Customer Portal Status/ }).hover();
+	await page.getByRole("link", { name: "Open Customer Portal" }).click();
+	await expect(page.getByRole("heading", { name: "Project overview" })).toBeVisible();
+	await page.getByRole("tab", { name: "Planning" }).click();
+	await expect(page.locator('.ts-slot[data-key="start"]')).toBeVisible();
+	await expect(page.locator(".ts-form-cols .ts-slot[data-key='description']")).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
 test("discarding the draft goes back to what's published", async ({ page }) => {
 	const errors = watchErrors(page);
 	await freshApp(page, "Basic CRM", "Contacts");

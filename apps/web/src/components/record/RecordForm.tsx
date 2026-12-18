@@ -2,8 +2,8 @@ import { evalWhen, type WhenContext } from "@tessera/core/formConditions";
 import { isNoteItem, isWorkflowItem, NOTE_ITEMS, readableOn, resolveLayout, slotHelp, slotLabel, type FormLayout, type LayoutField, type LayoutFrame, type LayoutNode, type LayoutTabs, type LayoutWhen } from "@tessera/core/formLayout";
 import type { FieldProblem } from "@tessera/core/form";
 import { isEmptyValue } from "@tessera/core/frontmatter";
-import { fieldColumn, type Cell, type ResolvedColumn, type ViewRow } from "@tessera/core/views";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { columnFromId, emptyView, fieldColumn, NAME_COLUMN, runView, type Cell, type ResolvedColumn, type ViewDef, type ViewRow } from "@tessera/core/views";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { AppData } from "../../lib/records";
 import { Icon } from "../Icon";
 import { CellEditor } from "../table/CellEditor";
@@ -22,6 +22,8 @@ export interface FormEnv {
 	visible(when: LayoutWhen | undefined): boolean;
 	/** fields left out (empty ones, when the type hides them) */
 	hidden?: Set<string>;
+	/** shown only (the designer's preview): nothing can be edited */
+	readOnly?: boolean;
 }
 
 /** The column behind a slot's key: a field, or status / tags. */
@@ -154,7 +156,7 @@ function Slot({ slot, env }: { slot: LayoutField; env: FormEnv }) {
 	const col = env.columns.get(columnId(slot.key));
 	if (!col) return null;
 	const field = row.type.fields.find((f) => f.key === slot.key);
-	const target = slot.readOnly ? null : editTarget(col, row);
+	const target = slot.readOnly || env.readOnly ? null : editTarget(col, row);
 	const toggle = target?.field?.kind === "boolean" ? (on: boolean) => env.write(target.key, on) : undefined;
 	const editable = !!target && !toggle;
 	const editing = env.editing === slot.key && !!target;
@@ -215,12 +217,16 @@ function NoteItem({ slot, env }: { slot: LayoutField; env: FormEnv }) {
 		item = {
 			caption: "Type",
 			value: (
-				<span className="ts-chip">
-					<Icon name={row.type.icon} size={13} color={row.type.color} />
-					{row.type.name}
-				</span>
+				<>
+					<span className="ts-chip">
+						<Icon name={row.type.icon} size={13} color={row.type.color} />
+						{row.type.name}
+					</span>
+					{slot.key === NOTE_ITEMS.typeSubtitle && row.subtitle && <span className="ts-muted"> · {row.subtitle}</span>}
+				</>
 			),
 		};
+	else if (slot.key === NOTE_ITEMS.subtitle) item = { caption: "Subtitle", value: row.subtitle ?? "" };
 	else if (slot.key === NOTE_ITEMS.created) item = { caption: "Created", value: when(row.ctime) };
 	else if (slot.key === NOTE_ITEMS.modified) item = { caption: "Modified", value: when(row.mtime) };
 	else if (slot.key === NOTE_ITEMS.name) item = { caption: "Name", value: row.name };
@@ -240,3 +246,14 @@ export function whenChecker(row: ViewRow, data: AppData): (w: LayoutWhen | undef
 	const ctx: WhenContext = { types: data.ctx.types, groups: data.ctx.groups, dates: data.ctx.dates, today: data.ctx.today, resolve: (lp) => data.ctx.resolve(lp, row.path), view: data.ctx, path: row.path };
 	return (w) => !w || evalWhen(w, row.type, row.frontmatter, ctx);
 }
+
+/** A record as a one-row view: every field's cell, worked out (and formatted) as the table does, and its problems by key. */
+export function recordCells(row: ViewRow, data: AppData): { cells: Record<string, Cell>; columns: Map<string, ResolvedColumn>; problems: Map<string, FieldProblem[]> } {
+	const def: ViewDef = { ...emptyView([row.type.key]), columns: [NAME_COLUMN, columnFromId("status"), columnFromId("tags"), ...row.type.fields.map((f) => fieldColumn(f.key))] };
+	const result = runView(def, [row], data.ctx);
+	const problems = new Map<string, FieldProblem[]>();
+	for (const p of data.problems(row)) problems.set(p.key, [...(problems.get(p.key) ?? []), p]);
+	return { cells: result.rows[0]?.cells ?? {}, columns: result.known, problems };
+}
+
+export const useRecordCells = (row: ViewRow, data: AppData) => useMemo(() => recordCells(row, data), [row, data]);
