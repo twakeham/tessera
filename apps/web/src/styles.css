@@ -1792,7 +1792,14 @@ select.ts-input {
 .ts-field-list {
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m);
-	overflow: hidden;
+}
+
+.ts-field-list-head {
+	border-radius: var(--radius-m) var(--radius-m) 0 0;
+}
+
+.ts-field-rows > .ts-field-row:last-child {
+	border-radius: 0 0 var(--radius-m) var(--radius-m);
 }
 
 .ts-field-list-head {
