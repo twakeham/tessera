@@ -12,10 +12,10 @@ const TABS = [
 	{ label: "Layout", to: "/a/$app/edit/t/$type/layout" },
 ] as const;
 
-/** A type's settings page: its name, the tabs, and the tab's contents (`wide`: tabs that need the room). */
-export function TypeBuildPage({ appId, type, wide, children }: { appId: string; type: EntityTypeDef; wide?: boolean; children: ReactNode }) {
+/** A type's settings page: its name, the tabs, and the tab's contents (`wide`: tabs that need the room; `full`: all of the window's width). */
+export function TypeBuildPage({ appId, type, wide, full, children }: { appId: string; type: EntityTypeDef; wide?: boolean; full?: boolean; children: ReactNode }) {
 	return (
-		<div className={`ts-build${wide ? " is-wide" : ""}`}>
+		<div className={`ts-build${full ? " is-full" : wide ? " is-wide" : ""}`}>
 			<header className="ts-build-head">
 				<Icon name={type.icon} size={20} color={type.color} />
 				<h1>{type.name || "Type"}</h1>

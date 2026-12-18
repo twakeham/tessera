@@ -3612,3 +3612,23 @@ select.ts-input.ts-ld-sample {
 .ts-dialog:has(.ts-icon-popover) {
 	overflow: visible;
 }
+
+/* The Layout tab uses the whole window: the canvas grows to fill it. */
+
+.ts-build.is-full {
+	max-width: none;
+}
+
+.ts-build.is-full .ts-ld {
+	grid-template-columns: 210px minmax(0, 1fr) 320px;
+}
+
+.ts-build.is-full .ts-ld-canvas {
+	min-height: calc(100vh - 290px);
+}
+
+@media (max-width: 1000px) {
+	.ts-build.is-full .ts-ld {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

@@ -28,7 +28,7 @@ export function TypeLayoutPage() {
 			</p>
 		);
 	return (
-		<TypeBuildPage appId={appId} type={t} wide>
+		<TypeBuildPage appId={appId} type={t} full>
 			<LayoutDesigner key={t.key} type={t} typeIndex={index} draft={draft} data={data} onEditField={(key) => void navigate({ to: "/a/$app/edit/t/$type/fields", params: { app: appId, type: t.key }, search: { field: key } })} />
 		</TypeBuildPage>
 	);
