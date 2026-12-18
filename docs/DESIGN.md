@@ -187,11 +187,11 @@ To settle before or while building the area concerned:
      - a canvas that looks like the record page, with a real record's values;
      - settings for whatever's selected.
      - Things are added by clicking or dragging (with a mouse, pen or touch), moved by dragging, from their ⋯ menu or with the keyboard, and removed by dragging them back onto the palette ✅.
-     - "Start from fields" and "Reset" are offered, and a preview toggle shows the form as it will look.
-   - **A create dialog** laid out by the same layout:
-     - Name at the top, required fields it wouldn't otherwise show in a "Required" frame, and "Show more fields".
-     - Create (Ctrl+Enter) or Create and open.
-     - The table's "type a name" row stays for quick adds.
-     - The designer switches between the record page and the create dialog.
+     - "Start from fields" and "Reset" are offered, and the canvas switches between Design, the Record page as it will look (for any sample record), and the Create dialog.
+   - **A create dialog** ✅ laid out by the same layout ("New project" opens it):
+     - Name at the top (or where the layout places it), required fields it wouldn't otherwise show in a "Required" frame, and "Show more fields". Frames and tabs can be left out of it.
+     - Values are edited as on a record's page. Defaults fill in, "from a linked record" ones as the link is chosen, and auto-numbered fields get their number on creating.
+     - Create (Ctrl+Enter) or Create and open; it waits for required fields and values that break a rule.
+     - The table's last row adds a record by name, for quick adds.
    - **Copy and paste** frames, columns and tabs through the system clipboard, between types and apps. Pasting offers to add fields the type doesn't have, or to move ones already placed.
    - **Saved components**: each person's own library on the server, in a "Saved" section of the palette.

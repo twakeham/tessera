@@ -10,9 +10,10 @@ import { CellEditor } from "./CellEditor";
 import { CellView, editTarget } from "./CellView";
 
 /** A type's records as a table: every field, sortable by any column, searchable, edited in place. */
-export function RecordTable({ type, data, search, adding, onAdded }: { type: EntityTypeDef; data: AppData; search: string; adding: boolean; onAdded: () => void }) {
+export function RecordTable({ type, data, search }: { type: EntityTypeDef; data: AppData; search: string }) {
 	const [sort, setSort] = useState<SortLevel[]>([{ by: "name", dir: "asc" }]);
 	const [editing, setEditing] = useState<{ row: string; col: string } | null>(null);
+	const [adding, setAdding] = useState(false);
 	const actions = useRecordActions(data.app.id);
 
 	const def = useMemo<ViewDef>(() => ({ ...emptyView([type.key]), columns: [NAME_COLUMN, columnFromId("status"), ...type.fields.map((f) => fieldColumn(f.key))], sort }), [type, sort]);
@@ -50,7 +51,6 @@ export function RecordTable({ type, data, search, adding, onAdded }: { type: Ent
 					</tr>
 				</thead>
 				<tbody>
-					{adding && <NewRow type={type} columns={result.columns.length} onCreate={(name) => actions.create(type.key, name)} onDone={onAdded} />}
 					{result.rows.map(({ row, cells }) => (
 						<tr key={row.path} data-id={row.path}>
 							{result.columns.map((col) => {
@@ -115,13 +115,26 @@ export function RecordTable({ type, data, search, adding, onAdded }: { type: Ent
 						</tr>
 					))}
 				</tbody>
+				<tfoot>
+					{adding ? (
+						<NewRow type={type} columns={result.columns.length} onCreate={(name) => actions.create(type.key, name)} onDone={() => setAdding(false)} />
+					) : (
+						<tr className="ts-quick-add">
+							<td colSpan={result.columns.length + 1}>
+								<button type="button" className="ts-quick-add-btn" onClick={() => setAdding(true)}>
+									<Icon name="plus" size={14} /> Add {type.name.toLowerCase() || "record"} by name
+								</button>
+							</td>
+						</tr>
+					)}
+				</tfoot>
 			</table>
-			{result.rows.length === 0 && !adding && <p className="ts-faint ts-table-empty">{search ? "No records match." : `No ${(type.plural || type.name).toLowerCase()} yet.`}</p>}
+			{result.rows.length === 0 && search && <p className="ts-faint ts-table-empty">{search ? "No records match." : `No ${(type.plural || type.name).toLowerCase()} yet.`}</p>}
 		</div>
 	);
 }
 
-/** The row for a new record: type its name and press Enter (Escape, or leaving it empty, cancels). */
+/** The row for a quick new record: type its name and press Enter for another (Escape, or leaving it empty, stops). */
 function NewRow({ type, columns, onCreate, onDone }: { type: EntityTypeDef; columns: number; onCreate: (name: string) => Promise<unknown>; onDone: () => void }) {
 	const [name, setName] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -130,8 +143,8 @@ function NewRow({ type, columns, onCreate, onDone }: { type: EntityTypeDef; colu
 		setBusy(true);
 		try {
 			await onCreate(name.trim());
-			onDone();
-		} catch {
+			setName("");
+		} finally {
 			setBusy(false);
 		}
 	};
@@ -154,7 +167,7 @@ function NewRow({ type, columns, onCreate, onDone }: { type: EntityTypeDef; colu
 				/>
 			</td>
 			<td colSpan={columns} className="ts-faint">
-				{busy ? "Adding…" : "Press Enter to add"}
+				{busy ? "Adding…" : "Press Enter to add it (and type another), Escape to stop"}
 			</td>
 		</tr>
 	);

@@ -59,7 +59,7 @@ test("deleting from the record page goes back to the table, with Undo", async ({
 test("a form's tabs, frames and conditions come from the type's layout", async ({ page }) => {
 	const errors = watchErrors(page);
 	await freshApp(page, "TTRPG campaign", "Sessions");
-	await page.getByRole("button", { name: "New session" }).click();
+	await page.getByRole("button", { name: "Add session by name" }).click();
 	await page.getByRole("textbox", { name: "New session's name" }).fill("The sunken keep");
 	await page.getByRole("textbox", { name: "New session's name" }).press("Enter");
 	await rowOf(page, "The sunken keep").hover();

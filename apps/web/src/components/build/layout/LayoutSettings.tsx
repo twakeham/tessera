@@ -93,6 +93,8 @@ export function LayoutSettings({ env }: { env: DesignerEnv }) {
 					</div>
 				</Row>
 				<When>{env.whenEditor(tab.when, (w, tag) => env.changeTab(t, (x) => ({ ...x, when: w }), tag), `when:tab:${pk(t.group)}:${t.tab}`)}</When>
+				<SwitchRow label="Show in the create dialog" value={tab.create !== false} onChange={(v) => env.changeTab(t, (x) => ({ ...x, create: v ? undefined : false }))} />
+				<p className="ts-ld-note">Required fields are always asked for when creating a record.</p>
 				<div className="ts-ld-buttons">
 					<button type="button" className="ts-btn is-small" onClick={() => env.dropTab(t, true)}>
 						<Icon name="ungroup" size={14} /> Remove tab, keep contents
@@ -147,6 +149,8 @@ export function LayoutSettings({ env }: { env: DesignerEnv }) {
 				</Row>
 				<SwitchRow label="Can be collapsed" value={!!fr.collapsible} onChange={(v) => setFrame({ collapsible: v ? true : undefined, collapsed: undefined })} />
 				<SwitchRow label="Starts collapsed" value={!!fr.collapsed} disabled={!fr.collapsible} onChange={(v) => setFrame({ collapsed: v ? true : undefined })} />
+				<SwitchRow label="Show in the create dialog" value={fr.create !== false} onChange={(v) => setFrame({ create: v ? undefined : false })} />
+				<p className="ts-ld-note">Required fields are always asked for when creating a record.</p>
 				<Row label="Icon">
 					<div className="ts-inline">
 						<IconPicker label="Frame icon" value={fr.icon ?? ""} empty="No icon" onChange={(v) => setFrame({ icon: v })} />

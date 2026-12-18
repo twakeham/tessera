@@ -51,7 +51,7 @@ test("columns sort, search narrows, and records are added and deleted with undo"
 	// Sorted by name to start with; a header click sorts by that column, a second reverses it.
 	const byName = await names();
 	expect(byName).toEqual([...byName].sort((a, b) => a.localeCompare(b)));
-	await page.getByRole("button", { name: "Name" }).click();
+	await page.getByRole("button", { name: "Name", exact: true }).click();
 	await expect.poll(names).toEqual([...byName].reverse());
 
 	await page.getByRole("searchbox", { name: "Search milestones" }).fill("release");
@@ -59,7 +59,7 @@ test("columns sort, search narrows, and records are added and deleted with undo"
 	await page.getByRole("searchbox", { name: "Search milestones" }).fill("");
 
 	// A new milestone needs a project: the table says so under the cell until it has one.
-	await page.getByRole("button", { name: "New milestone" }).click();
+	await page.getByRole("button", { name: "Add milestone by name" }).click();
 	await page.getByRole("textbox", { name: "New milestone's name" }).fill("Go-live review");
 	await page.getByRole("textbox", { name: "New milestone's name" }).press("Enter");
 	await expect(cellOf(page, "Go-live review", "project")).toContainText("Project is required.");

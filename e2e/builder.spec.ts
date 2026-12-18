@@ -98,7 +98,7 @@ test("a builder adds, arranges and deletes types, and gives a type its own statu
 
 	// Records of the new type can be added while it's only in the draft.
 	await sidebar.getByRole("link", { name: /^Issues 0$/ }).click();
-	await page.getByRole("button", { name: "New issue" }).click();
+	await page.getByRole("button", { name: "Add issue by name" }).click();
 	await page.getByRole("textbox", { name: "New issue's name" }).fill("Login is slow");
 	await page.getByRole("textbox", { name: "New issue's name" }).press("Enter");
 	await expect(sidebar.getByRole("link", { name: /^Issues 1$/ })).toBeVisible();
@@ -371,7 +371,7 @@ test("the Layout tab arranges a type's record page: frames, columns, tabs and co
 	await expect(canvas.getByRole("group", { name: "Start" })).toBeVisible();
 
 	// The preview: as it will look, for a sample record.
-	await page.getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name: "Preview" }).click();
+	await page.getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name: "Record page" }).click();
 	const preview = page.getByRole("region", { name: "Preview", exact: true });
 	await page.getByRole("combobox", { name: "Sample record" }).selectOption({ label: "Data warehouse" });
 	await expect(preview.getByRole("tab")).toHaveText(["Tab 1"]);
@@ -437,6 +437,74 @@ test("the Layout tab's parts are dragged into place, and back onto the palette t
 	await palette.getByRole("button", { name: "Add tabs" }).click();
 	await drag(canvas.getByRole("tab", { name: "Tab 2" }), canvas.getByRole("tab", { name: "Tab 1" }), "left");
 	await expect(canvas.getByRole("tab")).toHaveText(["Tab 2", "Tab 1"]);
+	expect(errors).toEqual([]);
+});
+
+test("New opens a create dialog laid out by the type's layout, which asks for required fields", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Tasks");
+	const bar = page.getByRole("region", { name: "Draft" });
+	await page.getByRole("button", { name: "Edit app" }).click();
+	await page.getByRole("link", { name: "Tasks settings" }).click();
+	const tabs = page.getByRole("navigation", { name: "Type settings" });
+
+	// The estimate is required.
+	await tabs.getByRole("link", { name: "Fields" }).click();
+	await page.locator('.ts-field-row[data-field="estimate"]').click();
+	await page.locator(".ts-field-detail").getByRole("tab", { name: "Validation" }).click();
+	await page.locator(".ts-field-detail").getByRole("switch", { name: "Required" }).click();
+
+	// A "Later" frame, left out of the create dialog, holding the estimate and the completed date.
+	await tabs.getByRole("link", { name: "Layout" }).click();
+	const palette = page.getByRole("complementary", { name: "Add to the layout" });
+	const canvas = page.getByRole("region", { name: "Layout", exact: true });
+	const settings = page.getByRole("complementary", { name: "Selected part" });
+	await page.locator(".ts-ld-toolbar").getByRole("button", { name: "Start from fields" }).click();
+	await canvas.click({ position: { x: 4, y: 4 } });
+	await palette.getByRole("button", { name: "Add frame" }).click();
+	await settings.getByRole("textbox", { name: "Caption" }).fill("Later");
+	await settings.getByRole("switch", { name: "Show in the create dialog" }).click();
+	await expect(canvas.getByRole("group", { name: "Frame Later" })).toContainText("Not when creating");
+	for (const field of ["Estimate (h)", "Completed"]) {
+		await canvas.getByRole("button", { name: `${field}: options` }).click();
+		await page.getByRole("menuitem", { name: "Move to “Later”" }).click();
+	}
+	// The designer shows the dialog: the estimate asked for in a Required frame, the completed date left out.
+	await page.getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name: "Create dialog" }).click();
+	const preview = page.getByRole("region", { name: "Preview", exact: true });
+	await expect(preview.getByRole("heading", { name: "Required" })).toBeVisible();
+	await expect(preview.locator('.ts-slot[data-key="estimate"]')).toBeVisible();
+	await expect(preview.locator('.ts-slot[data-key="completed"]')).toHaveCount(0);
+	await expect(preview.getByRole("button", { name: "Create", exact: true })).toBeDisabled();
+
+	await bar.getByRole("button", { name: "Publish" }).click();
+	await page.getByRole("dialog", { name: "Publish the draft" }).getByRole("button", { name: "Publish" }).click();
+	await expect(page.getByText("Published version 2.")).toBeVisible();
+	await bar.getByRole("button", { name: "Done" }).click();
+
+	// New task: Create waits for the estimate.
+	await page.getByRole("link", { name: /^Tasks/ }).click();
+	await page.getByRole("button", { name: "New task" }).click();
+	const dialog = page.getByRole("dialog", { name: "New task" });
+	await dialog.getByRole("textbox", { name: "Name" }).fill("Write release notes");
+	await dialog.getByRole("button", { name: "Create", exact: true }).click();
+	await expect(dialog.getByRole("alert")).toHaveText("Still needed: Estimate (h).");
+	await dialog.getByRole("button", { name: /^Estimate \(h\): / }).click();
+	await dialog.getByRole("textbox", { name: "Estimate (h)" }).fill("3");
+	await dialog.getByRole("textbox", { name: "Estimate (h)" }).press("Enter");
+	// What the dialog leaves out is a click away.
+	await dialog.getByRole("button", { name: "Show 1 more field" }).click();
+	await expect(dialog.locator('.ts-slot[data-key="completed"]')).toBeVisible();
+	await dialog.getByRole("button", { name: "Create and open" }).click();
+	await expect(page.getByRole("heading", { name: "Write release notes", level: 1 })).toBeVisible();
+	await expect(page.locator('.ts-slot[data-key="estimate"]')).toContainText("3");
+
+	// The table's quick add still makes one by name.
+	await page.getByRole("link", { name: /^Tasks \d+$/ }).click();
+	await page.getByRole("button", { name: "Add task by name" }).click();
+	await page.getByRole("textbox", { name: "New task's name" }).fill("Plan the retro");
+	await page.getByRole("textbox", { name: "New task's name" }).press("Enter");
+	await expect(rowOf(page, "Plan the retro")).toBeVisible();
 	expect(errors).toEqual([]);
 });
 

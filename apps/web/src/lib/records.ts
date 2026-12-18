@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isoDateAdapter } from "@tessera/core/dates";
-import { emptyFormValues } from "@tessera/core/defaults";
+import { autoText, emptyFormValues, nextAutoNumber } from "@tessera/core/defaults";
+import { isEmptyValue } from "@tessera/core/frontmatter";
+import { storedFields } from "@tessera/core/types";
 import { DEFAULT_DATE_FORMAT, type FormatEnv } from "@tessera/core/fieldFormats";
 import { entityProblems, type CheckContext, type FieldProblem } from "@tessera/core/form";
 import { todayDays } from "@tessera/core/formConditions";
@@ -109,6 +111,13 @@ export function useAppData(appId: string): { data?: AppData; error: Error | null
 	return { data, error: app.error ?? records.error };
 }
 
+/** A new record's values beyond its name (the create dialog's); defaults fill the rest. */
+export interface NewValues {
+	status?: string | null;
+	tags?: string[];
+	fields?: Record<string, unknown>;
+}
+
 /** What a change sends: top-level values, and fields to merge into the record's. */
 export interface RecordChanges {
 	name?: string;
@@ -168,11 +177,22 @@ export function useRecordActions(appId: string) {
 
 	const create = useMutation({
 		mutationKey,
-		mutationFn: async ({ typeKey, name }: { typeKey: string; name: string }) => {
+		mutationFn: async ({ typeKey, name, values }: { typeKey: string; name: string; values?: NewValues }) => {
 			if (headers) await draftSaved(appId);
 			const type = app?.definition.types.find((t) => t.key === typeKey);
 			const blank = type && app ? emptyFormValues(type, app.definition.groups, name) : null;
-			return api<RecordOut>(`/api/apps/${appId}/records`, { method: "POST", headers, json: { type: typeKey, name, ...(blank ? { status: blank.status, fields: blank.fields } : {}) } });
+			const fields: Record<string, unknown> = { ...(blank?.fields ?? {}), ...(values?.fields ?? {}) };
+			// Auto-numbered fields: one more than the highest the type's records have.
+			const others = (queryClient.getQueryData(key) ?? []).filter((r) => r.type === typeKey);
+			for (const f of type ? storedFields(type) : []) {
+				const d = f.defaultFrom;
+				if (d?.kind === "auto" && isEmptyValue(fields[f.key])) {
+					const n = nextAutoNumber(f, d, others.map((r) => r.fields[f.key]));
+					fields[f.key] = f.kind === "number" ? n : autoText(d, n);
+				}
+			}
+			const status = values?.status !== undefined ? values.status : blank?.status;
+			return api<RecordOut>(`/api/apps/${appId}/records`, { method: "POST", headers, json: { type: typeKey, name, ...(status !== undefined ? { status } : {}), ...(values?.tags?.length ? { tags: values.tags } : {}), fields } });
 		},
 		onSuccess: (rec) => queryClient.setQueryData(key, (list) => (list ? [...list, rec] : [rec])),
 		onError: (e) => toast.show({ message: e.message, tone: "error" }),
@@ -198,7 +218,7 @@ export function useRecordActions(appId: string) {
 
 	return {
 		update: (id: string, changes: RecordChanges) => update.mutate({ id, changes }),
-		create: (typeKey: string, name: string) => create.mutateAsync({ typeKey, name }),
+		create: (typeKey: string, name: string, values?: NewValues) => create.mutateAsync({ typeKey, name, values }),
 		remove: (rec: Pick<RecordOut, "id" | "name">) => remove.mutate(rec),
 	};
 }

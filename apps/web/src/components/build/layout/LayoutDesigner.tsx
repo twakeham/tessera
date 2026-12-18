@@ -54,6 +54,7 @@ import { issuesOf } from "../../../lib/draft";
 import type { AppData } from "../../../lib/records";
 import { Icon } from "../../Icon";
 import { usePopupMenu, type PopupItem } from "../../PopupMenu";
+import { CreateForm } from "../../record/CreateDialog";
 import { RecordForm, recordCells, whenChecker, type FormEnv } from "../../record/RecordForm";
 import { KIND_INFO } from "../fieldPanes";
 import { Segmented } from "../fieldControls";
@@ -77,7 +78,7 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 	const [selTab, setSelTab] = useState<TabRef | null>(null);
 	/** each tab group's open tab on the canvas, by the group's path */
 	const [openTabs, setOpenTabs] = useState<Record<string, number>>({});
-	const [mode, setMode] = useState<"design" | "preview">("design");
+	const [mode, setMode] = useState<"design" | "page" | "create">("design");
 	const [sampleId, setSampleId] = useState<string | null>(null);
 	const canvasRef = useRef<HTMLDivElement>(null);
 	/** a selector to focus after the next render */
@@ -701,6 +702,11 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 							{n.icon && <Icon name={n.icon} size={14} />}
 							<span className="ts-ld-caption">{n.caption || <span className="ts-faint">No caption</span>}</span>
 							{whenBadge(n.when)}
+							{n.create === false && (
+								<span className="ts-ld-badge" title="Left out of the create dialog">
+									<Icon name="eye-off" size={12} /> Not when creating
+								</span>
+							)}
 							{more(path, n.caption || "Frame")}
 						</div>
 						{renderList({ at: path }, n.items, "ts-ld-rows", "Fields, columns or text go here")}
@@ -749,6 +755,11 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 									>
 										{t.icon && <Icon name={t.icon} size={14} />}
 										<span>{t.caption}</span>
+										{t.create === false && (
+											<span className="ts-ld-tab-when" title="Left out of the create dialog">
+												<Icon name="eye-off" size={12} />
+											</span>
+										)}
 										{t.when && (
 											<span className="ts-ld-tab-when" title={`Shown only when ${whenSummary(t.when)}`}>
 												<Icon name="eye" size={12} />
@@ -892,11 +903,12 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 						value={mode}
 						options={[
 							{ value: "design", label: "Design" },
-							{ value: "preview", label: "Preview" },
+							{ value: "page", label: "Record page" },
+							{ value: "create", label: "Create dialog" },
 						]}
 						onChange={setMode}
 					/>
-					{samples.length > 0 && (
+					{samples.length > 0 && mode !== "create" && (
 						<select className="ts-input ts-ld-sample" aria-label="Sample record" value={sample?.path ?? ""} onChange={(e) => setSampleId(e.target.value)}>
 							{samples.map((r) => (
 								<option key={r.path} value={r.path}>
@@ -921,8 +933,12 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 						{m}
 					</div>
 				))}
-				{mode === "preview" ? (
+				{mode === "page" ? (
 					<Preview type={type} sample={sample} data={data} layout={layout} />
+				) : mode === "create" ? (
+					<div className="ts-ld-canvas ts-ld-preview" role="region" aria-label="Preview">
+						{data ? <CreateForm key={JSON.stringify(type)} type={type} data={data} preview /> : null}
+					</div>
 				) : (
 					<div
 						ref={canvasRef}

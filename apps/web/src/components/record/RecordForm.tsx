@@ -24,6 +24,10 @@ export interface FormEnv {
 	hidden?: Set<string>;
 	/** shown only (the designer's preview): nothing can be edited */
 	readOnly?: boolean;
+	/** the create dialog: frames and tabs left out of it are skipped (unless showing everything), and so are fields that aren't placed */
+	create?: { all: boolean };
+	/** the create dialog's Name box, where the layout places the record's name */
+	renderName?: (slot: LayoutField) => ReactNode;
 }
 
 /** The column behind a slot's key: a field, or status / tags. */
@@ -37,7 +41,7 @@ const columnId = (key: string) => (key === "status" || key === "tags" ? key : fi
 export function RecordForm({ env, layout }: { env: FormEnv; layout?: FormLayout }) {
 	const type = env.row.type;
 	const resolved = resolveLayout(layout ?? { items: type.fields.map((f) => ({ kind: "field", key: f.key })) }, type);
-	const others = layout && !layout.hideUnplaced ? resolved.unplaced : [];
+	const others = layout && !layout.hideUnplaced && (!env.create || env.create.all) ? resolved.unplaced : [];
 	return (
 		<div className="ts-form">
 			<Nodes nodes={resolved.items} env={env} />
@@ -83,7 +87,7 @@ function Node({ node, env }: { node: LayoutNode; env: FormEnv }) {
 				</div>
 			);
 		case "frame":
-			return env.visible(node.when) ? <Frame frame={node} env={env} /> : null;
+			return env.visible(node.when) && inCreate(node, env) ? <Frame frame={node} env={env} /> : null;
 		case "tabs":
 			return <Tabs node={node} env={env} />;
 	}
@@ -127,7 +131,7 @@ function Frame({ frame, env }: { frame: LayoutFrame; env: FormEnv }) {
 
 /** A tab group: the tabs whose conditions hold, one shown at a time. */
 function Tabs({ node, env }: { node: LayoutTabs; env: FormEnv }) {
-	const tabs = node.tabs.filter((t) => env.visible(t.when));
+	const tabs = node.tabs.filter((t) => env.visible(t.when) && inCreate(t, env));
 	const [open, setOpen] = useState(0);
 	const current = tabs[Math.min(open, tabs.length - 1)];
 	if (!current) return null;
@@ -148,6 +152,17 @@ function Tabs({ node, env }: { node: LayoutTabs; env: FormEnv }) {
 	);
 }
 
+/**
+ * After a value's editor closes, back to the value (unless something else took the focus), so the keyboard carries on
+ * from there (and Escape in a dialog reaches it).
+ */
+function refocus(key: string) {
+	requestAnimationFrame(() => {
+		if (document.activeElement && document.activeElement !== document.body) return;
+		document.querySelector<HTMLElement>(`.ts-slot[data-key="${CSS.escape(key)}"] .ts-slot-value[tabindex]`)?.focus();
+	});
+}
+
 /** One value on the form: its label (above, beside or hidden), the value (click to edit), help and problems. */
 function Slot({ slot, env }: { slot: LayoutField; env: FormEnv }) {
 	const { row, data } = env;
@@ -156,7 +171,7 @@ function Slot({ slot, env }: { slot: LayoutField; env: FormEnv }) {
 	const col = env.columns.get(columnId(slot.key));
 	if (!col) return null;
 	const field = row.type.fields.find((f) => f.key === slot.key);
-	const target = slot.readOnly || env.readOnly ? null : editTarget(col, row);
+	const target = (slot.readOnly && !env.create) || env.readOnly ? null : editTarget(col, row);
 	const toggle = target?.field?.kind === "boolean" ? (on: boolean) => env.write(target.key, on) : undefined;
 	const editable = !!target && !toggle;
 	const editing = env.editing === slot.key && !!target;
@@ -188,7 +203,17 @@ function Slot({ slot, env }: { slot: LayoutField; env: FormEnv }) {
 					}}
 				>
 					{editing && target ? (
-						<CellEditor target={target} row={row} data={data} label={caption} onWrite={env.write} onClose={() => env.setEditing(null)} />
+						<CellEditor
+							target={target}
+							row={row}
+							data={data}
+							label={caption}
+							onWrite={env.write}
+							onClose={() => {
+								env.setEditing(null);
+								refocus(slot.key);
+							}}
+						/>
 					) : empty && !toggle ? (
 						<span className="ts-faint">{slot.placeholder || "Empty"}</span>
 					) : (
@@ -229,7 +254,7 @@ function NoteItem({ slot, env }: { slot: LayoutField; env: FormEnv }) {
 	else if (slot.key === NOTE_ITEMS.subtitle) item = { caption: "Subtitle", value: row.subtitle ?? "" };
 	else if (slot.key === NOTE_ITEMS.created) item = { caption: "Created", value: when(row.ctime) };
 	else if (slot.key === NOTE_ITEMS.modified) item = { caption: "Modified", value: when(row.mtime) };
-	else if (slot.key === NOTE_ITEMS.name) item = { caption: "Name", value: row.name };
+	else if (slot.key === NOTE_ITEMS.name) item = { caption: "Name", value: env.renderName ? env.renderName(slot) : row.name };
 	if (!item) return null;
 	return (
 		<div className={`ts-slot is-label-${label}`}>
@@ -240,6 +265,9 @@ function NoteItem({ slot, env }: { slot: LayoutField; env: FormEnv }) {
 		</div>
 	);
 }
+
+/** Whether a frame or tab is on show: everywhere but the create dialog, it is; there, unless it's left out of it. */
+export const inCreate = (part: { create?: false }, env: Pick<FormEnv, "create">) => !env.create || env.create.all || part.create !== false;
 
 /** Whether "show only when" conditions hold for a record. */
 export function whenChecker(row: ViewRow, data: AppData): (w: LayoutWhen | undefined) => boolean {
