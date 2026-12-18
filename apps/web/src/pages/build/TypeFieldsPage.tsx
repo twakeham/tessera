@@ -4,7 +4,7 @@ import { isEmptyValue } from "@tessera/core/frontmatter";
 import { renameFieldRefs, uniqueKey } from "@tessera/core/typeEditing";
 import { isCalculated, RESERVED_KEYS, toKey, type EntityTypeDef, type FieldDef, type FieldKind } from "@tessera/core/types";
 import { formattedKind } from "@tessera/core/fieldFormats";
-import { useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import { Setting } from "../../components/build/controls";
 import { TargetChips } from "../../components/build/fieldControls";
 import { CalcPane, calcFormatAs, changeKind, ChoicesPane, DefaultSetting, FormatPane, KIND_INFO, KIND_ORDER, kindPane, RelationPane, ValidationPane, type FieldEnv } from "../../components/build/fieldPanes";
@@ -26,6 +26,8 @@ export function TypeFieldsPage() {
 	const { data } = useAppData(appId);
 	const navigate = useNavigate();
 	const [drag, setDrag] = useState<{ from: number; over: number | null } | null>(null);
+	// The field last chosen: while a new field's key follows its label, the address briefly names its old key.
+	const lastChosen = useRef(-1);
 	if (denied) return <BuildPage title="Type" denied />;
 	if (!draft) return null;
 	const def = draft.design.definition;
@@ -38,7 +40,9 @@ export function TypeFieldsPage() {
 			</p>
 		);
 	const fields = type.fields;
-	const selected = wanted !== undefined ? fields.findIndex((f) => f.key === wanted) : -1;
+	const found = wanted !== undefined ? fields.findIndex((f) => f.key === wanted) : -1;
+	const selected = wanted === undefined ? -1 : found >= 0 ? found : lastChosen.current < fields.length ? lastChosen.current : -1;
+	lastChosen.current = selected;
 	const select = (i: number | null) => void navigate({ to: "/a/$app/edit/t/$type/fields", params: { app: appId, type: key }, search: i === null ? {} : { field: fields[i]?.key ?? "" }, replace: true });
 	const issues = designIssues(draft.design).filter((i) => i.at.startsWith(`type:${key}:field:`));
 	const changeType = (fn: (t: EntityTypeDef) => void, tag?: string) => draft.change((d) => void fn(d.definition.types[index]), tag);

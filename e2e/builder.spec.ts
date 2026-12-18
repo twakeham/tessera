@@ -28,7 +28,8 @@ test("a builder edits the app's settings and groups in a draft, then publishes i
 	await expect(page).toHaveURL(/\/edit\/g\/new_group$/);
 	await page.getByRole("textbox", { name: "Name" }).fill("");
 	await expect(bar.getByRole("button", { name: "1 problem" })).toBeVisible();
-	await page.getByRole("textbox", { name: "Name" }).fill("Admin");
+	await page.getByRole("textbox", { name: "Name" }).pressSequentially("Admin");
+	await expect(page.getByRole("textbox", { name: "Name" })).toBeFocused();
 	await expect(page).toHaveURL(/\/edit\/g\/admin$/);
 	await expect(page.getByText("Key: admin. It follows the name until the group is published.")).toBeVisible();
 	await expect(bar.getByRole("button", { name: /problem/ })).toHaveCount(0);
@@ -73,7 +74,9 @@ test("a builder adds, arranges and deletes types, and gives a type its own statu
 	// A new type: its key and plural follow its name.
 	await sidebar.getByRole("button", { name: "Add a type to Governance" }).click();
 	await expect(page).toHaveURL(/\/edit\/t\/new_type$/);
-	await page.getByRole("textbox", { name: "Name", exact: true }).fill("Issue");
+	await page.getByRole("textbox", { name: "Name", exact: true }).fill("");
+	await page.getByRole("textbox", { name: "Name", exact: true }).pressSequentially("Issue");
+	await expect(page.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
 	await expect(page).toHaveURL(/\/edit\/t\/issue$/);
 	await expect(page.getByRole("textbox", { name: "Plural" })).toHaveValue("Issues");
 	await expect(sidebar.getByRole("link", { name: /^Issues 0$/ })).toBeVisible();
@@ -135,7 +138,9 @@ test("a builder adds, changes and removes fields, and the table follows once it'
 	// A number with rules: its key follows its label while it's new.
 	await page.getByRole("button", { name: "Add field" }).click();
 	await page.getByRole("menuitem", { name: /^Number/ }).click();
-	await detail.getByRole("textbox", { name: "Label" }).fill("Effort points");
+	await detail.getByRole("textbox", { name: "Label" }).pressSequentially("Effort points");
+	await expect(detail.getByRole("textbox", { name: "Label" })).toBeFocused();
+	await expect(detail.getByRole("textbox", { name: "Label" })).toHaveValue("Effort points");
 	await expect(page).toHaveURL(/field=effort_points/);
 	await expect(detail.getByText("Key: effort_points. It follows the label until the field is published.")).toBeVisible();
 	await tab("Validation");

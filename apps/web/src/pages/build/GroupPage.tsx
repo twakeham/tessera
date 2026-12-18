@@ -1,4 +1,5 @@
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { useRef } from "react";
 import { designIssues, keyFromName, renameGroupKey } from "@tessera/core/appDesign";
 import { Icon } from "../../components/Icon";
 import { IconPicker, Setting, StatusList, TextSetting } from "../../components/build/controls";
@@ -8,13 +9,17 @@ const route = getRouteApi("/authed/a/$app/edit/g/$group");
 
 /** A group's settings: name, icon and statuses (its types use them unless they have their own); and Delete. */
 export function GroupPage() {
-	const { app: appId, group: key } = route.useParams();
+	const { app: appId, group: urlKey } = route.useParams();
 	const { draft, denied } = useBuildPage(appId);
 	const navigate = useNavigate();
+	const last = useRef(-1);
 	if (denied) return <BuildPage title="Group" denied />;
 	if (!draft) return null;
 	const def = draft.design.definition;
-	const index = def.groups.findIndex((g) => g.key === key);
+	const found = def.groups.findIndex((g) => g.key === urlKey);
+	// While its key follows its name, the address briefly names the old key: stay on the one last shown.
+	const index = found >= 0 ? found : last.current < def.groups.length ? last.current : -1;
+	last.current = index;
 	const group = def.groups[index];
 	if (!group)
 		return (
@@ -22,6 +27,7 @@ export function GroupPage() {
 				This group isn't in the draft. <Link to="/a/$app/edit" params={{ app: appId }}>App settings</Link>
 			</p>
 		);
+	const key = group.key;
 	const published = draft.base.definition.groups.some((g) => g.key === key);
 	const types = def.types.filter((t) => t.group === key);
 	const using = types.filter((t) => !t.statuses?.length);

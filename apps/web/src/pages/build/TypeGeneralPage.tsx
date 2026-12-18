@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { useRef } from "react";
 import { designIssues, keyFromName, linksTo, renameTypeKey } from "@tessera/core/appDesign";
 import { pluralOf } from "@tessera/core/inferType";
 import { ColorPicker, IconPicker, Setting, StatusList, TextSetting } from "../../components/build/controls";
@@ -11,14 +12,18 @@ const route = getRouteApi("/authed/a/$app/edit/t/$type");
 
 /** A type's General tab: name and plural, icon, colour, group, statuses; and Delete. */
 export function TypeGeneralPage() {
-	const { app: appId, type: key } = route.useParams();
+	const { app: appId, type: urlKey } = route.useParams();
 	const { draft, denied } = useBuildPage(appId);
 	const records = useQuery(recordsQuery(appId)).data;
 	const navigate = useNavigate();
+	const last = useRef(-1);
 	if (denied) return <BuildPage title="Type" denied />;
 	if (!draft) return null;
 	const def = draft.design.definition;
-	const index = def.types.findIndex((t) => t.key === key);
+	const found = def.types.findIndex((t) => t.key === urlKey);
+	// While its key follows its name, the address briefly names the old key: stay on the one last shown.
+	const index = found >= 0 ? found : last.current < def.types.length ? last.current : -1;
+	last.current = index;
 	const type = def.types[index];
 	if (!type)
 		return (
@@ -26,6 +31,7 @@ export function TypeGeneralPage() {
 				This type isn't in the draft. <Link to="/a/$app/edit" params={{ app: appId }}>App settings</Link>
 			</p>
 		);
+	const key = type.key;
 	const published = draft.base.definition.types.some((t) => t.key === key);
 	const count = (records ?? []).filter((r) => r.type === key).length;
 	const group = def.groups.find((g) => g.key === type.group);
