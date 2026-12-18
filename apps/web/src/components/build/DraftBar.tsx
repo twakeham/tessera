@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { designChanges, designIssues, publishEffects } from "@tessera/core/appDesign";
+import { publishEffects } from "@tessera/core/appDesign";
 import { useEffect, useRef, useState } from "react";
 import { recordsQuery } from "../../lib/api";
-import { setEditing, useDraft, type Draft } from "../../lib/draft";
+import { setEditing, useDraft, type Draft, issuesOf, changesOf } from "../../lib/draft";
 import { Icon } from "../Icon";
 import { Menu } from "../Menu";
 import { useToast } from "../Toasts";
@@ -39,8 +39,8 @@ export function DraftBar({ appId }: { appId: string }) {
 	}, [draft]);
 
 	if (!draft) return <div className="ts-draftbar">Opening the draft…</div>;
-	const changes = designChanges(draft.base, draft.design);
-	const issues = designIssues(draft.design);
+	const changes = changesOf(draft.base, draft.design);
+	const issues = issuesOf(draft.design);
 	const state = draft.saving ? "Saving…" : draft.pending ? "Not saved yet" : "Saved";
 
 	return (
@@ -100,8 +100,8 @@ function PublishDialog({ ref, appId, draft }: { ref: React.RefObject<HTMLDialogE
 		if (d) obs.observe(d, { attributes: true, attributeFilter: ["open"] });
 		return () => obs.disconnect();
 	}, [ref]);
-	const changes = open ? designChanges(draft.base, draft.design) : [];
-	const issues = open ? designIssues(draft.design) : [];
+	const changes = open ? changesOf(draft.base, draft.design) : [];
+	const issues = open ? issuesOf(draft.design) : [];
 	const effects = open ? publishEffects(draft.base.definition, draft.design.definition, records) : [];
 	const go = async () => {
 		setBusy(true);

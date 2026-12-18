@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { appQuery } from "../../lib/api";
 import { setEditing, useDraft, useEditing } from "../../lib/draft";
 
@@ -15,6 +15,19 @@ export function useBuildPage(appId: string) {
 		if (app?.canBuild && !on) setEditing(appId, true);
 	}, [app?.canBuild, on, appId]);
 	return { app, draft, denied: !!app && !app.canBuild };
+}
+
+/**
+ * Navigate once typing pauses: a new item's key follows its name, and moving the address on every letter is wasted
+ * work (the pages stay on the item while the address catches up). Cancelled if the page goes first.
+ */
+export function useNavigateSoon() {
+	const timer = useRef<number | undefined>(undefined);
+	useEffect(() => () => window.clearTimeout(timer.current), []);
+	return (go: () => void) => {
+		window.clearTimeout(timer.current);
+		timer.current = window.setTimeout(go, 400);
+	};
 }
 
 /** A builder page's frame: its title, and the message for people who can't build. */

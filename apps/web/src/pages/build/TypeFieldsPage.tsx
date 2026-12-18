@@ -1,5 +1,4 @@
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { designIssues } from "@tessera/core/appDesign";
 import { isEmptyValue } from "@tessera/core/frontmatter";
 import { renameFieldRefs, uniqueKey } from "@tessera/core/typeEditing";
 import { isCalculated, RESERVED_KEYS, toKey, type EntityTypeDef, type FieldDef, type FieldKind } from "@tessera/core/types";
@@ -11,7 +10,8 @@ import { CalcPane, calcFormatAs, changeKind, ChoicesPane, DefaultSetting, Format
 import { Icon } from "../../components/Icon";
 import { Menu } from "../../components/Menu";
 import { useAppData } from "../../lib/records";
-import { BuildPage, useBuildPage } from "./common";
+import { BuildPage, useBuildPage, useNavigateSoon } from "./common";
+import { issuesOf } from "../../lib/draft";
 import { TypeBuildPage } from "./TypeBuildPage";
 
 const route = getRouteApi("/authed/a/$app/edit/t/$type/fields");
@@ -44,7 +44,7 @@ export function TypeFieldsPage() {
 	const selected = wanted === undefined ? -1 : found >= 0 ? found : lastChosen.current < fields.length ? lastChosen.current : -1;
 	lastChosen.current = selected;
 	const select = (i: number | null) => void navigate({ to: "/a/$app/edit/t/$type/fields", params: { app: appId, type: key }, search: i === null ? {} : { field: fields[i]?.key ?? "" }, replace: true });
-	const issues = designIssues(draft.design).filter((i) => i.at.startsWith(`type:${key}:field:`));
+	const issues = issuesOf(draft.design).filter((i) => i.at.startsWith(`type:${key}:field:`));
 	const changeType = (fn: (t: EntityTypeDef) => void, tag?: string) => draft.change((d) => void fn(d.definition.types[index]), tag);
 
 	const add = (kind: FieldKind) => {
@@ -153,6 +153,7 @@ export function TypeFieldsPage() {
 function FieldDetails({ appId, typeIndex, index, data, onSelect }: { appId: string; typeIndex: number; index: number; data: ReturnType<typeof useAppData>["data"]; onSelect: (i: number | null) => void }) {
 	const { draft } = useBuildPage(appId);
 	const navigate = useNavigate();
+	const navigateSoon = useNavigateSoon();
 	const [pane, setPane] = useState<Pane>("general");
 	if (!draft) return null;
 	const def = draft.design.definition;
@@ -164,7 +165,7 @@ function FieldDetails({ appId, typeIndex, index, data, onSelect }: { appId: stri
 	const withValues = f.key ? rows.filter((r) => !isEmptyValue(r.frontmatter[f.key])).length : 0;
 	// Its key follows its label until it's published, or records have values for it.
 	const keyFixed = published || withValues > 0;
-	const issues = designIssues(draft.design).filter((i) => i.at.startsWith(`type:${type.key}:field:${index}:`));
+	const issues = issuesOf(draft.design).filter((i) => i.at.startsWith(`type:${type.key}:field:${index}:`));
 	const problems = (what: string) => issues.filter((i) => i.at.endsWith(`:${what}`)).map((i) => i.message.replace(/^[^:]*: /, ""));
 	const calc = isCalculated(f);
 
@@ -188,7 +189,7 @@ function FieldDetails({ appId, typeIndex, index, data, onSelect }: { appId: stri
 				if (old && !t.fields.some((y, i) => i !== index && y.key === old)) renameFieldRefs(t, old, next);
 			}
 		}, `field:${typeIndex}:${index}:label`);
-		if (next !== f.key) void navigate({ to: "/a/$app/edit/t/$type/fields", params: { app: appId, type: type.key }, search: { field: next }, replace: true });
+		if (next !== f.key) navigateSoon(() => void navigate({ to: "/a/$app/edit/t/$type/fields", params: { app: appId, type: type.key }, search: { field: next }, replace: true }));
 	};
 	const remove = () => {
 		draft.change((d) => {

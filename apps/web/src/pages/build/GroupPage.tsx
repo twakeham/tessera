@@ -1,9 +1,10 @@
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
-import { designIssues, keyFromName, renameGroupKey } from "@tessera/core/appDesign";
+import { keyFromName, renameGroupKey } from "@tessera/core/appDesign";
 import { Icon } from "../../components/Icon";
 import { IconPicker, Setting, StatusList, TextSetting } from "../../components/build/controls";
-import { BuildPage, useBuildPage } from "./common";
+import { issuesOf } from "../../lib/draft";
+import { BuildPage, useBuildPage, useNavigateSoon } from "./common";
 
 const route = getRouteApi("/authed/a/$app/edit/g/$group");
 
@@ -12,6 +13,7 @@ export function GroupPage() {
 	const { app: appId, group: urlKey } = route.useParams();
 	const { draft, denied } = useBuildPage(appId);
 	const navigate = useNavigate();
+	const navigateSoon = useNavigateSoon();
 	const last = useRef(-1);
 	if (denied) return <BuildPage title="Group" denied />;
 	if (!draft) return null;
@@ -32,7 +34,7 @@ export function GroupPage() {
 	const types = def.types.filter((t) => t.group === key);
 	const using = types.filter((t) => !t.statuses?.length);
 	const usedBy = !types.length ? "None of the app's types are in it yet." : using.length ? `Used by ${using.map((t) => t.plural || t.name).join(", ")}.` : "Its types all have statuses of their own, so these aren't used.";
-	const issues = designIssues(draft.design).filter((i) => i.at.startsWith(`group:${key}:`));
+	const issues = issuesOf(draft.design).filter((i) => i.at.startsWith(`group:${key}:`));
 	const at = (...keys: string[]) => issues.filter((i) => keys.some((k) => i.at === `group:${key}:${k}`)).map((i) => i.message.replace(/^[^:]*: /, ""));
 
 	const rename = (name: string) => {
@@ -43,7 +45,7 @@ export function GroupPage() {
 			d.definition.groups[index].name = name;
 			if (next !== key) d.definition = renameGroupKey(d.definition, key, next);
 		}, `group:${index}:name`);
-		if (next !== key) void navigate({ to: "/a/$app/edit/g/$group", params: { app: appId, group: next }, replace: true });
+		if (next !== key) navigateSoon(() => void navigate({ to: "/a/$app/edit/g/$group", params: { app: appId, group: next }, replace: true }));
 	};
 	const remove = () => {
 		draft.change((d) => void d.definition.groups.splice(index, 1));

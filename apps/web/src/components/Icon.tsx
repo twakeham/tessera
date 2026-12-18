@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { createElement, useSyncExternalStore } from "react";
+import { createElement, memo, useSyncExternalStore } from "react";
 
 /*
  * Every Lucide icon, loaded once as one chunk the first time an icon is shown: types can use any icon, and a chunk
@@ -33,8 +33,11 @@ function iconFor(all: Record<string, unknown>, id: string): LucideIcon {
 	return (c && typeof c === "object" && "$$typeof" in c ? c : all.Box) as LucideIcon;
 }
 
-/** A Lucide icon by id (as packs and types store them), falling back to a box for ids Lucide doesn't have. */
-export function Icon({ name, size = 16, color, className }: { name: string; size?: number; color?: string; className?: string }) {
+/**
+ * A Lucide icon by id (as packs and types store them), falling back to a box for ids Lucide doesn't have. Memoised:
+ * pages show dozens, and an icon only needs redrawing when its name, size or colour changes.
+ */
+export const Icon = memo(function Icon({ name, size = 16, color, className }: { name: string; size?: number; color?: string; className?: string }) {
 	const all = useSyncExternalStore(subscribe, () => icons);
 	const svg = all ? iconFor(all, name) : null;
 	return (
@@ -42,7 +45,7 @@ export function Icon({ name, size = 16, color, className }: { name: string; size
 			{svg && createElement(svg, { size })}
 		</span>
 	);
-}
+});
 
 /** "FolderKanban" → "folder-kanban", "Building2" → "building-2": ids that `pascal` turns back into the name. */
 const kebab = (name: string) =>

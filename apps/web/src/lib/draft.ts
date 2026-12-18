@@ -5,7 +5,7 @@
  * browser tab.
  */
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { AppDesign } from "@tessera/core/appDesign";
+import { designChanges, designIssues, type AppDesign, type DesignIssue } from "@tessera/core/appDesign";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useToast } from "../components/Toasts";
 import { api, ApiError, appQuery, type AppDetail } from "./api";
@@ -207,3 +207,24 @@ export function useDraft(appId: string) {
 }
 
 export type Draft = NonNullable<ReturnType<typeof useDraft>>;
+
+/*
+ * A design's problems and changes, worked out once per design: every edit makes a new design, and the draft bar, the
+ * publish dialog and the builder pages all ask.
+ */
+const issuesCache = new WeakMap<AppDesign, DesignIssue[]>();
+const changesCache = new WeakMap<AppDesign, { base: AppDesign; changes: string[] }>();
+
+export function issuesOf(design: AppDesign): DesignIssue[] {
+	let out = issuesCache.get(design);
+	if (!out) issuesCache.set(design, (out = designIssues(design)));
+	return out;
+}
+
+export function changesOf(base: AppDesign, design: AppDesign): string[] {
+	const hit = changesCache.get(design);
+	if (hit && hit.base === base) return hit.changes;
+	const changes = designChanges(base, design);
+	changesCache.set(design, { base, changes });
+	return changes;
+}

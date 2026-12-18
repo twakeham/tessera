@@ -1,7 +1,7 @@
 import { getRouteApi } from "@tanstack/react-router";
-import { designIssues } from "@tessera/core/appDesign";
 import { Icon } from "../../components/Icon";
 import { ColorPicker, IconPicker, Setting, TextSetting } from "../../components/build/controls";
+import { issuesOf } from "../../lib/draft";
 import { BuildPage, useBuildPage } from "./common";
 
 const route = getRouteApi("/authed/a/$app/edit");
@@ -13,7 +13,7 @@ export function AppSettingsPage() {
 	if (denied) return <BuildPage title="App settings" denied />;
 	if (!draft || !app) return null;
 	const d = draft.design;
-	const issues = designIssues(d);
+	const issues = issuesOf(d);
 	const at = (key: string) => issues.filter((i) => i.at === key).map((i) => i.message);
 
 	return (

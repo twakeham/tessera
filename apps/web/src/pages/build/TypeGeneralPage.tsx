@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
-import { designIssues, keyFromName, linksTo, renameTypeKey } from "@tessera/core/appDesign";
+import { keyFromName, linksTo, renameTypeKey } from "@tessera/core/appDesign";
 import { pluralOf } from "@tessera/core/inferType";
 import { ColorPicker, IconPicker, Setting, StatusList, TextSetting } from "../../components/build/controls";
 import { recordsQuery } from "../../lib/api";
-import { BuildPage, useBuildPage } from "./common";
+import { BuildPage, useBuildPage, useNavigateSoon } from "./common";
+import { issuesOf } from "../../lib/draft";
 import { TypeBuildPage } from "./TypeBuildPage";
 
 const route = getRouteApi("/authed/a/$app/edit/t/$type");
@@ -16,6 +17,7 @@ export function TypeGeneralPage() {
 	const { draft, denied } = useBuildPage(appId);
 	const records = useQuery(recordsQuery(appId)).data;
 	const navigate = useNavigate();
+	const navigateSoon = useNavigateSoon();
 	const last = useRef(-1);
 	if (denied) return <BuildPage title="Type" denied />;
 	if (!draft) return null;
@@ -35,7 +37,7 @@ export function TypeGeneralPage() {
 	const published = draft.base.definition.types.some((t) => t.key === key);
 	const count = (records ?? []).filter((r) => r.type === key).length;
 	const group = def.groups.find((g) => g.key === type.group);
-	const issues = designIssues(draft.design).filter((i) => i.at.startsWith(`type:${key}:`));
+	const issues = issuesOf(draft.design).filter((i) => i.at.startsWith(`type:${key}:`));
 	const at = (...keys: string[]) => issues.filter((i) => keys.some((k) => i.at === `type:${key}:${k}`)).map((i) => i.message.replace(/^[^:]*: /, ""));
 	const incoming = linksTo(def, key);
 	// Its key follows its name until it's published (or has records: they're stored under it).
@@ -51,7 +53,7 @@ export function TypeGeneralPage() {
 			t.name = name;
 			if (next !== key) d.definition = renameTypeKey(d.definition, key, next);
 		}, `type:${index}:name`);
-		if (next !== key) void navigate({ to: "/a/$app/edit/t/$type", params: { app: appId, type: next }, replace: true });
+		if (next !== key) navigateSoon(() => void navigate({ to: "/a/$app/edit/t/$type", params: { app: appId, type: next }, replace: true }));
 	};
 	const set = (fn: (t: (typeof def.types)[number]) => void, tag?: string) => draft.change((d) => void fn(d.definition.types[index]), tag);
 	const remove = () => {
