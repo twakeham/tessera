@@ -10,7 +10,7 @@ import { todayDays, whenText } from "@tessera/core/formConditions";
 import { compile, FormulaError, FTYPE_LABEL, FTYPES, toDisplay, toStored, type FType } from "@tessera/core/formula";
 import { boundDays, DATE_COMPARE_LABELS, ruleGroups, takesUnique, type DateCompareOp, type FieldRules } from "@tessera/core/rules";
 import { isCalculated, storedFields, type EntityTypeDef, type FieldDef, type FieldKind, type GroupDef } from "@tessera/core/types";
-import { AGG_FIELD_KINDS, calcCell, calcInfo, fieldColumn, filterText, formatCell, formulaRefColumns, isFiltered, linkTyping, resolveColumn, rollupFilterColumns, rollupSources, ROLLUP_AGGS, typeViewDef, type RollupAgg, type RollupDef, type ViewRow } from "@tessera/core/views";
+import { AGG_FIELD_KINDS, calcCell, calcInfo, fieldColumn, filterText, formatCell, formulaRefColumns, isFiltered, linkTyping, resolveColumn, rollupFilterColumns, rollupSources, ROLLUP_AGGS, typeViewDef, type Cell, type ResolvedColumn, type RollupAgg, type RollupDef, type ViewRow } from "@tessera/core/views";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AppData } from "../../lib/records";
 import { Icon } from "../Icon";
@@ -404,7 +404,7 @@ export function CalcPane({ env }: { env: FieldEnv }) {
 		const row = { ...sample, type: t };
 		const cell = calcCell(row, f, ctx);
 		const col = resolveColumn(fieldColumn(f.key), typeViewDef(t), ctx);
-		return { cell, text: formatCell(cell, col, undefined, ctx).text };
+		return { cell, text: previewText(cell, col, ctx) };
 	}, [f, t, types, data, sample]);
 
 	let rows: ReactNode;
@@ -525,7 +525,7 @@ function FormulaPane({ env }: { env: FieldEnv }) {
 			.slice(0, 5)
 			.map((r) => {
 				const cell = calcCell({ ...r, type: t }, f, ctx);
-				return { name: r.name, error: cell.error, text: formatCell(cell, col, undefined, ctx).text };
+				return { name: r.name, error: cell.error, text: previewText(cell, col, ctx) };
 			});
 	}, [data, f, t, types, written, broken]);
 
@@ -570,6 +570,12 @@ function FormulaPane({ env }: { env: FieldEnv }) {
 			</Setting>
 		</>
 	);
+}
+
+/** A calculated value as preview text. Tables show true/false as a checkbox, and an unticked one has no text, so say "No". */
+function previewText(cell: Cell, col: ResolvedColumn, ctx: Parameters<typeof formatCell>[3]): string {
+	if (typeof cell.value === "boolean") return cell.value ? "Yes" : "No";
+	return formatCell(cell, col, undefined, ctx).text;
 }
 
 const GIVES: Record<FType, string> = { number: "a number", text: "text", bool: "true or false", date: "a date", list: "a list", links: "links", any: "a value" };

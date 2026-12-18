@@ -180,6 +180,12 @@ test("a builder adds, changes and removes fields, and the table follows once it'
 	await expect(formula).toHaveText("[Estimate (h)] * 2");
 	await expect(status).toHaveText("Gives a number.");
 	await expect(detail.locator(".ts-fx-preview tr")).toHaveCount(5);
+	// True and false both show in the preview (false isn't blank).
+	await formula.fill("[Estimate (h)] > 1000");
+	await expect(status).toHaveText("Gives true or false.");
+	await expect(detail.locator(".ts-fx-preview tr").first().locator("td").nth(1)).toHaveText("No");
+	await formula.fill("[Estimate (h)] * 2");
+	await expect(status).toHaveText("Gives a number.");
 	// The reference: fields and functions, searchable, inserted at the cursor.
 	await detail.getByRole("searchbox", { name: "Search fields and functions" }).fill("round");
 	await expect(detail.locator(".ts-fx-ref-item").first()).toContainText("round(number, places?)");
