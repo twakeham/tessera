@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { cellOf, freshApp, rowOf, watchErrors } from "./helpers";
 
 test("a builder edits the app's settings and groups in a draft, then publishes it", async ({ page }) => {
@@ -391,6 +391,52 @@ test("the Layout tab arranges a type's record page: frames, columns, tabs and co
 	await page.getByRole("tab", { name: "Planning" }).click();
 	await expect(page.locator('.ts-slot[data-key="start"]')).toBeVisible();
 	await expect(page.locator(".ts-form-cols .ts-slot[data-key='description']")).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
+test("the Layout tab's parts are dragged into place, and back onto the palette to remove them", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Projects");
+	await page.getByRole("button", { name: "Edit app" }).click();
+	await page.getByRole("link", { name: "Projects settings" }).click();
+	await page.getByRole("navigation", { name: "Type settings" }).getByRole("link", { name: "Layout" }).click();
+	const palette = page.getByRole("complementary", { name: "Add to the layout" });
+	const canvas = page.getByRole("region", { name: "Layout", exact: true });
+	const fields = canvas.locator('[data-kind="frame"] .ts-ld-rows > [data-kind="field"] .ts-ld-label-text');
+	/** Press on one thing, move a little (to start dragging), then onto another and let go. */
+	const drag = async (from: Locator, to: Locator, where: "top" | "bottom" | "left" = "top") => {
+		await from.scrollIntoViewIfNeeded();
+		const a = (await from.boundingBox())!;
+		await page.mouse.move(a.x + 12, a.y + a.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(a.x + 30, a.y + a.height / 2 + 12, { steps: 4 });
+		await to.scrollIntoViewIfNeeded();
+		const b = (await to.boundingBox())!;
+		await page.mouse.move(where === "left" ? b.x + 4 : b.x + 40, where === "top" ? b.y + 6 : where === "left" ? b.y + b.height / 2 : b.y + b.height - 6, { steps: 8 });
+		await page.mouse.up();
+	};
+
+	await page.locator(".ts-ld-toolbar").getByRole("button", { name: "Start from fields" }).click();
+	// A property from the palette, dropped above Owner.
+	await drag(palette.getByRole("button", { name: "Add Status" }), canvas.getByRole("group", { name: "Owner", exact: true }));
+	await expect(fields).toHaveText(["Description", "Status", "Owner", "Team", "Priority", "Start", "Due", "Parent project"]);
+	// A field moved to the top.
+	await drag(canvas.getByRole("group", { name: "Due", exact: true }), canvas.getByRole("group", { name: "Description", exact: true }));
+	await expect(fields.first()).toHaveText("Due");
+	// Dragged back onto the palette: out of the layout.
+	await drag(canvas.getByRole("group", { name: "Team", exact: true }), palette.getByRole("heading", { name: "Record", exact: true }));
+	await expect(fields).not.toContainText(["Team"]);
+	await expect(palette.getByRole("button", { name: "Add Team" })).toBeVisible();
+	// A new frame from the palette, after the first, and the field dropped into it.
+	await drag(palette.getByRole("button", { name: "Add frame" }), canvas.getByRole("group", { name: "Parent project", exact: true }), "bottom");
+	await expect(canvas.locator('[data-kind="frame"]')).toHaveCount(2);
+	await drag(palette.getByRole("button", { name: "Add Team" }), canvas.getByRole("group", { name: "Frame New frame" }).locator(".ts-ld-empty"));
+	await expect(canvas.getByRole("group", { name: "Frame New frame" }).getByRole("group", { name: "Team" })).toBeVisible();
+	// Tabs reordered by dragging one before the other.
+	await canvas.click({ position: { x: 4, y: 4 } });
+	await palette.getByRole("button", { name: "Add tabs" }).click();
+	await drag(canvas.getByRole("tab", { name: "Tab 2" }), canvas.getByRole("tab", { name: "Tab 1" }), "left");
+	await expect(canvas.getByRole("tab")).toHaveText(["Tab 2", "Tab 1"]);
 	expect(errors).toEqual([]);
 });
 

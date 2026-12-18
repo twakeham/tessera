@@ -23,6 +23,7 @@ import {
 	nodeAt,
 	normaliseLayout,
 	parentList,
+	parseListKey,
 	placeableKeys,
 	placeOf,
 	readableOn,
@@ -47,7 +48,7 @@ import { conditionProblems, todayDays, whenText, type WhenContext } from "@tesse
 import { isoDateAdapter } from "@tessera/core/dates";
 import { COMMON_KEYS, type EntityTypeDef } from "@tessera/core/types";
 import { fieldColumn, type ViewRow } from "@tessera/core/views";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent as PointerEvent_, type ReactNode } from "react";
 import type { Draft } from "../../../lib/draft";
 import { issuesOf } from "../../../lib/draft";
 import type { AppData } from "../../../lib/records";
@@ -61,6 +62,9 @@ import { ABOUT, BUILTIN_INFO, COMPONENTS, isWithin, pk, plural, PROPERTIES, TABS
 import { LayoutSettings, type DesignerEnv } from "./LayoutSettings";
 
 const EMPTY: FormLayout = { items: [] };
+
+type DragSource = { from: "palette"; node: LayoutNode } | { from: "canvas"; path: LayoutPath; node: LayoutNode } | { from: "tab"; group: LayoutPath; tab: number };
+type DropTarget = { list: LayoutList; index: number } | { remove: true } | { strip: LayoutPath; index: number };
 
 export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { type: EntityTypeDef; typeIndex: number; draft: Draft; data?: AppData; onEditField: (key: string) => void }) {
 	const raw = type.form?.layout;
@@ -348,6 +352,222 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 		}
 	};
 
+	// ---- dragging (pointer events, so it works with a mouse, pen or touch: on touch, hold to start)
+	const [dragging, setDragging] = useState<DragSource | null>(null);
+	const [drop, setDrop] = useState<DropTarget | null>(null);
+	const drag = useRef<{
+		src: DragSource;
+		el: HTMLElement;
+		x0: number;
+		y0: number;
+		x: number;
+		y: number;
+		dx: number;
+		dy: number;
+		touch: boolean;
+		active: boolean;
+		timer: number;
+		ghost: HTMLElement | null;
+		frame: number;
+		scroller: HTMLElement | null;
+		/** a tab header being hovered (it opens after a moment) */
+		hover: string | null;
+		hoverTimer: number;
+	} | null>(null);
+	/** set just after a drag, so the click that ends it doesn't select or add */
+	const justDragged = useRef(false);
+	const paletteRef = useRef<HTMLElement>(null);
+
+	const targetAt = (x: number, y: number): DropTarget | null => {
+		const d = drag.current;
+		const canvas = canvasRef.current;
+		if (!d || !canvas) return null;
+		const hit = document.elementFromPoint(x, y);
+		if (!hit) return null;
+		const src = d.src;
+		if (src.from === "canvas" && paletteRef.current?.contains(hit)) return { remove: true };
+		if (!canvas.contains(hit)) return null;
+		if (src.from === "tab") {
+			const strip = hit.closest<HTMLElement>("[data-ld-strip]");
+			if (!strip) return null;
+			const heads = [...strip.querySelectorAll<HTMLElement>(":scope > [data-ld-tabhead]")];
+			let index = heads.length;
+			for (let i = 0; i < heads.length; i++) {
+				const r = heads[i].getBoundingClientRect();
+				if (x < r.left + r.width / 2) {
+					index = i;
+					break;
+				}
+			}
+			return { strip: strip.dataset.ldStrip!.split(".").map(Number), index };
+		}
+		const fits = (l: LayoutList) => canHold(base, l, src.node) && !(src.from === "canvas" && isWithin(l.at, src.path));
+		// On a tab header: into that tab, at the end.
+		const head = hit.closest<HTMLElement>("[data-ld-tabhead]");
+		if (head) {
+			const [g, t] = head.dataset.ldTabhead!.split(":");
+			const l: LayoutList = { at: g.split(".").map(Number), slot: Number(t) };
+			if (fits(l)) return { list: l, index: listItems(base, l).length };
+		}
+		let listEl = hit.closest<HTMLElement>("[data-ld-list]");
+		while (listEl && canvas.contains(listEl)) {
+			const list = parseListKey(listEl.dataset.ldList!);
+			if (list && fits(list)) {
+				const kids = [...listEl.querySelectorAll<HTMLElement>(":scope > [data-ld-path]")];
+				let index = kids.length;
+				for (let i = 0; i < kids.length; i++) {
+					const r = kids[i].getBoundingClientRect();
+					if (y < r.top + r.height / 2) {
+						index = i;
+						break;
+					}
+				}
+				return { list, index };
+			}
+			listEl = listEl.parentElement?.closest<HTMLElement>("[data-ld-list]") ?? null;
+		}
+		return null;
+	};
+	const setTarget = (t: DropTarget | null) => setDrop((cur) => (JSON.stringify(cur) === JSON.stringify(t) ? cur : t));
+
+	// Near the top or bottom of the page while dragging: scroll it.
+	const autoScroll = () => {
+		const d = drag.current;
+		if (!d?.active) return;
+		const sc = d.scroller;
+		if (sc) {
+			const r = sc.getBoundingClientRect();
+			const edge = 48;
+			const before = sc.scrollTop;
+			if (d.y < r.top + edge) sc.scrollTop -= Math.ceil(((edge - Math.max(0, d.y - r.top)) / edge) * 16);
+			else if (d.y > r.bottom - edge) sc.scrollTop += Math.ceil(((edge - Math.max(0, r.bottom - d.y)) / edge) * 16);
+			if (sc.scrollTop !== before) setTarget(targetAt(d.x, d.y));
+		}
+		d.frame = requestAnimationFrame(autoScroll);
+	};
+	const startDrag = () => {
+		const d = drag.current;
+		if (!d || d.active) return;
+		d.active = true;
+		const r = d.el.getBoundingClientRect();
+		const ghost = d.el.cloneNode(true) as HTMLElement;
+		ghost.classList.add("ts-ld-ghost");
+		ghost.classList.remove("is-selected");
+		ghost.removeAttribute("data-ld-path");
+		ghost.removeAttribute("data-ld-tabhead");
+		ghost.style.width = `${Math.min(r.width, 360)}px`;
+		ghost.style.left = `${d.x - Math.min(d.dx, 340)}px`;
+		ghost.style.top = `${d.y - d.dy}px`;
+		document.body.appendChild(ghost);
+		d.ghost = ghost;
+		let sc: HTMLElement | null = canvasRef.current;
+		while (sc && !(sc.scrollHeight > sc.clientHeight && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+		d.scroller = sc ?? (document.scrollingElement as HTMLElement | null);
+		window.getSelection()?.removeAllRanges();
+		setDragging(d.src);
+		setTarget(targetAt(d.x, d.y));
+		d.frame = requestAnimationFrame(autoScroll);
+	};
+	const endDrag = (commitDrop: boolean) => {
+		const d = drag.current;
+		const target = commitDrop && d?.active ? targetAt(d.x, d.y) : null;
+		drag.current = null;
+		document.removeEventListener("pointermove", onMove);
+		document.removeEventListener("pointerup", onUp);
+		document.removeEventListener("pointercancel", onCancel);
+		document.removeEventListener("touchmove", blockTouch);
+		document.removeEventListener("keydown", onDragKey, true);
+		if (!d) return;
+		window.clearTimeout(d.timer);
+		window.clearTimeout(d.hoverTimer);
+		cancelAnimationFrame(d.frame);
+		d.ghost?.remove();
+		if (d.active) {
+			justDragged.current = true;
+			window.setTimeout(() => (justDragged.current = false), 0);
+			setDragging(null);
+			setDrop(null);
+		}
+		if (!target) return;
+		const src = d.src;
+		if ("remove" in target) {
+			if (src.from === "canvas") remove(src.path);
+		} else if ("strip" in target) {
+			if (src.from === "tab") shiftTab(src, { group: target.strip, index: target.index });
+		} else if (src.from === "canvas") move(src.path, target.list, target.index);
+		else if (src.from === "palette") add(src.node, target);
+	};
+	const onMove = (e: PointerEvent) => {
+		const d = drag.current;
+		if (!d) return;
+		d.x = e.clientX;
+		d.y = e.clientY;
+		if (!d.active) {
+			const far = Math.hypot(d.x - d.x0, d.y - d.y0);
+			if (d.touch) {
+				if (far > 8) endDrag(false);
+			} else if (far > 5) startDrag();
+			return;
+		}
+		if (d.ghost) {
+			d.ghost.style.left = `${d.x - Math.min(d.dx, 340)}px`;
+			d.ghost.style.top = `${d.y - d.dy}px`;
+		}
+		// Hovering over a tab header while dragging something opens that tab after a moment.
+		if (d.src.from !== "tab") {
+			const head = document.elementFromPoint(d.x, d.y)?.closest<HTMLElement>("[data-ld-tabhead]")?.dataset.ldTabhead ?? null;
+			if (head !== d.hover) {
+				window.clearTimeout(d.hoverTimer);
+				d.hover = head;
+				if (head) {
+					const [g, t] = head.split(":");
+					d.hoverTimer = window.setTimeout(() => setOpenTabs((o) => ({ ...o, [g]: Number(t) })), 500);
+				}
+			}
+		}
+		setTarget(targetAt(d.x, d.y));
+	};
+	const onUp = () => endDrag(true);
+	const onCancel = () => endDrag(false);
+	const blockTouch = (e: TouchEvent) => {
+		if (drag.current?.active) e.preventDefault();
+	};
+	const onDragKey = (e: globalThis.KeyboardEvent) => {
+		if (e.key !== "Escape" || !drag.current?.active) return;
+		e.preventDefault();
+		e.stopPropagation();
+		endDrag(false);
+	};
+	// The listeners are this render's functions: end a drag left running when the designer goes.
+	const ender = useRef(endDrag);
+	ender.current = endDrag;
+	useEffect(() => () => ender.current(false), []);
+
+	const startPointer = (e: PointerEvent_<HTMLElement>, src: DragSource) => {
+		if (e.button !== 0 || (e.target as HTMLElement).closest("input, textarea, select, .ts-ld-more, .ts-ld-addtab")) return;
+		e.stopPropagation();
+		if (drag.current) endDrag(false);
+		const rect = e.currentTarget.getBoundingClientRect();
+		const touch = e.pointerType === "touch";
+		const d = { src, el: e.currentTarget, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, dx: e.clientX - rect.left, dy: e.clientY - rect.top, touch, active: false, timer: 0, ghost: null, frame: 0, scroller: null, hover: null, hoverTimer: 0 };
+		drag.current = d;
+		if (touch) d.timer = window.setTimeout(startDrag, 350);
+		document.addEventListener("pointermove", onMove);
+		document.addEventListener("pointerup", onUp);
+		document.addEventListener("pointercancel", onCancel);
+		document.addEventListener("touchmove", blockTouch, { passive: false });
+		document.addEventListener("keydown", onDragKey, true);
+	};
+	const listDrop = drop && "list" in drop ? drop : null;
+	const dropCls = (list: LayoutList, i: number, count: number) => {
+		if (!listDrop || !sameList(listDrop.list, list)) return "";
+		if (listDrop.index === i) return " is-drop-before";
+		if (i === count - 1 && listDrop.index === count) return " is-drop-after";
+		return "";
+	};
+	const listCls = (list: LayoutList, count: number) => (listDrop && sameList(listDrop.list, list) && count === 0 ? " is-drop-target" : "");
+	const isDragged = (p: LayoutPath) => dragging?.from === "canvas" && pk(dragging.path) === pk(p);
+
 	// ---- sample record
 	const samples = useMemo(() => (data?.rows ?? []).filter((r) => r.type.key === type.key).sort((a, b) => a.name.localeCompare(b.name)), [data, type.key]);
 	const sample: ViewRow | undefined = samples.find((r) => r.path === sampleId) ?? samples[0];
@@ -366,13 +586,13 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 
 	// ---- canvas
 	const isSel = (p: LayoutPath) => !!sel && pk(sel) === pk(p);
-	const nodeProps = (path: LayoutPath, node: LayoutNode, cls: string, label: string) => ({
+	const nodeProps = (path: LayoutPath, node: LayoutNode, cls: string, label: string, at: { list: LayoutList; i: number; count: number }) => ({
 		"data-ld-path": pk(path),
 		"data-kind": node.kind,
 		tabIndex: 0,
 		role: "group",
 		"aria-label": label,
-		className: `ts-ld-node ${cls}${isSel(path) ? " is-selected" : ""}`,
+		className: `ts-ld-node ${cls}${isSel(path) ? " is-selected" : ""}${isDragged(path) ? " is-dragging" : ""}${dropCls(at.list, at.i, at.count)}`,
 		"aria-current": isSel(path) ? ("true" as const) : undefined,
 		onFocus: (e: React.FocusEvent) => {
 			e.stopPropagation();
@@ -380,7 +600,7 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 		},
 		onClick: (e: MouseEvent) => {
 			e.stopPropagation();
-			selectNode(path);
+			if (!justDragged.current) selectNode(path);
 		},
 		onContextMenu: (e: MouseEvent) => {
 			e.preventDefault();
@@ -406,14 +626,15 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 		</button>
 	);
 	const renderList = (list: LayoutList, nodes: LayoutNode[], cls: string, empty: string) => (
-		<div className={`ts-ld-list ${cls}`} data-ld-list={listKey(list)}>
-			{nodes.map((n, i) => renderNode(n, childPath(list, i)))}
+		<div className={`ts-ld-list ${cls}${listCls(list, nodes.length)}`} data-ld-list={listKey(list)}>
+			{nodes.map((n, i) => renderNode(n, childPath(list, i), { list, i, count: nodes.length }))}
 			{!nodes.length && <div className="ts-ld-empty">{empty}</div>}
 		</div>
 	);
 
-	const renderNode = (n: LayoutNode, path: LayoutPath): ReactNode => {
+	const renderNode = (n: LayoutNode, path: LayoutPath, at: { list: LayoutList; i: number; count: number }): ReactNode => {
 		const key = pk(path);
+		const grab = (e: PointerEvent_<HTMLElement>) => startPointer(e, { from: "canvas", path, node: n });
 		switch (n.kind) {
 			case "field": {
 				const f = fieldOf(n.key);
@@ -423,7 +644,7 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 				const help = slotHelp(n, descOf(n.key));
 				const value = problem ? "" : sampleText(n.key);
 				return (
-					<div key={key} {...nodeProps(path, n, `ts-ld-field is-label-${pos}${problem ? " has-problem" : ""}`, label)} title={problem}>
+					<div key={key} {...nodeProps(path, n, `ts-ld-field is-label-${pos}${problem ? " has-problem" : ""}`, label, at)} title={problem} onPointerDown={grab}>
 						<span className="ts-ld-label">
 							<Icon name={problem ? "triangle-alert" : iconOf(n.key)} size={14} />
 							<span className="ts-ld-label-text">{label}</span>
@@ -443,7 +664,7 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 			case "heading":
 			case "text":
 				return (
-					<div key={key} {...nodeProps(path, n, `ts-ld-${n.kind}`, n.kind === "heading" ? "Heading" : "Text")}>
+					<div key={key} {...nodeProps(path, n, `ts-ld-${n.kind}`, n.kind === "heading" ? "Heading" : "Text", at)} onPointerDown={grab}>
 						<span className="ts-ld-textval">{n.text || <span className="ts-faint">{n.kind === "heading" ? "Empty heading" : "Empty text"}</span>}</span>
 						{more(path, n.kind === "heading" ? "Heading" : "Text")}
 					</div>
@@ -451,8 +672,9 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 			case "columns": {
 				const inner = placeOf(base, { at: path, slot: 0 }) === "inner-column";
 				return (
-					<div key={key} {...nodeProps(path, n, "ts-ld-columns", `${n.columns.length} columns`)}>
-						<div className="ts-ld-head">
+					<div key={key} {...nodeProps(path, n, "ts-ld-columns", `${n.columns.length} columns`, at)}>
+						<div className="ts-ld-head" onPointerDown={grab}>
+							<Icon name="grip-vertical" size={14} className="ts-ld-grip" />
 							<Icon name={`columns-${n.columns.length}`} size={14} />
 							<span className="ts-ld-head-text">{n.columns.length} columns</span>
 							{n.widths && <span className="ts-ld-badge">{n.widths.join(" : ")}</span>}
@@ -472,8 +694,9 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 					...(n.header && accent ? (n.header === "solid" ? { "--ts-bar": accent, "--ts-bar-text": readableOn(accent) } : { "--ts-bar": `color-mix(in srgb, ${accent} 16%, transparent)` }) : {}),
 				} as CSSProperties;
 				return (
-					<section key={key} {...nodeProps(path, n, `ts-ld-frame${n.style ? ` is-${n.style}` : ""}${n.color ? " has-accent" : ""}${n.header ? " has-header" : ""}`, n.caption ? `Frame ${n.caption}` : "Frame")} style={style}>
-						<div className="ts-ld-head">
+					<section key={key} {...nodeProps(path, n, `ts-ld-frame${n.style ? ` is-${n.style}` : ""}${n.color ? " has-accent" : ""}${n.header ? " has-header" : ""}`, n.caption ? `Frame ${n.caption}` : "Frame", at)} style={style}>
+						<div className="ts-ld-head" onPointerDown={grab}>
+							<Icon name="grip-vertical" size={14} className="ts-ld-grip" />
 							{n.collapsible && <Icon name={n.collapsed ? "chevron-right" : "chevron-down"} size={14} />}
 							{n.icon && <Icon name={n.icon} size={14} />}
 							<span className="ts-ld-caption">{n.caption || <span className="ts-faint">No caption</span>}</span>
@@ -486,9 +709,11 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 			}
 			case "tabs": {
 				const cur = Math.min(openTab(path), n.tabs.length - 1);
+				const stripDrop = drop && "strip" in drop && pk(drop.strip) === key ? drop : null;
 				return (
-					<div key={key} {...nodeProps(path, n, "ts-ld-tabs", "Tabs")}>
-						<div className="ts-ld-head">
+					<div key={key} {...nodeProps(path, n, "ts-ld-tabs", "Tabs", at)}>
+						<div className="ts-ld-head" onPointerDown={grab}>
+							<Icon name="grip-vertical" size={14} className="ts-ld-grip" />
 							<Icon name={TABS_ICON} size={14} />
 							<span className="ts-ld-head-text">Tabs</span>
 							{more(path, "Tabs")}
@@ -497,6 +722,8 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 							{n.tabs.map((t, ti) => {
 								const ref = { group: path, tab: ti };
 								const isSelTab = !!selTab && pk(selTab.group) === key && selTab.tab === ti;
+								const dragged = dragging?.from === "tab" && pk(dragging.group) === key && dragging.tab === ti;
+								const line = stripDrop ? (stripDrop.index === ti ? " is-drop-before" : ti === n.tabs.length - 1 && stripDrop.index === n.tabs.length ? " is-drop-after" : "") : "";
 								return (
 									<button
 										key={ti}
@@ -505,10 +732,11 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 										aria-selected={ti === cur}
 										tabIndex={ti === cur ? 0 : -1}
 										data-ld-tabhead={`${key}:${ti}`}
-										className={`ts-ld-tabhead${ti === cur ? " is-open" : ""}${isSelTab ? " is-selected" : ""}`}
+										className={`ts-ld-tabhead${ti === cur ? " is-open" : ""}${isSelTab ? " is-selected" : ""}${dragged ? " is-dragging" : ""}${line}`}
+										onPointerDown={(e) => startPointer(e, { from: "tab", group: path, tab: ti })}
 										onClick={(e) => {
 											e.stopPropagation();
-											selectTab(ref);
+											if (!justDragged.current) selectTab(ref);
 										}}
 										onFocus={(e) => e.stopPropagation()}
 										onKeyDown={(e) => onTabKey(e, ref, n.tabs.length)}
@@ -557,9 +785,11 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 				type="button"
 				className={`ts-ld-pal-item${at ? " is-placed" : ""}`}
 				data-key={k}
-				title={at ? "Placed: click to find it" : "Click to add it"}
+				title={at ? "Placed: click to find it" : "Drag onto the layout, or click to add it"}
+				onPointerDown={at ? undefined : (e) => startPointer(e, { from: "palette", node: { kind: "field", key: k } })}
 				aria-label={at ? `${labelOf(k)} (placed)` : `Add ${labelOf(k)}`}
 				onClick={() => {
+					if (justDragged.current) return;
 					if (at) {
 						selectNode(at);
 						reveal(base, at);
@@ -623,8 +853,13 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 	})();
 
 	return (
-		<div className="ts-ld">
-			<aside className="ts-ld-palette" aria-label="Add to the layout">
+		<div className={`ts-ld${dragging ? " is-dragging" : ""}`}>
+			<aside ref={paletteRef} className={`ts-ld-palette${drop && "remove" in drop ? " is-drop-remove" : ""}`} aria-label="Add to the layout">
+				{dragging?.from === "canvas" && (
+					<div className="ts-ld-remove-hint">
+						<Icon name="trash-2" size={14} /> Drop here to remove
+					</div>
+				)}
 				<section className="ts-ld-pal-section">
 					<h3>
 						Fields <span className="ts-faint">{type.fields.length ? (fieldsLeft ? `${fieldsLeft} not placed` : "all placed") : ""}</span>
@@ -642,7 +877,7 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 				<section className="ts-ld-pal-section">
 					<h3>Layout</h3>
 					{COMPONENTS.map((c) => (
-						<button key={c.kind} type="button" className="ts-ld-pal-item is-component" data-component={c.kind} title={`${c.desc}. Click to add it.`} aria-label={`Add ${c.label.toLowerCase()}`} onClick={() => add(blankNode(c.kind))}>
+						<button key={c.kind} type="button" className="ts-ld-pal-item is-component" data-component={c.kind} title={`${c.desc}. Drag onto the layout, or click to add it.`} aria-label={`Add ${c.label.toLowerCase()}`} onPointerDown={(e) => startPointer(e, { from: "palette", node: blankNode(c.kind) })} onClick={() => !justDragged.current && add(blankNode(c.kind))}>
 							<Icon name={c.icon} size={14} />
 							<span className="ts-ld-pal-label">{c.label}</span>
 						</button>
@@ -691,7 +926,7 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 				) : (
 					<div
 						ref={canvasRef}
-						className="ts-ld-canvas ts-ld-list"
+						className={`ts-ld-canvas ts-ld-list${listCls({ at: [] }, base.items.length)}`}
 						data-ld-list={listKey({ at: [] })}
 						role="region"
 						aria-label="Layout"
@@ -699,7 +934,7 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 							if (e.target === e.currentTarget) selectNode(null);
 						}}
 					>
-						{base.items.map((n, i) => renderNode(n, [i]))}
+						{base.items.map((n, i) => renderNode(n, [i], { list: { at: [] }, i, count: base.items.length }))}
 						{!layout && (
 							<div className="ts-ld-start">
 								<p>No custom layout: a record's page lists every field in field order.</p>
@@ -723,7 +958,7 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 						{layout && base.items.length === 0 && <div className="ts-ld-empty">Add fields, frames or columns from the palette</div>}
 					</div>
 				)}
-				<div className="ts-ld-hint ts-faint">↑/↓ to move between parts · Alt+↑/↓ moves the selected part (Alt+←/→ for tabs) · Delete removes it · right-click or ⋯ for more · Ctrl+Z undoes</div>
+				<div className="ts-ld-hint ts-faint">Drag to place and move (back onto the palette to remove) · ↑/↓ to move between parts · Alt+↑/↓ moves the selected part (Alt+←/→ for tabs) · Delete removes it · right-click or ⋯ for more · Ctrl+Z undoes</div>
 			</div>
 
 			<aside className="ts-ld-settings" aria-label="Selected part">

@@ -186,7 +186,7 @@ To settle before or while building the area concerned:
      - a palette of the type's fields, the record's own properties and layout pieces (frames, columns, tabs, headings, text);
      - a canvas that looks like the record page, with a real record's values;
      - settings for whatever's selected.
-     - Things are added by clicking (dragging comes next), and moved from their ⋯ menu or with the keyboard.
+     - Things are added by clicking or dragging (with a mouse, pen or touch), moved by dragging, from their ⋯ menu or with the keyboard, and removed by dragging them back onto the palette ✅.
      - "Start from fields" and "Reset" are offered, and a preview toggle shows the form as it will look.
    - **A create dialog** laid out by the same layout:
      - Name at the top, required fields it wouldn't otherwise show in a "Required" frame, and "Show more fields".

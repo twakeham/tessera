@@ -3358,3 +3358,118 @@ select.ts-input.ts-ld-sample {
 		max-height: none;
 	}
 }
+
+/* The designer: dragging */
+
+.ts-ld-node[data-kind="field"],
+.ts-ld-node[data-kind="heading"],
+.ts-ld-node[data-kind="text"],
+.ts-ld-head,
+.ts-ld-tabhead,
+.ts-ld-pal-item {
+	touch-action: none;
+	user-select: none;
+}
+
+.ts-ld-node[data-kind="field"],
+.ts-ld-node[data-kind="heading"],
+.ts-ld-node[data-kind="text"],
+.ts-ld-head {
+	cursor: grab;
+}
+
+.ts-ld-grip {
+	color: var(--text-faint);
+}
+
+.ts-ld.is-dragging,
+.ts-ld.is-dragging * {
+	cursor: grabbing !important;
+}
+
+.ts-ld-node.is-dragging,
+.ts-ld-tabhead.is-dragging {
+	opacity: 0.35;
+}
+
+.ts-ld-node.is-drop-before::before,
+.ts-ld-node.is-drop-after::after {
+	content: "";
+	position: absolute;
+	right: 0;
+	left: 0;
+	height: 3px;
+	border-radius: 2px;
+	background: var(--interactive-accent);
+	pointer-events: none;
+}
+
+.ts-ld-node.is-drop-before::before {
+	top: calc(-1 * var(--size-4-1) - 2px);
+}
+
+.ts-ld-node.is-drop-after::after {
+	bottom: calc(-1 * var(--size-4-1) - 2px);
+}
+
+.ts-ld-list.is-drop-target > .ts-ld-empty,
+.ts-ld-canvas.is-drop-target {
+	border-color: var(--interactive-accent);
+	background: color-mix(in srgb, var(--interactive-accent) 8%, transparent);
+	color: var(--interactive-accent);
+}
+
+.ts-ld-tabhead {
+	position: relative;
+}
+
+.ts-ld-tabhead.is-drop-before::before,
+.ts-ld-tabhead.is-drop-after::after {
+	content: "";
+	position: absolute;
+	top: 2px;
+	bottom: 2px;
+	width: 3px;
+	border-radius: 2px;
+	background: var(--interactive-accent);
+}
+
+.ts-ld-tabhead.is-drop-before::before {
+	left: -3px;
+}
+
+.ts-ld-tabhead.is-drop-after::after {
+	right: -3px;
+}
+
+.ts-ld-ghost {
+	position: fixed;
+	z-index: var(--layer-menu);
+	margin: 0;
+	opacity: 0.9;
+	box-shadow: var(--shadow-l);
+	pointer-events: none;
+	transform: rotate(1deg);
+}
+
+.ts-ld-remove-hint {
+	display: none;
+}
+
+.ts-ld.is-dragging .ts-ld-remove-hint {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	margin-bottom: var(--size-4-2);
+	padding: var(--size-4-2);
+	border: 1px dashed var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.ts-ld-palette.is-drop-remove .ts-ld-remove-hint {
+	border-color: var(--text-error);
+	background: color-mix(in srgb, var(--text-error) 10%, transparent);
+	color: var(--text-error);
+}
