@@ -1048,11 +1048,7 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 				</section>
 				<section className="ts-ld-pal-section">
 					<h3>Record</h3>
-					{properties.map(paletteItem)}
-				</section>
-				<section className="ts-ld-pal-section">
-					<h3>About the record</h3>
-					{about.map(paletteItem)}
+					{[...properties, ...about].map(paletteItem)}
 				</section>
 				<section className="ts-ld-pal-section">
 					<h3>Layout</h3>
