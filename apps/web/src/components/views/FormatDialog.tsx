@@ -21,7 +21,7 @@ export function FormatDialog({ col, format, sample, ctx, onSave, onClose }: { co
 	};
 	if (!kind) return null;
 	return (
-		<Modal title={`Format ${col.label}`} onClose={onClose}>
+		<Modal title={`Format ${col.label}`} onClose={onClose} className="ts-format-dialog">
 			<Setting label="Show as">
 				<select className="ts-input" aria-label="Show as" value={choice} onChange={(e) => setChoice(e.target.value)}>
 					<option value="">{label("The column's own", fallback)}</option>

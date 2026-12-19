@@ -1642,6 +1642,8 @@ textarea.ts-cell-input {
 select.ts-input {
 	width: auto;
 	min-width: 180px;
+	/* Sized by its longest option, but never past where it sits. */
+	max-width: min(360px, 100%);
 }
 
 .ts-inline {
