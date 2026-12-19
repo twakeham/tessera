@@ -401,7 +401,8 @@ test("columns keep their widths unless the view fills the window; the actions co
 	const room = await page.locator(".ts-type").evaluate((el) => el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) - parseFloat(getComputedStyle(el).paddingRight) - 2);
 	await page.getByRole("button", { name: "View", exact: true }).click();
 	const options = page.getByRole("region", { name: "View", exact: true });
-	await options.getByRole("radio", { name: /Fill the window/ }).check();
+	await options.getByRole("radio", { name: /Fill the window/ }).click();
+	await expect(options.getByRole("radio", { name: /Fill the window/ })).toBeChecked();
 	await expect.poll(tableWidth).toBe(Math.floor(room));
 	expect(Math.round((await page.locator(".ts-th-actions").boundingBox())!.width)).toBe(36);
 	await options.getByRole("radio", { name: /Fixed/ }).click();
@@ -421,5 +422,91 @@ test("columns keep their widths unless the view fills the window; the actions co
 	await page.getByRole("button", { name: "Owner column menu" }).click();
 	await page.getByRole("menuitem", { name: "Stop filling spare width" }).click();
 	await expect.poll(tableWidth).toBe(240 + 140 + 200 + 140 + 36);
+	expect(errors).toEqual([]);
+});
+
+const openBoard = async (page: import("@playwright/test").Page) => {
+	await freshApp(page, "Project delivery", "Tasks");
+	await page.getByRole("navigation", { name: "Tasks views" }).getByRole("link", { name: "Task board" }).click();
+	await expect(page.getByRole("radio", { name: "Board" })).toHaveAttribute("aria-checked", "true");
+	const bucket = (name: string) => page.locator(`.ts-bucket[data-bucket="${name}"]`).first();
+	const cards = (name: string) => bucket(name).locator(".ts-card .ts-card-title").allInnerTexts();
+	return { bucket, cards };
+};
+
+test("the board: cards are dragged between buckets and within one, or moved from their menu", async ({ page }) => {
+	const errors = watchErrors(page);
+	const { bucket, cards } = await openBoard(page);
+	await expect.poll(() => cards("todo")).toEqual(["Choose the app framework", "Draft the reporting KPIs", "Raise a support request", "Write the launch FAQ"]);
+	const drag = async (card: string, to: import("@playwright/test").Locator, y?: number) => {
+		const el = page.locator(".ts-card", { hasText: card });
+		await el.scrollIntoViewIfNeeded();
+		const from = (await el.boundingBox())!;
+		const target = (await to.boundingBox())!;
+		await page.mouse.move(from.x + 20, from.y + 14);
+		await page.mouse.down();
+		await page.mouse.move(target.x + target.width / 2, y ?? target.y + Math.min(target.height - 10, 300), { steps: 8 });
+		await page.mouse.up();
+	};
+
+	// Between buckets: the status changes.
+	await drag("Write the launch FAQ", bucket("in-progress"));
+	await expect.poll(() => cards("in-progress")).toContain("Write the launch FAQ");
+	await expect.poll(() => cards("todo")).not.toContain("Write the launch FAQ");
+	// Within a bucket (the view isn't sorted): a manual order.
+	const first = (await bucket("todo").locator(".ts-card").first().boundingBox())!;
+	await drag("Raise a support request", bucket("todo"), first.y + 6);
+	await expect.poll(() => cards("todo")).toEqual(["Raise a support request", "Choose the app framework", "Draft the reporting KPIs"]);
+	// From a card's menu.
+	await page.getByRole("button", { name: "Actions for Draft the reporting KPIs" }).click();
+	await page.getByRole("menuitem", { name: "Move to review" }).click();
+	await expect.poll(() => cards("review")).toContain("Draft the reporting KPIs");
+
+	expect(errors).toEqual([]);
+});
+
+test("the board's buckets have limits, collapse and hide, add cards with their value, and lanes split it", async ({ page }) => {
+	const errors = watchErrors(page);
+	const { bucket, cards } = await openBoard(page);
+
+	// A bucket's limit, collapsing and hiding.
+	await page.getByRole("button", { name: "todo bucket menu" }).click();
+	await page.getByRole("menuitem", { name: "Set a limit…" }).click();
+	await page.getByRole("dialog", { name: "Limit for todo" }).getByRole("spinbutton", { name: "Most cards" }).fill("1");
+	await page.getByRole("dialog", { name: "Limit for todo" }).getByRole("button", { name: "Save" }).click();
+	await expect(bucket("todo").locator(".ts-bucket-count")).toHaveText("4 / 1");
+	await expect(bucket("todo").locator(".ts-bucket-count")).toHaveClass(/is-over/);
+	await page.getByRole("button", { name: "done bucket menu" }).click();
+	await page.getByRole("menuitem", { name: "Collapse" }).click();
+	await expect(bucket("done")).toHaveClass(/is-collapsed/);
+	await page.getByRole("button", { name: "blocked bucket menu" }).click();
+	await page.getByRole("menuitem", { name: "Hide" }).click();
+	await expect(page.locator('.ts-bucket[data-bucket="blocked"]')).toHaveCount(0);
+	await page.getByRole("button", { name: "View", exact: true }).click();
+	await page.getByRole("list", { name: "Hidden buckets" }).getByRole("button", { name: "Show" }).click();
+	await expect(bucket("blocked")).toBeVisible();
+	await page.keyboard.press("Escape");
+
+	// A card added in a bucket starts with its value.
+	await page.getByRole("button", { name: "blocked bucket menu" }).click();
+	await page.getByRole("menuitem", { name: "Add a card here" }).click();
+	const dialog = page.getByRole("dialog", { name: "New task" });
+	await dialog.getByRole("textbox", { name: "Name" }).fill("Waiting on legal");
+	await dialog.getByRole("button", { name: "Create", exact: true }).click();
+	await expect.poll(() => cards("blocked")).toContain("Waiting on legal");
+
+	// Swimlanes from the first grouping level.
+	await page.getByRole("button", { name: /^Group/ }).click();
+	await page.getByRole("region", { name: "Group" }).getByRole("button", { name: "Add a group level" }).click();
+	await page.getByRole("region", { name: "Group" }).getByRole("combobox", { name: "Group level 1: column" }).selectOption({ label: "Project" });
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("group", { name: "Project: Customer Portal" })).toBeVisible();
+	await expect(page.getByRole("group", { name: "Project: Data warehouse" }).locator(".ts-card")).toHaveCount(2);
+
+	// Switching layout keeps the board's settings.
+	await page.getByRole("radio", { name: "Table" }).click();
+	await expect(page.locator(".ts-table")).toBeVisible();
+	await page.getByRole("radio", { name: "Board" }).click();
+	await expect(bucket("todo").locator(".ts-bucket-count")).toContainText("/ 1");
 	expect(errors).toEqual([]);
 });

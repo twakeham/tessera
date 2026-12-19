@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -7,6 +7,10 @@ import { ApiError } from "./lib/api";
 import { createAppRouter } from "./router";
 import "./theme.css";
 import "./styles.css";
+
+// Tell components about cache changes before the browser does anything else (the default waits a
+// tick), so inputs that show cached state, like a view's options, don't flick back after a click.
+notifyManager.setScheduler(queueMicrotask);
 
 const queryClient = new QueryClient({
 	defaultOptions: {

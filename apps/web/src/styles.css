@@ -4312,3 +4312,277 @@ select.ts-input.ts-ld-sample {
 	margin: 0 0 0 22px;
 	font-size: var(--font-ui-smaller);
 }
+
+/* The layout switch */
+
+.ts-layout-switch button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 32px;
+}
+
+/* Boards */
+
+.ts-board {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3);
+}
+
+.ts-board.is-dragging,
+.ts-board.is-dragging * {
+	cursor: grabbing;
+	user-select: none;
+}
+
+.ts-board-empty {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+
+.ts-lane-head {
+	position: sticky;
+	left: 0;
+	margin-bottom: var(--size-4-2);
+}
+
+.ts-board-buckets {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--size-4-3);
+}
+
+.ts-bucket {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: var(--size-4-2);
+	min-height: 120px;
+	padding: var(--size-4-2);
+	border: 1px solid transparent;
+	border-radius: var(--radius-m);
+	background: var(--background-secondary);
+}
+
+.ts-bucket.is-target {
+	border-color: var(--interactive-accent);
+}
+
+.ts-bucket.is-denied {
+	border-color: var(--text-error);
+}
+
+.ts-bucket-head {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	min-height: 26px;
+}
+
+.ts-bucket-count {
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	font-variant-numeric: tabular-nums;
+}
+
+.ts-bucket-count.is-over {
+	color: var(--text-error);
+	font-weight: var(--font-semibold);
+}
+
+.ts-bucket-menu {
+	width: 24px;
+	height: 24px;
+	margin-left: auto;
+}
+
+.ts-bucket-denied {
+	margin: 0;
+	color: var(--text-error);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-bucket-cards {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+	min-height: 48px;
+}
+
+.ts-bucket-more {
+	align-self: flex-start;
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-bucket.is-collapsed {
+	width: 44px;
+	min-height: 200px;
+	padding: var(--size-4-2) 0;
+}
+
+.ts-bucket-expand {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	margin: 0 auto;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+	writing-mode: vertical-rl;
+}
+
+.ts-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	padding: var(--size-4-2) var(--size-4-3);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background: var(--background-primary);
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+
+.ts-card:hover {
+	border-color: var(--background-modifier-border-hover);
+}
+
+.ts-card.is-dragging {
+	opacity: 0.35;
+}
+
+.ts-card.is-outside {
+	border-style: dashed;
+}
+
+.ts-card-head {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--size-4-1);
+}
+
+.ts-card-title {
+	flex: 1;
+	min-width: 0;
+	color: var(--text-normal);
+	font-weight: var(--font-medium);
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.ts-card-title:hover {
+	color: var(--text-accent);
+	text-decoration: underline;
+}
+
+.ts-card-menu {
+	width: 22px;
+	height: 22px;
+	opacity: 0;
+}
+
+.ts-card:hover .ts-card-menu,
+.ts-card-menu:focus-visible,
+.ts-card-menu[aria-expanded="true"] {
+	opacity: 1;
+}
+
+.ts-card-subtitle {
+	margin: 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-card-fields {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+}
+
+.ts-card-field {
+	display: flex;
+	align-items: baseline;
+	gap: var(--size-4-2);
+	min-width: 0;
+}
+
+.ts-card-field dt {
+	flex: none;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-card-field dd {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	padding: 1px 4px;
+	border-radius: var(--radius-s);
+	font-size: var(--font-ui-small);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ts-card-field.is-editable dd {
+	cursor: text;
+}
+
+.ts-card-field.is-editable dd:hover {
+	background: var(--background-modifier-hover);
+}
+
+.ts-card-field.is-editing dd {
+	overflow: visible;
+	white-space: normal;
+}
+
+.ts-card-drop {
+	height: 3px;
+	margin: -1px 0 var(--size-4-1);
+	border-radius: 2px;
+	background: var(--interactive-accent);
+}
+
+.ts-card-ghost {
+	position: fixed;
+	z-index: var(--layer-menu);
+	padding: var(--size-4-2) var(--size-4-3);
+	border: 1px solid var(--interactive-accent);
+	border-radius: var(--radius-m);
+	background: var(--background-primary);
+	box-shadow: var(--shadow-l);
+	font-weight: var(--font-medium);
+	opacity: 0.92;
+	pointer-events: none;
+}
+
+.ts-board-fields {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	max-height: 180px;
+	overflow: auto;
+}
+
+.ts-board-hidden {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ts-board-hidden li {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}

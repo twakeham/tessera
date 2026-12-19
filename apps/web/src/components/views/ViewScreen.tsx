@@ -10,6 +10,8 @@ import type { EntityTypeDef } from "@tessera/core/types";
 import { statusesFor, storedFields } from "@tessera/core/types";
 import { addToFilter, blankCondition, conditionCount, viewFilterColumns } from "@tessera/core/viewFilters";
 import { putColumn } from "@tessera/core/viewColumns";
+import { boardOf, boardRunDef } from "@tessera/core/board";
+import { withBoardDefaults } from "@tessera/core/boardMoves";
 import { emptyView, ignoredConditions, NEEDS_VALUE, prefillFromFilters, runView, sourceTypes, VIEW_KIND_ICON, type ColumnDef, type FilterGroup, type ViewDef } from "@tessera/core/views";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useDraft, useEditing } from "../../lib/draft";
@@ -22,6 +24,8 @@ import { RecordTable } from "../table/RecordTable";
 import { useToast } from "../Toasts";
 import { useDismiss } from "../useDismiss";
 import { CalcColumnDialog } from "./CalcColumnDialog";
+import { BoardOptions } from "./BoardOptions";
+import { BoardView } from "./BoardView";
 import { ColumnsPanel } from "./ColumnsPanel";
 import { FilterEditor } from "./FilterEditor";
 import { GroupPanel, SortPanel } from "./SortGroupPanels";
@@ -33,6 +37,15 @@ type Dialog =
 	| null;
 
 const KIND_NAMES: Record<ViewDef["kind"], string> = { table: "table", board: "board", calendar: "calendar", gantt: "Gantt chart" };
+const LAYOUTS: { kind: ViewDef["kind"]; label: string }[] = [
+	{ kind: "table", label: "Table" },
+	{ kind: "board", label: "Board" },
+	{ kind: "calendar", label: "Calendar" },
+	{ kind: "gantt", label: "Gantt" },
+];
+
+/** A new record's values: `base` with `extra` laid over it. */
+const withExtra = (base: NewValues, extra: NewValues | null): NewValues => (extra ? { ...base, ...extra, fields: { ...base.fields, ...extra.fields } } : base);
 
 const iconOf = (v: AppView) => v.icon || VIEW_KIND_ICON[v.def.kind];
 
@@ -51,6 +64,8 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 	const [search, setSearch] = useState("");
 	const [dialog, setDialog] = useState<Dialog>(null);
 	const [creating, setCreating] = useState<EntityTypeDef | null>(null);
+	/** values a new record starts with beyond the filter's (a board bucket's) */
+	const [createExtra, setCreateExtra] = useState<NewValues | null>(null);
 
 	const def = data?.app.definition;
 	const lookup = useMemo(() => ({ types: def?.types ?? [], groups: def?.groups ?? [] }), [def]);
@@ -67,17 +82,21 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 	const current: ShownView | undefined = typeKey ? tabs[0] : view;
 	const state = useViewState(current, my, lookup);
 	const vdef = state?.def;
+	const layout = vdef?.kind ?? "table";
+	// What's run: the view itself, or for a board its card fields and buckets (with the board's defaults filled in).
+	const shownDef = useMemo(() => (vdef && layout === "board" ? withBoardDefaults(vdef, lookup) : vdef), [vdef, layout, lookup]);
+	const runDef = useMemo(() => (shownDef && layout === "board" ? boardRunDef(shownDef) : shownDef), [shownDef, layout]);
 
 	// The view run (filtered and searched), and the records made or changed here that it now leaves out.
-	const result = useMemo(() => (vdef && data ? runView(vdef, data.rows, data.ctx, search) : null), [vdef, data, search]);
+	const result = useMemo(() => (runDef && data ? runView(runDef, data.rows, data.ctx, search) : null), [runDef, data, search]);
 	const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
 	const touch = (id: string) => setKept((k) => (k.has(id) ? k : new Set(k).add(id)));
 	const outside = useMemo(() => {
-		if (!result || !vdef || !data || !kept.size) return [];
+		if (!result || !runDef || !data || !kept.size) return [];
 		const shown = new Set(result.rows.map((r) => r.row.path));
 		const missing = [...kept].filter((id) => !shown.has(id) && data.byId.has(id));
-		return missing.length ? runView({ ...vdef, filters: { mode: "all", items: [] }, group: [], only: missing }, data.rows, data.ctx, search).rows : [];
-	}, [result, vdef, data, kept, search]);
+		return missing.length ? runView({ ...runDef, filters: { mode: "all", items: [] }, group: [], only: missing }, data.rows, data.ctx, search).rows : [];
+	}, [result, runDef, data, kept, search]);
 	const filterColumns = useMemo(() => (vdef ? viewFilterColumns(vdef, lookup) : []), [vdef, lookup]);
 	const [panel, setPanel] = useState<"filter" | "columns" | "sort" | "group" | "view" | null>(null);
 	const filterOpen = panel === "filter";
@@ -281,6 +300,13 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 				</div>
 			)}
 			<div className="ts-view-bar">
+				<div className="ts-segmented ts-layout-switch" role="radiogroup" aria-label="Layout">
+					{LAYOUTS.map((l) => (
+						<button key={l.kind} type="button" role="radio" aria-checked={layout === l.kind} aria-label={l.label} title={l.label} className={layout === l.kind ? "is-on" : undefined} onClick={() => layout !== l.kind && state.change({ ...state.def, kind: l.kind })}>
+							<Icon name={VIEW_KIND_ICON[l.kind]} size={15} />
+						</button>
+					))}
+				</div>
 				<label className="ts-search">
 					<Icon name="search" size={14} className="ts-faint" />
 					<input type="search" placeholder="Search" aria-label={`Search ${(type ? plural : current.name).toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -306,6 +332,7 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 				<FloatingPanel id="ts-group-panel" label="Group" icon="layers" count={state.def.group.length} open={panel === "group"} onToggle={(on) => setPanel(on ? "group" : null)}>
 					<GroupPanel def={state.def} columns={filterColumns} onDef={state.change} />
 				</FloatingPanel>
+				{layout !== "board" && (
 				<FloatingPanel id="ts-columns-panel" label="Columns" icon="columns-3" open={panel === "columns"} onToggle={(on) => setPanel(on ? "columns" : null)}>
 					<ColumnsPanel
 						def={state.def}
@@ -321,8 +348,13 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 						}}
 					/>
 				</FloatingPanel>
+				)}
 				<FloatingPanel id="ts-view-options" label="View" icon="sliders-horizontal" open={panel === "view"} onToggle={(on) => setPanel(on ? "view" : null)}>
-					<ViewOptions def={state.def} labelOf={(id) => result.known.get(id)?.label ?? result.columns.find((c) => c.id === id)?.label} onDef={state.change} />
+					{layout === "board" && shownDef ? (
+						<BoardOptions def={state.def} shown={shownDef} columns={filterColumns} data={data} onDef={state.change} />
+					) : (
+						<ViewOptions def={state.def} labelOf={(id) => result.known.get(id)?.label ?? result.columns.find((c) => c.id === id)?.label} onDef={state.change} />
+					)}
 				</FloatingPanel>
 				{narrowed && (
 					<span className="ts-view-count" aria-live="polite">
@@ -355,9 +387,9 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					) : null}
 				</div>
 			</div>
-			{state.def.kind !== "table" && (
+			{(layout === "calendar" || layout === "gantt") && (
 				<p className="ts-view-note">
-					<Icon name="info" size={14} /> This is a {KIND_NAMES[state.def.kind]} view. Those come in a later round: for now it shows as a table.
+					<Icon name="info" size={14} /> This is a {KIND_NAMES[state.def.kind]} view. Those come in a later round: it comes in the next steps, so for now it shows as a table.
 				</p>
 			)}
 			{filterOpen && (
@@ -365,6 +397,20 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					<FilterEditor filter={state.def.filters} columns={filterColumns} typeKeys={typeKeys} data={data} focusLast={focusNew} empty="No conditions: every record shows." onChange={setFilters} />
 				</section>
 			)}
+			{layout === "board" && shownDef ? (
+				<BoardView
+					def={shownDef}
+					result={result}
+					outside={outside}
+					data={data}
+					onBoard={(fn) => state.change({ ...state.def, board: fn(boardOf(state.def)) })}
+					onTouched={touch}
+					onCreate={(t, initial) => {
+						setCreateExtra(initial);
+						setCreating(t);
+					}}
+				/>
+			) : (
 			<RecordTable
 				def={state.def}
 				result={result}
@@ -382,6 +428,7 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 				newType={newTypes.length === 1 ? newTypes[0] : undefined}
 				prefill={newTypes.length === 1 ? prefillFor(newTypes[0]) : undefined}
 			/>
+			)}
 			{calc && (
 				<CalcColumnDialog
 					kind={calc.kind}
@@ -396,8 +443,11 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 				<CreateDialog
 					type={creating}
 					data={data}
-					initial={prefillFor(creating)}
-					onClose={() => setCreating(null)}
+					initial={withExtra(prefillFor(creating), createExtra)}
+					onClose={() => {
+						setCreating(null);
+						setCreateExtra(null);
+					}}
 					onCreate={async (name, values, andOpen) => {
 						const rec = await actions.create(creating.key, name, values);
 						touch(rec.id);

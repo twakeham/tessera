@@ -3,6 +3,7 @@ import { isoDateAdapter } from "../src/model/dates";
 import { CRM_PACK, STARTER_PACK } from "../src/model/packs";
 import { extractEdges } from "../src/model/relations";
 import { applyBucketOrder, boardRunDef, bucketColumn, bucketStep, moveBucketOrder, bucketColumns, bucketsOf, BUCKET_NONE, cardFieldIds, cardWidth, defaultBuckets, isBucketColumn, isReadonlyBucket, orderRows, reorder, typesWithField } from "../src/model/board";
+import { canMoveCard, valueOfKey, withCardMoved, writeKeyOf } from "../src/model/boardMoves";
 import { emptyBoard, parseView, resolveColumn, runView, serializeView, columnFromId, type ViewContext, type ViewDef, type ViewRow } from "../src/model/views";
 
 const TYPES = [...STARTER_PACK.types, ...CRM_PACK.types];
@@ -309,5 +310,28 @@ describe("bucket order", () => {
 		const shown = ["a", "b", "c", BUCKET_NONE];
 		expect([bucketStep(shown, "b", -1), bucketStep(shown, "b", 1), bucketStep(shown, "a", 1)]).toEqual(["a", null, "c"]);
 		expect([bucketStep(shown, "a", -1), bucketStep(shown, "c", 1), bucketStep(shown, BUCKET_NONE, -1)]).toEqual([undefined, undefined, undefined]);
+	});
+});
+
+describe("moving cards", () => {
+	it("writes a bucket's value to status or the field, where the card's type has it", () => {
+		const status = board({ types: ["project", "organisation"], board: { buckets: "status" } }).col;
+		expect(writeKeyOf(status)).toBe("status");
+		expect(valueOfKey(status, "done")).toBe("done");
+		expect(valueOfKey(status, BUCKET_NONE)).toBeNull();
+		expect(canMoveCard(status, T("organisation"))).toBe(true);
+		const kind = board({ types: ["organisation", "project"], board: { buckets: "kind" } }).col;
+		expect(writeKeyOf(kind)).toBe("kind");
+		expect(canMoveCard(kind, T("organisation"))).toBe(true);
+		expect(canMoveCard(kind, T("project"))).toBe(false);
+		const type = board({ types: ["organisation", "project"], board: { buckets: "type" } }).col;
+		expect(writeKeyOf(type)).toBeNull();
+	});
+
+	it("keeps each bucket's manual order, taking the card out of the one it left", () => {
+		const b = { ...emptyBoard(), order: { todo: ["a", "b"], done: ["c"] } };
+		expect(withCardMoved(b, "b", "todo", "done", ["c"], "c").order).toEqual({ todo: ["a"], done: ["b", "c"] });
+		expect(withCardMoved(b, "a", "todo", "todo", ["a", "b"], null).order).toEqual({ todo: ["b", "a"], done: ["c"] });
+		expect(withCardMoved({ ...b, order: { done: ["c"] } }, "c", "done", "todo", [], null).order).toEqual({ todo: ["c"] });
 	});
 });

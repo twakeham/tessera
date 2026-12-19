@@ -115,7 +115,7 @@ export function typeViews(type: EntityTypeDef, views: AppView[], types: EntityTy
 // ---------------------------------------------------------------- tweaks
 
 /** What someone can change about a view while using it. */
-export const TWEAK_KEYS = ["columns", "widths", "fill", "freeze", "density", "wrap", "wrapLines", "formats", "summary", "sort", "group", "groupSummaries", "groupFieldNames", "filters"] as const;
+export const TWEAK_KEYS = ["kind", "columns", "widths", "fill", "freeze", "density", "wrap", "wrapLines", "formats", "summary", "sort", "group", "groupSummaries", "groupFieldNames", "filters", "highlight", "board", "calendar", "gantt"] as const;
 export type TweakKey = (typeof TWEAK_KEYS)[number];
 
 /** Someone's changes to a view: the settings they changed (null: a setting they cleared). */
@@ -149,13 +149,13 @@ export const hasTweaks = (t: ViewTweaks | null | undefined): boolean => !!t && O
 export function readTweaks(raw: unknown): ViewTweaks | null {
 	if (!isObj(raw)) return null;
 	const out: Record<string, unknown> = {};
-	const lists: TweakKey[] = ["columns", "fill", "wrap", "sort", "group"];
-	const maps: TweakKey[] = ["widths", "formats", "summary"];
+	const lists: TweakKey[] = ["columns", "fill", "wrap", "sort", "group", "highlight"];
+	const maps: TweakKey[] = ["widths", "formats", "summary", "board", "calendar", "gantt"];
 	for (const k of TWEAK_KEYS) {
 		if (!(k in raw)) continue;
 		const v = raw[k];
 		if (v === null) out[k] = null;
-		else if (lists.includes(k) ? Array.isArray(v) : maps.includes(k) ? isObj(v) : k === "filters" ? isFilterGroup(v) : ["string", "number", "boolean"].includes(typeof v)) out[k] = v;
+		else if (lists.includes(k) ? Array.isArray(v) : maps.includes(k) ? isObj(v) : k === "filters" ? isFilterGroup(v) : k === "kind" ? VIEW_KINDS.includes(v as ViewDef["kind"]) : ["string", "number", "boolean"].includes(typeof v)) out[k] = v;
 		else return null;
 	}
 	return out as ViewTweaks;
