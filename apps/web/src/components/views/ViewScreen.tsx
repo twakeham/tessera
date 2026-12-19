@@ -19,6 +19,7 @@ import { useAppData, useRecordActions, type NewValues } from "../../lib/records"
 import { findView, tabsOf, useMyViews, useViewState, type ShownView } from "../../lib/views";
 import { Icon } from "../Icon";
 import { Menu } from "../Menu";
+import { usePopupMenu } from "../PopupMenu";
 import { CreateDialog } from "../record/CreateDialog";
 import { RecordTable } from "../table/RecordTable";
 import { useToast } from "../Toasts";
@@ -63,6 +64,8 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 	const actions = useRecordActions(appId);
 	const [search, setSearch] = useState("");
 	const [dialog, setDialog] = useState<Dialog>(null);
+	// The tab's menu floats over the page: the tab bar scrolls sideways, so a menu inside it would be cut off.
+	const tabMenu = usePopupMenu();
 	const [creating, setCreating] = useState<EntityTypeDef | null>(null);
 	/** values a new record starts with beyond the filter's (a board bucket's) */
 	const [createExtra, setCreateExtra] = useState<NewValues | null>(null);
@@ -278,9 +281,18 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 										</Link>
 									)}
 									{active && (
-										<Menu label={`${t.name} view actions`} className="ts-icon-btn ts-view-tab-menu" button={<Icon name="ellipsis" size={14} />}>
-											{(close) => menuItems(menu, close)}
-										</Menu>
+										<button
+											type="button"
+											className="ts-icon-btn ts-view-tab-menu"
+											aria-label={`${t.name} view actions`}
+											aria-haspopup="menu"
+											onClick={(e) => {
+												const r = e.currentTarget.getBoundingClientRect();
+												tabMenu.open({ x: r.left, y: r.bottom + 2 }, menu.map((it) => ({ label: it.label, icon: it.icon, danger: it.danger, onSelect: it.run })), `${t.name} view actions`);
+											}}
+										>
+											<Icon name="ellipsis" size={14} />
+										</button>
 									)}
 								</div>
 							);
@@ -439,6 +451,7 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					onSave={(col) => state.change(putColumn(state.def, col))}
 				/>
 			)}
+			{tabMenu.menu}
 			{creating && (
 				<CreateDialog
 					type={creating}
