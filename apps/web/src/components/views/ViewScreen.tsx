@@ -25,6 +25,7 @@ import { CalcColumnDialog } from "./CalcColumnDialog";
 import { ColumnsPanel } from "./ColumnsPanel";
 import { FilterEditor } from "./FilterEditor";
 import { GroupPanel, SortPanel } from "./SortGroupPanels";
+import { ViewOptions } from "./ViewOptions";
 import { ViewNameDialog, ViewShowsDialog } from "./ViewDialogs";
 
 type Dialog =
@@ -78,7 +79,7 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 		return missing.length ? runView({ ...vdef, filters: { mode: "all", items: [] }, group: [], only: missing }, data.rows, data.ctx, search).rows : [];
 	}, [result, vdef, data, kept, search]);
 	const filterColumns = useMemo(() => (vdef ? viewFilterColumns(vdef, lookup) : []), [vdef, lookup]);
-	const [panel, setPanel] = useState<"filter" | "columns" | "sort" | "group" | null>(null);
+	const [panel, setPanel] = useState<"filter" | "columns" | "sort" | "group" | "view" | null>(null);
 	const filterOpen = panel === "filter";
 	const setFilterOpen = (on: boolean | ((o: boolean) => boolean)) => setPanel((p) => ((typeof on === "function" ? on(p === "filter") : on) ? "filter" : p === "filter" ? null : p));
 	const [focusNew, setFocusNew] = useState(false);
@@ -320,28 +321,9 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 						}}
 					/>
 				</FloatingPanel>
-				<Menu label="Row height" className="ts-icon-btn ts-view-density" button={<Icon name={state.def.density === "compact" ? "rows-4" : state.def.density === "comfortable" ? "rows-2" : "rows-3"} size={16} />}>
-					{(close) =>
-						(["compact", undefined, "comfortable"] as const).map((d) => (
-							<button
-								key={d ?? "normal"}
-								type="button"
-								role="menuitemradio"
-								aria-checked={state.def.density === d}
-								className="ts-menu-item"
-								onClick={() => {
-									close();
-									const next = { ...state.def, density: d };
-									if (!d) delete next.density;
-									state.change(next);
-								}}
-							>
-								<Icon name={state.def.density === d ? "check" : "dot"} className={state.def.density === d ? undefined : "is-blank"} />
-								<span>{d === "compact" ? "Compact rows" : d === "comfortable" ? "Roomy rows" : "Normal rows"}</span>
-							</button>
-						))
-					}
-				</Menu>
+				<FloatingPanel id="ts-view-options" label="View" icon="sliders-horizontal" open={panel === "view"} onToggle={(on) => setPanel(on ? "view" : null)}>
+					<ViewOptions def={state.def} onDef={state.change} />
+				</FloatingPanel>
 				{narrowed && (
 					<span className="ts-view-count" aria-live="polite">
 						{result.rows.length} of {result.total}

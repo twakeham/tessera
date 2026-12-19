@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { deleteType, designChanges, designIssues, renameGroupKey, renameTypeKey, type AppDefinition, type AppDesign } from "../src/model/appDesign";
 import { applyTweaks, fitTweaks, freeViewName, readAppViews, tweaksBetween, typeViews, viewPlace, type AppView } from "../src/model/appViews";
 import type { EntityTypeDef, FieldDef, GroupDef } from "../src/model/types";
-import { hiddenColumns, hideColumn, moveColumn, ownColumnId, putColumn } from "../src/model/viewColumns";
+import { columnWidths, FILL_ALL, hiddenColumns, hideColumn, moveColumn, ownColumnId, putColumn } from "../src/model/viewColumns";
 import { columnFromId, emptyView, fieldColumn, NAME_COLUMN, type ViewDef } from "../src/model/views";
 
 const f = (key: string, label: string, kind: FieldDef["kind"], extra: Partial<FieldDef> = {}): FieldDef => ({ key, label, kind, ...extra });
@@ -152,5 +152,21 @@ describe("a view's own columns", () => {
 		expect(changed.columns.map((c) => c.id)).toEqual(["name", "late"]);
 		expect(changed.columns[1]).toMatchObject({ formula: "2" });
 		expect(putColumn(base, { kind: "formula", id: "more", formula: "3" }).columns.map((c) => c.id)).toEqual(["name", "late", "more"]);
+	});
+});
+
+describe("column widths", () => {
+	const cols = [
+		{ id: "name", kind: "text" as const },
+		{ id: "due", kind: "date" as const },
+		{ id: "done", kind: "number" as const, def: { kind: "rollup" as const, id: "done", rollup: { via: "in:task.project", agg: "percent-done" as const } } },
+	];
+	const base: ViewDef = { ...emptyView(["task"]), widths: { due: 150 } };
+
+	it("are the view's, else a default for what the column shows; fixed unless the view fills the window", () => {
+		expect(columnWidths(base, cols, 2000)).toEqual({ name: 240, due: 150, done: 150 });
+		const filled = columnWidths({ ...base, fill: [FILL_ALL] }, cols, 1080);
+		expect(filled.name + filled.due + filled.done).toBe(1080);
+		expect(filled.name).toBeGreaterThan(240);
 	});
 });

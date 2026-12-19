@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { cellFilter } from "@tessera/core/viewFilters";
-import { freezeUpTo, hideColumn, moveColumn, toggleIn } from "@tessera/core/viewColumns";
+import { columnWidths, defaultColumnWidth, freezeUpTo, hideColumn, moveColumn, toggleIn } from "@tessera/core/viewColumns";
 import { summarize, summaryOptions } from "@tessera/core/summary";
 import { cellOf, cycleSort, formatKind, frozenCount, NAME_COLUMN, WRAP_LINES_DEFAULT, type Condition, type FilterGroup, type ResolvedColumn, type ResultGroup, type ResultRow, type ViewDef, type ViewResult } from "@tessera/core/views";
 import type { FieldProblem } from "@tessera/core/form";
@@ -16,19 +16,15 @@ import { CellView, editTarget } from "./CellView";
 
 const COLUMN_DRAG = "application/x-tessera-table-column";
 
-/** The view without a column's width: it sizes to its content again. */
-const withoutWidth = (def: ViewDef, id: string): ViewDef => {
-	const widths = { ...def.widths };
-	delete widths[id];
-	return { ...def, widths };
-};
+/** The ⋯ column's width (px). */
+const ACTIONS_W = 36;
 
 /**
- * A header's right edge: drag (or ←/→) to resize, double-click to size to the content. `onResize` follows the
- * drag (null: cancelled with Escape); `onDone` gives the width to keep.
+ * A header's right edge: drag (or ←/→) to resize, double-click to fit the content. `onResize` follows the drag
+ * with how far it's moved (null: cancelled with Escape); `onDone` gives the distance to keep.
  */
-function ResizeHandle({ label, width, onResize, onDone, onFit }: { label: string; width: () => number; onResize: (w: number | null) => void; onDone: (w: number) => void; onFit: () => void }) {
-	const drag = useRef<{ x: number; w: number; now: number } | null>(null);
+function ResizeHandle({ label, onResize, onDone, onFit }: { label: string; onResize: (delta: number | null) => void; onDone: (delta: number) => void; onFit: () => void }) {
+	const drag = useRef<{ x: number; delta: number } | null>(null);
 	return (
 		<span
 			role="separator"
@@ -36,24 +32,23 @@ function ResizeHandle({ label, width, onResize, onDone, onFit }: { label: string
 			aria-label={`Resize ${label}`}
 			tabIndex={0}
 			className="ts-th-resize"
-			title="Drag to resize, double-click to fit"
+			title="Drag to resize, double-click to fit the content"
 			onPointerDown={(e) => {
 				e.preventDefault();
 				e.stopPropagation();
 				e.currentTarget.setPointerCapture(e.pointerId);
-				const w = Math.round(width());
-				drag.current = { x: e.clientX, w, now: w };
+				drag.current = { x: e.clientX, delta: 0 };
 			}}
 			onPointerMove={(e) => {
 				const d = drag.current;
 				if (!d) return;
-				d.now = Math.max(60, Math.round(d.w + e.clientX - d.x));
-				onResize(d.now);
+				d.delta = Math.round(e.clientX - d.x);
+				onResize(d.delta);
 			}}
 			onPointerUp={() => {
 				const d = drag.current;
 				drag.current = null;
-				if (d && d.now !== d.w) onDone(d.now);
+				if (d && d.delta) onDone(d.delta);
 				else onResize(null);
 			}}
 			onDoubleClick={onFit}
@@ -64,7 +59,7 @@ function ResizeHandle({ label, width, onResize, onDone, onFit }: { label: string
 					onResize(null);
 				} else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
 					e.preventDefault();
-					onDone(Math.max(60, Math.round(width()) + (e.key === "ArrowLeft" ? -10 : 10)));
+					onDone(e.key === "ArrowLeft" ? -10 : 10);
 				}
 			}}
 		/>
@@ -152,12 +147,48 @@ export function RecordTable({
 	const sortOf = (id: string) => sort.find((s) => s.by === id)?.dir;
 	const setSort = (id: string, dir: "asc" | "desc") => onDef({ ...def, sort: [{ by: id, dir }, ...sort.filter((s) => s.by !== id)] });
 
-	// Widths: the view's (or the one being dragged to); unset columns size to their content.
+	// Widths: every column has one (the view's, else its default), and the table is exactly as wide as its columns.
+	// With "Fill the window", the columns stretch to use spare width.
+	const wrapRef = useRef<HTMLDivElement>(null);
+	const [available, setAvailable] = useState(0);
+	useLayoutEffect(() => {
+		const host = wrapRef.current?.parentElement;
+		if (!host) return;
+		const measure = () => {
+			const cs = getComputedStyle(host);
+			setAvailable(Math.floor(host.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2));
+		};
+		measure();
+		const ro = new ResizeObserver(measure);
+		ro.observe(host);
+		return () => ro.disconnect();
+	}, []);
+	const baseOf = (col: ResolvedColumn) => def.widths[col.id] ?? defaultColumnWidth(col);
 	const [resizing, setResizing] = useState<{ id: string; w: number } | null>(null);
-	const widthOf = (id: string) => (resizing?.id === id ? resizing.w : def.widths[id]);
-	const sized = (id: string): CSSProperties | undefined => {
-		const w = widthOf(id);
-		return w ? ({ width: w, minWidth: w, maxWidth: w, "--ts-w": `${w}px` } as CSSProperties) : undefined;
+	const widths = useMemo(() => {
+		const d = resizing ? { ...def, widths: { ...def.widths, [resizing.id]: resizing.w } } : def;
+		return columnWidths(d, result.columns, available, ACTIONS_W);
+	}, [def, result.columns, available, resizing]);
+	const tableWidth = result.columns.reduce((n, c) => n + (widths[c.id] ?? 0), 0) + ACTIONS_W;
+	const setWidth = (id: string, w: number) => onDef({ ...def, widths: { ...def.widths, [id]: Math.max(60, Math.round(w)) } });
+	const cellWidth = (id: string) => ({ "--ts-w": `${widths[id]}px` }) as CSSProperties;
+	/** One column just wide enough for its widest value (and its heading), up to 600px. */
+	const fitColumn = (col: ResolvedColumn) => {
+		const wrap = wrapRef.current;
+		if (!wrap) return;
+		const sel = CSS.escape(col.id);
+		let content = 0;
+		// The content's own width (its box always fills the cell), clipped or not.
+		const range = document.createRange();
+		wrap.querySelectorAll<HTMLElement>(`td[data-col="${sel}"] .ts-cell-body`).forEach((el) => {
+			range.selectNodeContents(el);
+			content = Math.max(content, range.getBoundingClientRect().width);
+		});
+		if (col.id === NAME_COLUMN.id) content += 28;
+		const label = wrap.querySelector<HTMLElement>(`th[data-col="${sel}"] .ts-th-btn span`);
+		if (label) range.selectNodeContents(label);
+		const head = label ? range.getBoundingClientRect().width : 0;
+		setWidth(col.id, Math.min(600, Math.ceil(Math.max(content + 26, head + 60))));
 	};
 	// Frozen columns (Name always) stay put when scrolling sideways: each sticks where the ones before it end.
 	const frozen = Math.max(1, frozenCount(def, result.columns));
@@ -229,7 +260,7 @@ export function RecordTable({
 		if (formatKind(col)) items.push({ label: "Format…", icon: "hash", onSelect: () => setFormatting(col) });
 		items.push({ label: wrapped ? "Don't wrap text" : "Wrap text", icon: wrapped ? "arrow-right-to-line" : "wrap-text", onSelect: () => onDef({ ...def, wrap: toggleIn(def.wrap, col.id, !wrapped) }) });
 		if (!name) items.push(frozenHere ? { label: "Unfreeze", icon: "lock-open", onSelect: () => onDef(freezeUpTo(def, result.columns[i - 1]?.id ?? null)) } : { label: "Freeze up to here", icon: "lock", onSelect: () => onDef(freezeUpTo(def, col.id)) });
-		if (def.widths[col.id]) items.push({ label: "Size to fit", icon: "move-horizontal", onSelect: () => onDef(withoutWidth(def, col.id)) });
+		items.push({ label: "Size to fit", icon: "move-horizontal", onSelect: () => fitColumn(col) });
 		if (!name) {
 			const at = def.columns.findIndex((c) => c.id === col.id);
 			const own = col.def.kind === "formula" || col.def.kind === "rollup";
@@ -276,7 +307,7 @@ export function RecordTable({
 						<td
 							key={col.id}
 							data-col={col.id}
-							style={{ ...sized(col.id), ...fz.style }}
+							style={{ ...cellWidth(col.id), ...fz.style }}
 							className={[fz.className, col.id === "name" ? "is-name" : "", col.kind === "number" ? "is-number" : "", editable ? "is-editable" : "", isEditing ? "is-editing" : "", issues.some((p) => p.severity === "error") ? "has-error" : issues.length ? "has-warning" : ""].filter(Boolean).join(" ")}
 							tabIndex={editable && !isEditing ? 0 : undefined}
 							aria-label={editable && !isEditing ? `${col.label}: ${cells[col.id]?.text || "empty"}` : undefined}
@@ -334,8 +365,14 @@ export function RecordTable({
 
 	const width = result.columns.length + 1;
 	return (
-		<div className="ts-table-wrap">
-			<table className={`ts-table${def.density ? ` is-${def.density}` : ""}`}>
+		<div className="ts-table-wrap" ref={wrapRef}>
+			<table className={`ts-table${def.density ? ` is-${def.density}` : ""}`} style={{ width: tableWidth }}>
+				<colgroup>
+					{result.columns.map((col) => (
+						<col key={col.id} style={{ width: widths[col.id] }} />
+					))}
+					<col style={{ width: ACTIONS_W }} />
+				</colgroup>
 				<thead>
 					<tr ref={headRow}>
 						{result.columns.map((col, ci) => {
@@ -349,7 +386,7 @@ export function RecordTable({
 									data-col={col.id}
 									aria-label={col.label}
 									aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined}
-									style={{ ...sized(col.id), ...fz.style }}
+									style={{ ...cellWidth(col.id), ...fz.style }}
 									className={[fz.className, col.kind === "number" ? "is-number" : "", dropAt?.id === col.id ? (dropAt.after ? "is-drop-after" : "is-drop-before") : ""].filter(Boolean).join(" ") || undefined}
 									onContextMenu={(e) => {
 										e.preventDefault();
@@ -402,13 +439,12 @@ export function RecordTable({
 									</div>
 									<ResizeHandle
 										label={col.label}
-										width={() => (headRow.current?.children[ci] as HTMLElement | undefined)?.getBoundingClientRect().width ?? 120}
-										onResize={(w) => setResizing(w === null ? null : { id: col.id, w })}
-										onDone={(w) => {
+										onResize={(delta) => setResizing(delta === null ? null : { id: col.id, w: Math.max(60, baseOf(col) + delta) })}
+										onDone={(delta) => {
 											setResizing(null);
-											onDef({ ...def, widths: { ...def.widths, [col.id]: w } });
+											setWidth(col.id, baseOf(col) + delta);
 										}}
-										onFit={() => onDef(withoutWidth(def, col.id))}
+										onFit={() => fitColumn(col)}
 									/>
 								</th>
 							);
@@ -474,7 +510,7 @@ export function RecordTable({
 								const fz = frozenAt(ci);
 								const text = summaryOf(result.rows, col);
 								return (
-									<td key={col.id} data-col={col.id} className={`${fz.className}${col.kind === "number" ? " is-number" : ""}`} style={{ ...sized(col.id), ...fz.style }}>
+									<td key={col.id} data-col={col.id} className={`${fz.className}${col.kind === "number" ? " is-number" : ""}`} style={{ ...cellWidth(col.id), ...fz.style }}>
 										<button
 											type="button"
 											className={`ts-summary-btn${text ? "" : " is-empty"}`}

@@ -4,7 +4,7 @@
  */
 import { uniqueKey } from "./typeEditing";
 import { toKey } from "./types";
-import { availableColumns, NAME_COLUMN, resolveColumn, type ColumnDef, type ViewContext, type ViewDef } from "./views";
+import { availableColumns, fillWidths, NAME_COLUMN, resolveColumn, type ColumnDef, type ResolvedColumn, type ViewContext, type ViewDef } from "./views";
 
 /** The view with a column moved to `index` among its columns (Name stays first). */
 export function moveColumn(def: ViewDef, id: string, index: number): ViewDef {
@@ -73,4 +73,40 @@ export function ownColumnId(label: string, def: ViewDef, ctx: Pick<ViewContext, 
 export function putColumn(def: ViewDef, col: ColumnDef): ViewDef {
 	const at = def.columns.findIndex((c) => c.id === col.id);
 	return { ...def, columns: at < 0 ? [...def.columns, col] : def.columns.map((c, i) => (i === at ? col : c)) };
+}
+
+/** "Fill the window": every column stretches, in proportion, to use spare width. */
+export const FILL_ALL = "*";
+export const fillsWindow = (def: Pick<ViewDef, "fill">): boolean => def.fill.includes(FILL_ALL);
+
+/** How wide a column starts (px), by what it shows. */
+export function defaultColumnWidth(col: Pick<ResolvedColumn, "id" | "kind" | "field"> & { def?: ColumnDef }): number {
+	if (col.id === NAME_COLUMN.id) return 240;
+	// A progress bar and its percentage.
+	if (col.def?.kind === "rollup" && col.def.rollup.agg === "percent-done") return 150;
+	switch (col.kind) {
+		case "number":
+			return 110;
+		case "date":
+			return 130;
+		case "bool":
+			return 90;
+		case "choice":
+			return 140;
+		case "multi":
+		case "links":
+			return 200;
+		default:
+			return col.field?.kind === "textarea" ? 260 : 200;
+	}
+}
+
+/**
+ * Each shown column's width: the view's, else its default; with "Fill the window" and room to spare
+ * (`available`, less `extra` for fixed parts), stretched in proportion to fill it.
+ */
+export function columnWidths(def: ViewDef, cols: (Pick<ResolvedColumn, "id" | "kind" | "field"> & { def?: ColumnDef })[], available: number, extra = 0): Record<string, number> {
+	const base = cols.map((c) => ({ id: c.id, w: def.widths[c.id] ?? defaultColumnWidth(c) }));
+	if (!fillsWindow(def)) return Object.fromEntries(base.map((c) => [c.id, c.w]));
+	return fillWidths(base, base.map((c) => c.id), available, extra);
 }

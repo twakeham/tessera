@@ -234,20 +234,27 @@ test("columns are shown, hidden, moved, resized, frozen, wrapped and formatted, 
 	await expect(panel).toBeHidden();
 
 	// A header dragged onto another's left half goes before it.
-	await page.getByRole("button", { name: "Priority", exact: true }).dragTo(th("status"), { targetPosition: { x: 4, y: 10 } });
-	await expect.poll(async () => (await heads()).slice(0, 3)).toEqual(["name", "priority", "status"]);
+	await page.getByRole("button", { name: "Milestone", exact: true }).dragTo(th("status"), { targetPosition: { x: 4, y: 10 } });
+	await expect.poll(async () => (await heads()).slice(0, 3)).toEqual(["name", "milestone", "status"]);
 
-	// Resizing: drag the edge; double-click fits it to the content again.
+	// Resizing: dragging an edge changes only that column; double-click fits it to its content.
+	const widthsOf = () => page.locator(".ts-table thead th[data-col]").evaluateAll((ths) => Object.fromEntries(ths.map((t) => [t.getAttribute("data-col"), Math.round(t.getBoundingClientRect().width)])));
+	const start = await widthsOf();
+	expect(start.assignee).toBe(200);
 	const edge = page.getByRole("separator", { name: "Resize Assignee" });
 	const box = (await edge.boundingBox())!;
-	const width = (await th("assignee").boundingBox())!.width;
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 	await page.mouse.down();
 	await page.mouse.move(box.x + 80, box.y + box.height / 2, { steps: 4 });
 	await page.mouse.up();
-	await expect.poll(async () => Math.round((await th("assignee").boundingBox())!.width)).toBeGreaterThan(width + 50);
+	await expect.poll(async () => (await widthsOf()).assignee).toBeGreaterThan(260);
+	const resized = await widthsOf();
+	expect({ ...resized, assignee: 0 }).toEqual({ ...start, assignee: 0 });
+	await edge.dblclick();
+	await expect.poll(async () => (await widthsOf()).assignee).toBeLessThan(200);
+	expect({ ...(await widthsOf()), assignee: 0 }).toEqual({ ...start, assignee: 0 });
 
-	// The column menu: freeze, wrap, format; and the row height.
+	// The column menu: freeze, wrap, format.
 	await menu("Status", "Freeze up to here");
 	await expect(th("status")).toHaveClass(/is-frozen-last/);
 	await menu("Name", "Wrap text");
@@ -257,20 +264,24 @@ test("columns are shown, hidden, moved, resized, frozen, wrapped and formatted, 
 	await dialog.getByRole("combobox", { name: "Show as" }).selectOption({ index: 1 });
 	await dialog.getByRole("button", { name: "Save" }).click();
 	await expect(page.locator('.ts-table td[data-col="due"]').first()).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
-	await page.getByRole("button", { name: "Row height" }).click();
-	await page.getByRole("menuitemradio", { name: "Compact rows" }).click();
+
+	// The View panel: row height.
+	await page.getByRole("button", { name: "View", exact: true }).click();
+	const options = page.getByRole("region", { name: "View" });
+	await options.getByRole("radio", { name: "Compact" }).click();
 	await expect(page.locator(".ts-table")).toHaveClass(/is-compact/);
+	await page.keyboard.press("Escape");
 
 	// All of it is kept (for this person) until Reset.
 	await page.waitForTimeout(700);
 	await page.reload();
-	await expect.poll(async () => (await heads()).slice(0, 3)).toEqual(["name", "priority", "status"]);
+	await expect.poll(async () => (await heads()).slice(0, 3)).toEqual(["name", "milestone", "status"]);
 	await expect(page.locator(".ts-table")).toHaveClass(/is-compact/);
 	await expect(th("status")).toHaveClass(/is-frozen-last/);
 	await page.getByRole("button", { name: "Reset" }).click();
 	await expect.poll(heads).toEqual(before);
 	await expect(page.locator(".ts-table")).not.toHaveClass(/is-compact/);
-	await expect(th("assignee")).not.toHaveAttribute("style", /width/);
+	await expect.poll(async () => (await widthsOf()).assignee).toBe(200);
 	expect(errors).toEqual([]);
 });
 
@@ -306,8 +317,8 @@ test("sorting has levels, grouping has collapsible headings, and columns have su
 	await expect(done).toHaveAttribute("aria-expanded", "false");
 	await expect(rows).toHaveCount(8);
 	await done.click();
-	await page.getByRole("button", { name: /^Group/ }).click();
-	await group.getByRole("checkbox", { name: /Headings say the column/ }).uncheck();
+	await page.getByRole("button", { name: "View", exact: true }).click();
+	await page.getByRole("region", { name: "View" }).getByRole("checkbox", { name: /Say the column/ }).uncheck();
 	await expect(page.getByRole("button", { name: /^done 3$/ })).toBeVisible();
 	await page.keyboard.press("Escape");
 
@@ -369,5 +380,31 @@ test("a view's own roll-up and formula columns are added, edited and removed", a
 	await page.getByRole("button", { name: "Open score column menu" }).click();
 	await page.getByRole("menuitem", { name: "Remove column" }).click();
 	await expect(page.locator('.ts-table thead th[data-col="open_score"]')).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
+test("columns keep their widths unless the view fills the window; the actions column stays narrow", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Projects");
+	await page.getByRole("button", { name: "Columns" }).click();
+	const panel = page.getByRole("region", { name: "Columns" });
+	for (const name of ["Description", "Team", "Start", "Due", "Parent project"]) await panel.getByRole("checkbox", { name, exact: true }).click();
+	await page.keyboard.press("Escape");
+
+	const table = page.locator(".ts-table");
+	const tableWidth = async () => Math.round((await table.boundingBox())!.width);
+	// Fixed: just the columns' widths (Name 240, Status 140, Owner 200, Priority 140) and the actions column's 36.
+	await expect.poll(tableWidth).toBe(240 + 140 + 200 + 140 + 36);
+	expect(Math.round((await page.locator(".ts-th-actions").boundingBox())!.width)).toBe(36);
+
+	// Filling the window: the columns stretch to the page's width, and back.
+	const room = await page.locator(".ts-type").evaluate((el) => el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) - parseFloat(getComputedStyle(el).paddingRight) - 2);
+	await page.getByRole("button", { name: "View", exact: true }).click();
+	const options = page.getByRole("region", { name: "View" });
+	await options.getByRole("radio", { name: /Fill the window/ }).check();
+	await expect.poll(tableWidth).toBe(Math.floor(room));
+	expect(Math.round((await page.locator(".ts-th-actions").boundingBox())!.width)).toBe(36);
+	await options.getByRole("radio", { name: /Fixed/ }).check();
+	await expect.poll(tableWidth).toBe(240 + 140 + 200 + 140 + 36);
 	expect(errors).toEqual([]);
 });

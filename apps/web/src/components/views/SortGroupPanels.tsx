@@ -128,12 +128,6 @@ export function GroupPanel({ def, columns, onDef }: { def: ViewDef; columns: Fil
 	const labelOf = (id: string) => columns.find((c) => c.col.id === id)?.col.label ?? id;
 	const set = (group: GroupBy[]) => onDef({ ...def, group });
 	const free = columns.find((c) => !levels.some((l) => l.by === c.col.id));
-	const flag = (key: "groupFieldNames" | "groupSummaries", on: boolean) => {
-		const next = { ...def };
-		if (on) delete next[key];
-		else next[key] = false;
-		onDef(next);
-	};
 	return (
 		<div className="ts-levels-panel">
 			{levels.length === 0 && <p className="ts-faint">Not grouped.</p>}
@@ -173,18 +167,7 @@ export function GroupPanel({ def, columns, onDef }: { def: ViewDef; columns: Fil
 					</button>
 				)}
 			</div>
-			{levels.length > 0 && (
-				<div className="ts-levels-options">
-					<label className="ts-check-row">
-						<input type="checkbox" checked={def.groupFieldNames !== false} onChange={(e) => flag("groupFieldNames", e.target.checked)} />
-						Headings say the column ("Status: done")
-					</label>
-					<label className="ts-check-row">
-						<input type="checkbox" checked={def.groupSummaries !== false} onChange={(e) => flag("groupSummaries", e.target.checked)} />
-						Headings show the column summaries
-					</label>
-				</div>
-			)}
+			{levels.length > 0 && <p className="ts-faint">What headings show is in the View options.</p>}
 		</div>
 	);
 }
