@@ -648,10 +648,6 @@ textarea {
 	color: var(--text-normal);
 }
 
-th.is-number .ts-th-btn {
-	justify-content: flex-end;
-}
-
 .ts-table td {
 	position: relative;
 	min-width: 120px;
@@ -736,10 +732,6 @@ th.is-number .ts-th-btn {
 	box-shadow: inset -2px 0 0 var(--interactive-accent);
 }
 
-.ts-table td.is-number {
-	text-align: right;
-}
-
 .ts-table td.is-editable {
 	cursor: text;
 }
@@ -820,10 +812,6 @@ textarea.ts-cell-input {
 	height: auto;
 	padding: var(--size-4-1) var(--size-4-2);
 	resize: vertical;
-}
-
-.ts-cell-input.is-number {
-	text-align: right;
 }
 
 .ts-cell-input[aria-invalid="true"] {
