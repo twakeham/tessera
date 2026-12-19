@@ -168,5 +168,10 @@ describe("column widths", () => {
 		const filled = columnWidths({ ...base, fill: [FILL_ALL] }, cols, 1080);
 		expect(filled.name + filled.due + filled.done).toBe(1080);
 		expect(filled.name).toBeGreaterThan(240);
+		// One column filling spare width: only it stretches.
+		const one = columnWidths({ ...base, fill: ["due"] }, cols, 1080);
+		expect(one).toEqual({ name: 240, due: 1080 - 240 - 150, done: 150 });
+		// No room to spare: everything keeps its width.
+		expect(columnWidths({ ...base, fill: ["due"] }, cols, 300)).toEqual({ name: 240, due: 150, done: 150 });
 	});
 });

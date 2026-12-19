@@ -102,11 +102,13 @@ export function defaultColumnWidth(col: Pick<ResolvedColumn, "id" | "kind" | "fi
 }
 
 /**
- * Each shown column's width: the view's, else its default; with "Fill the window" and room to spare
- * (`available`, less `extra` for fixed parts), stretched in proportion to fill it.
+ * Each shown column's width: the view's, else its default. Columns that fill spare width (the view's `fill` list,
+ * or all of them with "Fill the window") stretch, in proportion, to use what `available` leaves (less `extra` for
+ * fixed parts); the rest keep their widths.
  */
 export function columnWidths(def: ViewDef, cols: (Pick<ResolvedColumn, "id" | "kind" | "field"> & { def?: ColumnDef })[], available: number, extra = 0): Record<string, number> {
 	const base = cols.map((c) => ({ id: c.id, w: def.widths[c.id] ?? defaultColumnWidth(c) }));
-	if (!fillsWindow(def)) return Object.fromEntries(base.map((c) => [c.id, c.w]));
-	return fillWidths(base, base.map((c) => c.id), available, extra);
+	const fill = fillsWindow(def) ? base.map((c) => c.id) : def.fill.filter((id) => base.some((c) => c.id === id));
+	if (!fill.length) return Object.fromEntries(base.map((c) => [c.id, c.w]));
+	return fillWidths(base, fill, available, extra);
 }

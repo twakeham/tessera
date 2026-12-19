@@ -9,8 +9,9 @@ const DENSITIES: { value: ViewDef["density"]; label: string }[] = [
 	{ value: "comfortable", label: "Roomy" },
 ];
 
-export function ViewOptions({ def, onDef }: { def: ViewDef; onDef: (d: ViewDef) => void }) {
+export function ViewOptions({ def, labelOf, onDef }: { def: ViewDef; /** a column's label, by id */ labelOf: (id: string) => string | undefined; onDef: (d: ViewDef) => void }) {
 	const fill = fillsWindow(def);
+	const filling = def.fill.filter((id) => id !== FILL_ALL && labelOf(id));
 	const set = <K extends keyof ViewDef>(key: K, value: ViewDef[K] | undefined) => {
 		const next = { ...def };
 		if (value === undefined) delete next[key];
@@ -27,6 +28,16 @@ export function ViewOptions({ def, onDef }: { def: ViewDef; onDef: (d: ViewDef) 
 						Fixed <span className="ts-faint">· resizing a column changes only that column</span>
 					</span>
 				</label>
+				{!fill && filling.length > 0 && (
+					<p className="ts-view-option-note">
+						<span className="ts-faint">Filling spare width: </span>
+						{filling.map((id) => labelOf(id)).join(", ")}
+						<button type="button" className="ts-link-btn" onClick={() => onDef({ ...def, fill: [] })}>
+							Stop
+						</button>
+					</p>
+				)}
+				{!fill && filling.length === 0 && <p className="ts-view-option-note ts-faint">A column can fill spare width from its menu.</p>}
 				<label className="ts-check-row">
 					<input type="radio" name="ts-col-widths" checked={fill} onChange={() => onDef({ ...def, fill: [...def.fill.filter((x) => x !== FILL_ALL), FILL_ALL] })} />
 					<span>

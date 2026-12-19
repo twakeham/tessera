@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { cellFilter } from "@tessera/core/viewFilters";
-import { columnWidths, defaultColumnWidth, freezeUpTo, hideColumn, moveColumn, toggleIn } from "@tessera/core/viewColumns";
+import { columnWidths, defaultColumnWidth, fillsWindow, freezeUpTo, hideColumn, moveColumn, toggleIn } from "@tessera/core/viewColumns";
 import { summarize, summaryOptions } from "@tessera/core/summary";
 import { cellOf, cycleSort, formatKind, frozenCount, NAME_COLUMN, WRAP_LINES_DEFAULT, type Condition, type FilterGroup, type ResolvedColumn, type ResultGroup, type ResultRow, type ViewDef, type ViewResult } from "@tessera/core/views";
 import type { FieldProblem } from "@tessera/core/form";
@@ -261,6 +261,10 @@ export function RecordTable({
 		items.push({ label: wrapped ? "Don't wrap text" : "Wrap text", icon: wrapped ? "arrow-right-to-line" : "wrap-text", onSelect: () => onDef({ ...def, wrap: toggleIn(def.wrap, col.id, !wrapped) }) });
 		if (!name) items.push(frozenHere ? { label: "Unfreeze", icon: "lock-open", onSelect: () => onDef(freezeUpTo(def, result.columns[i - 1]?.id ?? null)) } : { label: "Freeze up to here", icon: "lock", onSelect: () => onDef(freezeUpTo(def, col.id)) });
 		items.push({ label: "Size to fit", icon: "move-horizontal", onSelect: () => fitColumn(col) });
+		if (!fillsWindow(def)) {
+			const fills = def.fill.includes(col.id);
+			items.push({ label: fills ? "Stop filling spare width" : "Fill spare width", icon: fills ? "minimize-2" : "maximize-2", onSelect: () => onDef({ ...def, fill: toggleIn(def.fill, col.id, !fills) }) });
+		}
 		if (!name) {
 			const at = def.columns.findIndex((c) => c.id === col.id);
 			const own = col.def.kind === "formula" || col.def.kind === "rollup";

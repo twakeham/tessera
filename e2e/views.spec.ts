@@ -267,7 +267,7 @@ test("columns are shown, hidden, moved, resized, frozen, wrapped and formatted, 
 
 	// The View panel: row height.
 	await page.getByRole("button", { name: "View", exact: true }).click();
-	const options = page.getByRole("region", { name: "View" });
+	const options = page.getByRole("region", { name: "View", exact: true });
 	await options.getByRole("radio", { name: "Compact" }).click();
 	await expect(page.locator(".ts-table")).toHaveClass(/is-compact/);
 	await page.keyboard.press("Escape");
@@ -318,7 +318,7 @@ test("sorting has levels, grouping has collapsible headings, and columns have su
 	await expect(rows).toHaveCount(8);
 	await done.click();
 	await page.getByRole("button", { name: "View", exact: true }).click();
-	await page.getByRole("region", { name: "View" }).getByRole("checkbox", { name: /Say the column/ }).uncheck();
+	await page.getByRole("region", { name: "View", exact: true }).getByRole("checkbox", { name: /Say the column/ }).uncheck();
 	await expect(page.getByRole("button", { name: /^done 3$/ })).toBeVisible();
 	await page.keyboard.press("Escape");
 
@@ -400,11 +400,26 @@ test("columns keep their widths unless the view fills the window; the actions co
 	// Filling the window: the columns stretch to the page's width, and back.
 	const room = await page.locator(".ts-type").evaluate((el) => el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) - parseFloat(getComputedStyle(el).paddingRight) - 2);
 	await page.getByRole("button", { name: "View", exact: true }).click();
-	const options = page.getByRole("region", { name: "View" });
+	const options = page.getByRole("region", { name: "View", exact: true });
 	await options.getByRole("radio", { name: /Fill the window/ }).check();
 	await expect.poll(tableWidth).toBe(Math.floor(room));
 	expect(Math.round((await page.locator(".ts-th-actions").boundingBox())!.width)).toBe(36);
-	await options.getByRole("radio", { name: /Fixed/ }).check();
+	await options.getByRole("radio", { name: /Fixed/ }).click();
+	await expect(options.getByRole("radio", { name: /Fixed/ })).toBeChecked();
+	await expect.poll(tableWidth).toBe(240 + 140 + 200 + 140 + 36);
+	await page.keyboard.press("Escape");
+
+	// One column filling the spare width: only it stretches.
+	await page.getByRole("button", { name: "Owner column menu" }).click();
+	await page.getByRole("menuitem", { name: "Fill spare width" }).click();
+	await expect.poll(tableWidth).toBe(Math.floor(room));
+	const widths = await page.locator(".ts-table thead th[data-col]").evaluateAll((ths) => Object.fromEntries(ths.map((t) => [t.getAttribute("data-col"), Math.round(t.getBoundingClientRect().width)])));
+	expect(widths).toEqual({ name: 240, status: 140, owner: Math.floor(room) - 240 - 140 - 140 - 36, priority: 140 });
+	await page.getByRole("button", { name: "View", exact: true }).click();
+	await expect(options).toContainText("Filling spare width: Owner");
+	await page.keyboard.press("Escape");
+	await page.getByRole("button", { name: "Owner column menu" }).click();
+	await page.getByRole("menuitem", { name: "Stop filling spare width" }).click();
 	await expect.poll(tableWidth).toBe(240 + 140 + 200 + 140 + 36);
 	expect(errors).toEqual([]);
 });

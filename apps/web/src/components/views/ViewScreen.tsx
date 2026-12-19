@@ -322,7 +322,7 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					/>
 				</FloatingPanel>
 				<FloatingPanel id="ts-view-options" label="View" icon="sliders-horizontal" open={panel === "view"} onToggle={(on) => setPanel(on ? "view" : null)}>
-					<ViewOptions def={state.def} onDef={state.change} />
+					<ViewOptions def={state.def} labelOf={(id) => result.known.get(id)?.label ?? result.columns.find((c) => c.id === id)?.label} onDef={state.change} />
 				</FloatingPanel>
 				{narrowed && (
 					<span className="ts-view-count" aria-live="polite">
