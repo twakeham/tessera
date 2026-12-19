@@ -4276,9 +4276,6 @@ select.ts-input.ts-ld-sample {
 	flex-direction: column;
 	align-items: flex-start;
 	gap: var(--size-4-1);
-	margin: 0;
-	padding: 0;
-	border: 0;
 }
 
 .ts-view-option + .ts-view-option {
@@ -4286,9 +4283,8 @@ select.ts-input.ts-ld-sample {
 	border-top: 1px solid var(--background-modifier-border);
 }
 
-.ts-view-option legend {
+.ts-view-option-title {
 	margin-bottom: var(--size-4-1);
-	padding: 0;
 	color: var(--text-faint);
 	font-size: var(--font-ui-smaller);
 	font-weight: var(--font-semibold);
@@ -4311,6 +4307,21 @@ select.ts-input.ts-ld-sample {
 	gap: var(--size-4-1);
 	margin: 0 0 0 22px;
 	font-size: var(--font-ui-smaller);
+}
+
+.ts-view-option-note.is-flush {
+	margin-left: 0;
+}
+
+.ts-view-option-wide {
+	align-self: stretch;
+}
+
+.ts-view-option-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-3);
+	margin: var(--size-4-1) 0;
 }
 
 /* The layout switch */
@@ -4552,7 +4563,10 @@ select.ts-input.ts-ld-sample {
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
-	max-height: 180px;
+	max-height: 196px;
+	padding: var(--size-4-1) var(--size-4-2);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
 	overflow: auto;
 }
 

@@ -5,6 +5,7 @@ import { type BoardDef, type ViewDef } from "@tessera/core/views";
 import { useMemo } from "react";
 import type { AppData } from "../../lib/records";
 import { Icon } from "../Icon";
+import { OptionGroup } from "./ViewOptions";
 
 const SIZES: { value: BoardDef["cardSize"]; label: string }[] = [
 	{ value: "small", label: "Small" },
@@ -28,10 +29,9 @@ export function BoardOptions({ def, shown, columns, data, onDef }: { def: ViewDe
 
 	return (
 		<div className="ts-view-options">
-			<fieldset className="ts-view-option">
-				<legend>Buckets</legend>
+			<OptionGroup title="Buckets">
 				{choices.length ? (
-					<select className="ts-input" aria-label="Buckets" value={current.buckets ?? ""} onChange={(e) => set({ buckets: e.target.value, order: {}, bucketOrder: undefined, collapsedBuckets: [], hiddenBuckets: [], limits: {} })}>
+					<select className="ts-input ts-view-option-wide" aria-label="Buckets" value={current.buckets ?? ""} onChange={(e) => set({ buckets: e.target.value, order: {}, bucketOrder: undefined, collapsedBuckets: [], hiddenBuckets: [], limits: {} })}>
 						{choices.map((c) => (
 							<option key={c.id} value={c.id}>
 								{c.label}
@@ -42,11 +42,10 @@ export function BoardOptions({ def, shown, columns, data, onDef }: { def: ViewDe
 				) : (
 					<p className="ts-faint">The view's types have no status, choice, yes/no or single-link field.</p>
 				)}
-				<p className="ts-view-option-note ts-faint">{lane ? `Swimlanes: ${lane}, the view's first grouping level.` : "Group the view to split the board into swimlanes."}</p>
-			</fieldset>
-			<fieldset className="ts-view-option">
-				<legend>Cards show</legend>
-				<div className="ts-board-fields">
+				<p className="ts-view-option-note is-flush ts-faint">{lane ? `Swimlanes: ${lane}, the view's first grouping level.` : "Group the view to split the board into swimlanes."}</p>
+			</OptionGroup>
+			<OptionGroup title="Cards show">
+				<div className="ts-board-fields ts-view-option-wide" role="group" aria-label="Fields on cards">
 					{columns
 						.filter((c) => c.col.id !== "name")
 						.map((c) => (
@@ -65,12 +64,15 @@ export function BoardOptions({ def, shown, columns, data, onDef }: { def: ViewDe
 						<Icon name="rotate-ccw" size={14} /> The table's first columns
 					</button>
 				)}
-				<div className="ts-segmented" role="radiogroup" aria-label="Card size">
-					{SIZES.map((s) => (
-						<button key={s.label} type="button" role="radio" aria-checked={board.cardSize === s.value} className={board.cardSize === s.value ? "is-on" : undefined} onClick={() => set({ cardSize: s.value })}>
-							{s.label}
-						</button>
-					))}
+				<div className="ts-view-option-row">
+					<span>Size</span>
+					<div className="ts-segmented" role="radiogroup" aria-label="Card size">
+						{SIZES.map((s) => (
+							<button key={s.label} type="button" role="radio" aria-checked={board.cardSize === s.value} className={board.cardSize === s.value ? "is-on" : undefined} onClick={() => set({ cardSize: s.value })}>
+								{s.label}
+							</button>
+						))}
+					</div>
 				</div>
 				<label className="ts-check-row">
 					<input type="checkbox" checked={!!board.cardLabels} onChange={(e) => set({ cardLabels: e.target.checked || undefined })} />
@@ -80,9 +82,8 @@ export function BoardOptions({ def, shown, columns, data, onDef }: { def: ViewDe
 					<input type="checkbox" checked={!!board.cardSubtitle} onChange={(e) => set({ cardSubtitle: e.target.checked || undefined })} />
 					Subtitles
 				</label>
-			</fieldset>
-			<fieldset className="ts-view-option">
-				<legend>Buckets shown</legend>
+			</OptionGroup>
+			<OptionGroup title="Buckets shown">
 				<label className="ts-check-row">
 					<input type="checkbox" checked={!!board.hideEmpty} onChange={(e) => set({ hideEmpty: e.target.checked || undefined })} />
 					Hide empty buckets
@@ -99,7 +100,7 @@ export function BoardOptions({ def, shown, columns, data, onDef }: { def: ViewDe
 						))}
 					</ul>
 				)}
-			</fieldset>
+			</OptionGroup>
 		</div>
 	);
 }

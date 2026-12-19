@@ -1,6 +1,7 @@
 /** The View panel: how the view's table looks (column widths, row height, wrapped lines, group headings). */
 import { FILL_ALL, fillsWindow } from "@tessera/core/viewColumns";
 import { WRAP_LINES_DEFAULT, type ViewDef } from "@tessera/core/views";
+import { useId, type ReactNode } from "react";
 import { Icon } from "../Icon";
 
 const DENSITIES: { value: ViewDef["density"]; label: string }[] = [
@@ -20,8 +21,7 @@ export function ViewOptions({ def, labelOf, onDef }: { def: ViewDef; /** a colum
 	};
 	return (
 		<div className="ts-view-options">
-			<fieldset className="ts-view-option">
-				<legend>Column widths</legend>
+			<OptionGroup title="Column widths">
 				<label className="ts-check-row">
 					<input type="radio" name="ts-col-widths" checked={!fill} onChange={() => onDef({ ...def, fill: def.fill.filter((x) => x !== FILL_ALL) })} />
 					<span>
@@ -47,9 +47,8 @@ export function ViewOptions({ def, labelOf, onDef }: { def: ViewDef; /** a colum
 				<button type="button" className="ts-btn is-small" disabled={!Object.keys(def.widths).length} onClick={() => onDef({ ...def, widths: {} })}>
 					<Icon name="rotate-ccw" size={14} /> Reset all widths
 				</button>
-			</fieldset>
-			<fieldset className="ts-view-option">
-				<legend>Row height</legend>
+			</OptionGroup>
+			<OptionGroup title="Row height">
 				<div className="ts-segmented" role="radiogroup" aria-label="Row height">
 					{DENSITIES.map((d) => (
 						<button key={d.label} type="button" role="radio" aria-checked={def.density === d.value} className={def.density === d.value ? "is-on" : undefined} onClick={() => set("density", d.value)}>
@@ -57,9 +56,8 @@ export function ViewOptions({ def, labelOf, onDef }: { def: ViewDef; /** a colum
 						</button>
 					))}
 				</div>
-			</fieldset>
-			<fieldset className="ts-view-option">
-				<legend>Wrapped text</legend>
+			</OptionGroup>
+			<OptionGroup title="Wrapped text">
 				<label className="ts-inline">
 					Shows up to
 					<input
@@ -76,9 +74,8 @@ export function ViewOptions({ def, labelOf, onDef }: { def: ViewDef; /** a colum
 					/>
 					lines <span className="ts-faint">(0: all)</span>
 				</label>
-			</fieldset>
-			<fieldset className="ts-view-option">
-				<legend>Group headings</legend>
+			</OptionGroup>
+			<OptionGroup title="Group headings">
 				<label className="ts-check-row">
 					<input type="checkbox" checked={def.groupFieldNames !== false} onChange={(e) => set("groupFieldNames", e.target.checked ? undefined : false)} />
 					Say the column ("Status: done")
@@ -87,7 +84,20 @@ export function ViewOptions({ def, labelOf, onDef }: { def: ViewDef; /** a colum
 					<input type="checkbox" checked={def.groupSummaries !== false} onChange={(e) => set("groupSummaries", e.target.checked ? undefined : false)} />
 					Show the column summaries
 				</label>
-			</fieldset>
+			</OptionGroup>
+		</div>
+	);
+}
+
+/** A titled group of options in a View panel. */
+export function OptionGroup({ title, children }: { title: string; children: ReactNode }) {
+	const id = useId();
+	return (
+		<div className="ts-view-option" role="group" aria-labelledby={id}>
+			<div id={id} className="ts-view-option-title">
+				{title}
+			</div>
+			{children}
 		</div>
 	);
 }
