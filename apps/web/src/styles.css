@@ -4452,6 +4452,11 @@ select.ts-input.ts-ld-sample {
 	border-color: var(--background-modifier-border-hover);
 }
 
+.ts-card:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 1px;
+}
+
 .ts-card.is-dragging {
 	opacity: 0.35;
 }
@@ -4471,13 +4476,7 @@ select.ts-input.ts-ld-sample {
 	min-width: 0;
 	color: var(--text-normal);
 	font-weight: var(--font-medium);
-	text-decoration: none;
 	overflow-wrap: anywhere;
-}
-
-.ts-card-title:hover {
-	color: var(--text-accent);
-	text-decoration: underline;
 }
 
 .ts-card-menu {
@@ -4523,25 +4522,10 @@ select.ts-input.ts-ld-sample {
 	flex: 1;
 	min-width: 0;
 	margin: 0;
-	padding: 1px 4px;
-	border-radius: var(--radius-s);
 	font-size: var(--font-ui-small);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.ts-card-field.is-editable dd {
-	cursor: text;
-}
-
-.ts-card-field.is-editable dd:hover {
-	background: var(--background-modifier-hover);
-}
-
-.ts-card-field.is-editing dd {
-	overflow: visible;
-	white-space: normal;
 }
 
 .ts-card-drop {
@@ -4585,4 +4569,33 @@ select.ts-input.ts-ld-sample {
 	display: flex;
 	align-items: center;
 	gap: var(--size-4-2);
+}
+
+/* A record in a dialog (from a board card): its page, a little tighter, with Open as a page and Close. */
+.ts-dialog.ts-record-dialog {
+	width: min(960px, calc(100vw - 32px));
+	max-height: calc(100vh - 48px);
+	padding: var(--size-4-4) var(--size-4-6) var(--size-4-6);
+}
+
+.ts-record.is-dialog {
+	max-width: none;
+	padding: 0;
+}
+
+.ts-record.is-dialog .ts-record-body {
+	grid-template-columns: minmax(0, 1fr) 240px;
+	gap: var(--size-4-6);
+}
+
+@media (max-width: 760px) {
+	.ts-record.is-dialog .ts-record-body {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.ts-record-dialog-btns {
+	display: flex;
+	gap: var(--size-4-1);
+	margin-left: auto;
 }

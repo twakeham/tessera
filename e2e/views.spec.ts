@@ -461,7 +461,43 @@ test("the board: cards are dragged between buckets and within one, or moved from
 	await page.getByRole("button", { name: "Actions for Draft the reporting KPIs" }).click();
 	await page.getByRole("menuitem", { name: "Move to review" }).click();
 	await expect.poll(() => cards("review")).toContain("Draft the reporting KPIs");
+	// Dragging doesn't open the card's record.
+	await expect(page.getByRole("dialog")).toHaveCount(0);
 
+	expect(errors).toEqual([]);
+});
+
+test("clicking a board card opens its record in a dialog, edited there or opened as a page", async ({ page }) => {
+	const errors = watchErrors(page);
+	const { bucket, cards } = await openBoard(page);
+	const card = bucket("todo").getByRole("article", { name: "Write the launch FAQ" });
+	// The card's fields are shown, not edited.
+	await expect(card.getByRole("button", { name: /:/ })).toHaveCount(0);
+	await card.locator(".ts-card-field").last().click();
+	const dialog = page.getByRole("dialog", { name: "Write the launch FAQ" });
+	await expect(dialog).toBeVisible();
+	await dialog.getByRole("button", { name: /^Estimate \(h\):/ }).click();
+	await dialog.getByRole("textbox", { name: "Estimate (h)" }).fill("6");
+	await dialog.getByRole("textbox", { name: "Estimate (h)" }).press("Enter");
+	await expect(dialog.getByRole("button", { name: "Estimate (h): 6" })).toBeVisible();
+	await dialog.getByRole("heading", { level: 2, name: "Write the launch FAQ" }).getByRole("button").click();
+	await dialog.getByRole("textbox", { name: "Name" }).fill("Write the launch notes");
+	// Escape leaves the name as it was, and the dialog open; the next closes it.
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeVisible();
+	await dialog.getByRole("heading", { level: 2, name: "Write the launch FAQ" }).getByRole("button").click();
+	await dialog.getByRole("textbox", { name: "Name" }).fill("Write the launch notes");
+	await dialog.getByRole("textbox", { name: "Name" }).press("Enter");
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+	await expect.poll(() => cards("todo")).toContain("Write the launch notes");
+
+	// Open as a page.
+	await bucket("todo").getByRole("article", { name: "Write the launch notes" }).click();
+	await page.getByRole("dialog", { name: "Write the launch notes" }).getByRole("button", { name: "Open as a page" }).click();
+	await expect(page).toHaveURL(/\/r\/rec_/);
+	await expect(page.getByRole("heading", { level: 1, name: "Write the launch notes" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Estimate (h): 6" })).toBeVisible();
 	expect(errors).toEqual([]);
 });
 

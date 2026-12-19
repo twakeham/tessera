@@ -3,19 +3,18 @@
  * Cards are dragged (mouse, pen or touch) or moved from their menu between buckets, which changes the value; within
  * a bucket they keep a manual order unless the view is sorted.
  */
-import { Link } from "@tanstack/react-router";
 import { BUCKET_NONE, BUCKET_PAGE, bucketColumn, bucketKeyOf, bucketsOf, bucketStep, boardOf, cardFieldIds, cardWidth, moveBucketOrder, orderRows, type Bucket } from "@tessera/core/board";
 import { canMoveCard, valueOfKey, withCardMoved, writeKeyOf } from "@tessera/core/boardMoves";
 import { choiceColor, statusColorAmong } from "@tessera/core/colors";
 import { sourceTypes, type BoardDef, type ResolvedColumn, type ResultGroup, type ResultRow, type ViewDef, type ViewResult } from "@tessera/core/views";
 import type { EntityTypeDef } from "@tessera/core/types";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { changeOf, useRecordActions, type AppData, type NewValues, type RecordChanges } from "../../lib/records";
 import { Icon } from "../Icon";
 import { Modal } from "../Modal";
 import { usePopupMenu, type PopupItem } from "../PopupMenu";
-import { CellEditor } from "../table/CellEditor";
-import { CellView, editTarget, Pill } from "../table/CellView";
+import { RecordDialog } from "../record/RecordDialog";
+import { CellView, Pill } from "../table/CellView";
 
 const merge = (a: RecordChanges, b: RecordChanges): RecordChanges => ({ ...a, ...b, ...(a.fields || b.fields ? { fields: { ...a.fields, ...b.fields } } : {}) });
 
@@ -63,7 +62,8 @@ export function BoardView({
 	const fields = useMemo(() => cardFieldIds(def).map((id) => result.known.get(id)).filter((c): c is ResolvedColumn => !!c), [def, result]);
 	const swimCol = board.swimlanes ? (result.known.get(board.swimlanes.by) ?? null) : null;
 	const [more, setMore] = useState<ReadonlySet<string>>(new Set());
-	const [editing, setEditing] = useState<{ row: string; col: string } | null>(null);
+	const [opened, setOpened] = useState<string | null>(null);
+	const closeOpened = useCallback(() => setOpened(null), []);
 	const [limitFor, setLimitFor] = useState<Bucket | null>(null);
 	const [collapsedLanes, setCollapsedLanes] = useState<ReadonlySet<string>>(new Set());
 
@@ -165,7 +165,7 @@ export function BoardView({
 		};
 	});
 	const startDrag = (e: ReactPointerEvent, r: ResultRow, key: string, lane: string) => {
-		if (e.button !== 0 || (e.target as HTMLElement).closest("button, input, select, textarea, .ts-card-field.is-editable, .is-editing")) return;
+		if (e.button !== 0 || (e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
 		pending.current = { id: r.row.path, name: r.row.name, fromKey: key, fromLane: lane, x: e.clientX, y: e.clientY, rect: e.currentTarget.getBoundingClientRect(), pointer: e.pointerId };
 		scroller.current = e.currentTarget.closest(".ts-app-main");
 	};
@@ -259,24 +259,26 @@ export function BoardView({
 				data-card={r.row.path}
 				className={`ts-card${dragging ? " is-dragging" : ""}${outsideIds.has(r.row.path) ? " is-outside" : ""}`}
 				aria-label={r.row.name}
+				tabIndex={0}
 				onPointerDown={(e) => startDrag(e, r, key, lane)}
+				onClick={(e) => {
+					if (justDragged.current || (e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+					setOpened(r.row.path);
+				}}
+				onKeyDown={(e) => {
+					if (e.target !== e.currentTarget) return;
+					if (e.key === "Enter" || e.key === " ") {
+						e.preventDefault();
+						setOpened(r.row.path);
+					}
+				}}
 				onContextMenu={(e) => {
 					e.preventDefault();
 					cardMenu({ x: e.clientX, y: e.clientY }, r, key, lane);
 				}}
 			>
 				<header className="ts-card-head">
-					<Link
-						to="/a/$app/r/$id"
-						params={{ app: data.app.id, id: r.row.path }}
-						className="ts-card-title"
-						draggable={false}
-						onClick={(e) => {
-							if (justDragged.current) e.preventDefault();
-						}}
-					>
-						{r.row.name}
-					</Link>
+					<span className="ts-card-title">{r.row.name}</span>
 					<button
 						type="button"
 						className="ts-icon-btn ts-card-menu"
@@ -293,34 +295,13 @@ export function BoardView({
 				{fields.length > 0 && (
 					<dl className="ts-card-fields">
 						{fields.map((f) => {
-							const target = editTarget(f, r.row);
-							const isEditing = editing?.row === r.row.path && editing.col === f.id;
-							const toggle = target?.field?.kind === "boolean" ? (on: boolean) => write(r.row.path, changeOf(target.key, on)) : undefined;
-							const editable = !!target && !toggle;
 							const cell = r.cells[f.id];
-							if (!isEditing && !board.cardLabels && !cell?.text && cell?.value !== true && !editable) return null;
+							const filled = !!cell?.text || cell?.value === true || cell?.value === false;
+							if (!filled && !board.cardLabels) return null;
 							return (
-								<div key={f.id} className={`ts-card-field${isEditing ? " is-editing" : ""}${editable ? " is-editable" : ""}`} data-col={f.id}>
+								<div key={f.id} className="ts-card-field" data-col={f.id}>
 									{board.cardLabels && <dt>{f.label}</dt>}
-									<dd
-										tabIndex={editable && !isEditing ? 0 : undefined}
-										aria-label={editable && !isEditing ? `${f.label}: ${cell?.text || "empty"}` : undefined}
-										onClick={() => editable && !isEditing && setEditing({ row: r.row.path, col: f.id })}
-										onKeyDown={(e) => {
-											if (editable && !isEditing && (e.key === "Enter" || e.key === "F2")) {
-												e.preventDefault();
-												setEditing({ row: r.row.path, col: f.id });
-											}
-										}}
-									>
-										{isEditing && target ? (
-											<CellEditor target={target} row={r.row} data={data} label={f.label} onWrite={(k, v) => write(r.row.path, changeOf(k, v))} onClose={() => setEditing(null)} />
-										) : cell?.text || cell?.value === true || cell?.value === false ? (
-											<CellView col={f} cell={cell} row={r.row} ctx={data.ctx} onToggle={toggle} />
-										) : (
-											<span className="ts-faint">{board.cardLabels || editable ? "—" : ""}</span>
-										)}
-									</dd>
+									<dd>{filled ? <CellView col={f} cell={cell} row={r.row} ctx={data.ctx} /> : <span className="ts-faint">—</span>}</dd>
 								</div>
 							);
 						})}
@@ -432,6 +413,7 @@ export function BoardView({
 				</div>
 			)}
 			{popup.menu}
+			{opened && <RecordDialog id={opened} data={data} onClose={closeOpened} />}
 			{limitFor && (
 				<LimitDialog
 					name={bucketTitle(limitFor)}
