@@ -85,6 +85,7 @@ export function RecordTable({
 	onDef,
 	onFilter,
 	onFilterBy,
+	onEditColumn,
 	onTouched,
 	newType,
 	prefill,
@@ -98,6 +99,8 @@ export function RecordTable({
 	onFilter?: (item: Condition | FilterGroup) => void;
 	/** "Filter by this…": a condition on the column, to finish in the filter */
 	onFilterBy?: (col: ResolvedColumn) => void;
+	/** change one of the view's own (formula or roll-up) columns */
+	onEditColumn?: (id: string) => void;
 	/** a record was made or changed here */
 	onTouched?: (id: string) => void;
 	newType?: EntityTypeDef;
@@ -229,6 +232,8 @@ export function RecordTable({
 		if (def.widths[col.id]) items.push({ label: "Size to fit", icon: "move-horizontal", onSelect: () => onDef(withoutWidth(def, col.id)) });
 		if (!name) {
 			const at = def.columns.findIndex((c) => c.id === col.id);
+			const own = col.def.kind === "formula" || col.def.kind === "rollup";
+			if (own && onEditColumn) items.push("separator", { label: "Edit column…", icon: "pencil", onSelect: () => onEditColumn(col.id) });
 			items.push(
 				"separator",
 				{ label: "Move left", icon: "arrow-left", disabled: at <= 1, onSelect: () => moveBy(col.id, -1) },

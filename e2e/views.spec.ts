@@ -324,3 +324,50 @@ test("sorting has levels, grouping has collapsible headings, and columns have su
 	await expect(page.getByRole("button", { name: /^High \d+$/ }).first()).toBeVisible();
 	expect(errors).toEqual([]);
 });
+
+test("a view's own roll-up and formula columns are added, edited and removed", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Projects");
+	const cell = (name: string, col: string) => page.locator(".ts-table tbody tr", { has: page.locator('td[data-col="name"]', { hasText: name }) }).locator(`td[data-col="${col}"]`);
+
+	// A roll-up: tasks linking here that aren't done.
+	await page.getByRole("button", { name: "Columns" }).click();
+	await page.getByRole("button", { name: "Roll-up column" }).click();
+	const rollup = page.getByRole("dialog", { name: "New roll-up column" });
+	await rollup.getByRole("textbox", { name: "Label" }).fill("Open tasks");
+	await rollup.getByRole("combobox", { name: "Roll up from" }).selectOption("in:task.project");
+	await rollup.getByRole("button", { name: "Add condition" }).click();
+	await rollup.getByRole("combobox", { name: "Condition 1: field" }).selectOption({ label: "Status" });
+	await rollup.getByRole("combobox", { name: "Condition 1: test" }).selectOption({ label: "is none of" });
+	await rollup.getByRole("group", { name: "Condition 1: value" }).getByRole("button", { name: "done" }).click();
+	await expect(rollup.getByRole("table", { name: "Preview" })).toContainText("Customer Portal");
+	await rollup.getByRole("button", { name: "Add column" }).click();
+	await expect(cell("Customer Portal", "open_tasks")).toHaveText("5");
+
+	// A formula using it.
+	await page.getByRole("button", { name: "Columns" }).click();
+	await page.getByRole("button", { name: "Formula column" }).click();
+	const formula = page.getByRole("dialog", { name: "New formula column" });
+	await formula.getByRole("textbox", { name: "Label" }).fill("Open score");
+	await formula.getByRole("textbox", { name: "Formula" }).fill("[Open tasks] * 10");
+	await expect(formula.getByText("Gives a number.")).toBeVisible();
+	await formula.getByRole("button", { name: "Add column" }).click();
+	await expect(cell("Customer Portal", "open_score")).toHaveText("50");
+
+	// Edited from its column's menu, and kept after a reload.
+	await page.getByRole("button", { name: "Open score column menu" }).click();
+	await page.getByRole("menuitem", { name: "Edit column…" }).click();
+	const edit = page.getByRole("dialog", { name: "Edit formula column" });
+	await edit.getByRole("textbox", { name: "Formula" }).fill("[Open tasks] * 100");
+	await edit.getByRole("button", { name: "Save" }).click();
+	await expect(cell("Customer Portal", "open_score")).toHaveText("500");
+	await page.waitForTimeout(700);
+	await page.reload();
+	await expect(cell("Customer Portal", "open_score")).toHaveText("500");
+
+	// Removed from its menu.
+	await page.getByRole("button", { name: "Open score column menu" }).click();
+	await page.getByRole("menuitem", { name: "Remove column" }).click();
+	await expect(page.locator('.ts-table thead th[data-col="open_score"]')).toHaveCount(0);
+	expect(errors).toEqual([]);
+});

@@ -9,7 +9,8 @@ import type { AppDesign } from "@tessera/core/appDesign";
 import type { EntityTypeDef } from "@tessera/core/types";
 import { statusesFor, storedFields } from "@tessera/core/types";
 import { addToFilter, blankCondition, conditionCount, viewFilterColumns } from "@tessera/core/viewFilters";
-import { emptyView, ignoredConditions, NEEDS_VALUE, prefillFromFilters, runView, sourceTypes, VIEW_KIND_ICON, type FilterGroup, type ViewDef } from "@tessera/core/views";
+import { putColumn } from "@tessera/core/viewColumns";
+import { emptyView, ignoredConditions, NEEDS_VALUE, prefillFromFilters, runView, sourceTypes, VIEW_KIND_ICON, type ColumnDef, type FilterGroup, type ViewDef } from "@tessera/core/views";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useDraft, useEditing } from "../../lib/draft";
 import { useAppData, useRecordActions, type NewValues } from "../../lib/records";
@@ -20,6 +21,7 @@ import { CreateDialog } from "../record/CreateDialog";
 import { RecordTable } from "../table/RecordTable";
 import { useToast } from "../Toasts";
 import { useDismiss } from "../useDismiss";
+import { CalcColumnDialog } from "./CalcColumnDialog";
 import { ColumnsPanel } from "./ColumnsPanel";
 import { FilterEditor } from "./FilterEditor";
 import { GroupPanel, SortPanel } from "./SortGroupPanels";
@@ -80,6 +82,12 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 	const filterOpen = panel === "filter";
 	const setFilterOpen = (on: boolean | ((o: boolean) => boolean)) => setPanel((p) => ((typeof on === "function" ? on(p === "filter") : on) ? "filter" : p === "filter" ? null : p));
 	const [focusNew, setFocusNew] = useState(false);
+	/** the formula or roll-up column being made or changed */
+	const [calc, setCalc] = useState<{ kind: "formula" | "rollup"; column?: Extract<ColumnDef, { kind: "formula" | "rollup" }> } | null>(null);
+	const editCalc = (id: string) => {
+		const col = vdef?.columns.find((c) => c.id === id);
+		if (col && (col.kind === "formula" || col.kind === "rollup")) setCalc({ kind: col.kind, column: col });
+	};
 
 	if (error) return <p className="ts-error ts-pad">{error.message}</p>;
 	if (!data || !def) return null;
@@ -298,7 +306,19 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					<GroupPanel def={state.def} columns={filterColumns} onDef={state.change} />
 				</FloatingPanel>
 				<FloatingPanel id="ts-columns-panel" label="Columns" icon="columns-3" open={panel === "columns"} onToggle={(on) => setPanel(on ? "columns" : null)}>
-					<ColumnsPanel def={state.def} ctx={lookup} onDef={state.change} />
+					<ColumnsPanel
+						def={state.def}
+						ctx={lookup}
+						onDef={state.change}
+						onCalc={(kind) => {
+							setPanel(null);
+							setCalc({ kind });
+						}}
+						onEdit={(id) => {
+							setPanel(null);
+							editCalc(id);
+						}}
+					/>
 				</FloatingPanel>
 				<Menu label="Row height" className="ts-icon-btn ts-view-density" button={<Icon name={state.def.density === "compact" ? "rows-4" : state.def.density === "comfortable" ? "rows-2" : "rows-3"} size={16} />}>
 					{(close) =>
@@ -370,6 +390,7 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 				data={data}
 				onDef={state.change}
 				onFilter={(item) => setFilters(addToFilter(state.def.filters, item))}
+				onEditColumn={editCalc}
 				onFilterBy={(col) => {
 					setFilters(addToFilter(state.def.filters, blankCondition(col)));
 					setFilterOpen(true);
@@ -379,6 +400,16 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 				newType={newTypes.length === 1 ? newTypes[0] : undefined}
 				prefill={newTypes.length === 1 ? prefillFor(newTypes[0]) : undefined}
 			/>
+			{calc && (
+				<CalcColumnDialog
+					kind={calc.kind}
+					column={calc.column}
+					def={state.def}
+					data={data}
+					onClose={() => setCalc(null)}
+					onSave={(col) => state.change(putColumn(state.def, col))}
+				/>
+			)}
 			{creating && (
 				<CreateDialog
 					type={creating}

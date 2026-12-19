@@ -380,8 +380,8 @@ export function RelationPane({ env }: { env: FieldEnv }) {
 	);
 }
 
-const RESULT_TEXT: Record<string, string> = { number: "a number", date: "a date", bool: "true or false", multi: "a list", links: "links", text: "text", choice: "text" };
-const AGG_TEXT: Record<RollupAgg, string> = {
+export const RESULT_TEXT: Record<string, string> = { number: "a number", date: "a date", bool: "true or false", multi: "a list", links: "links", text: "text", choice: "text" };
+export const AGG_TEXT: Record<RollupAgg, string> = {
 	count: "Count",
 	list: "Names",
 	unique: "Unique values of a field",
@@ -585,7 +585,7 @@ function previewText(cell: Cell, col: ResolvedColumn, ctx: Parameters<typeof for
 	return formatCell(cell, col, undefined, ctx).text;
 }
 
-const GIVES: Record<FType, string> = { number: "a number", text: "text", bool: "true or false", date: "a date", list: "a list", links: "links", any: "a value" };
+export const GIVES: Record<FType, string> = { number: "a number", text: "text", bool: "true or false", date: "a date", list: "a list", links: "links", any: "a value" };
 
 // ---------------------------------------------------------------- display
 

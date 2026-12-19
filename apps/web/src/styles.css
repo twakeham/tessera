@@ -4228,3 +4228,24 @@ select.ts-input.ts-ld-sample {
 	padding-top: var(--size-4-2);
 	border-top: 1px solid var(--background-modifier-border);
 }
+
+/* A view's own formula and roll-up columns */
+
+.ts-dialog.ts-calc-dialog {
+	width: min(680px, calc(100vw - 32px));
+	max-height: min(820px, calc(100vh - 48px));
+	overflow: auto;
+}
+
+.ts-calc-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3);
+	margin: var(--size-4-3) 0;
+}
+
+.ts-columns-calc {
+	margin-top: var(--size-4-2);
+	padding-top: var(--size-4-2);
+	border-top: 1px solid var(--background-modifier-border);
+}

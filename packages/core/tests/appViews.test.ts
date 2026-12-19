@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { deleteType, designChanges, designIssues, renameGroupKey, renameTypeKey, type AppDefinition, type AppDesign } from "../src/model/appDesign";
 import { applyTweaks, fitTweaks, freeViewName, readAppViews, tweaksBetween, typeViews, viewPlace, type AppView } from "../src/model/appViews";
 import type { EntityTypeDef, FieldDef, GroupDef } from "../src/model/types";
-import { hiddenColumns, hideColumn, moveColumn } from "../src/model/viewColumns";
+import { hiddenColumns, hideColumn, moveColumn, ownColumnId, putColumn } from "../src/model/viewColumns";
 import { columnFromId, emptyView, fieldColumn, NAME_COLUMN, type ViewDef } from "../src/model/views";
 
 const f = (key: string, label: string, kind: FieldDef["kind"], extra: Partial<FieldDef> = {}): FieldDef => ({ key, label, kind, ...extra });
@@ -134,5 +134,23 @@ describe("a view's columns", () => {
 		expect(groups[0].cols.map((c) => c.label)).toEqual(["Project"]);
 		expect(groups[1].cols.map((c) => c.def.id)).toContain("created");
 		expect(groups[1].cols.map((c) => c.def.id)).not.toContain("aliases");
+	});
+});
+
+describe("a view's own columns", () => {
+	const base: ViewDef = { ...emptyView(["task"]), columns: [NAME_COLUMN, { kind: "formula", id: "late", formula: "1", label: "Late" }] };
+
+	it("get ids from their labels that clash with nothing the view has or could show", () => {
+		expect(ownColumnId("Late", base, ctx)).toBe("late_2");
+		expect(ownColumnId("Due", base, ctx)).toBe("due_2");
+		expect(ownColumnId("Status", base, ctx)).toBe("status_2");
+		expect(ownColumnId("Days left", base, ctx)).toBe("days_left");
+	});
+
+	it("are put in place of the one with their id, or added at the end", () => {
+		const changed = putColumn(base, { kind: "formula", id: "late", formula: "2", label: "Late" });
+		expect(changed.columns.map((c) => c.id)).toEqual(["name", "late"]);
+		expect(changed.columns[1]).toMatchObject({ formula: "2" });
+		expect(putColumn(base, { kind: "formula", id: "more", formula: "3" }).columns.map((c) => c.id)).toEqual(["name", "late", "more"]);
 	});
 });

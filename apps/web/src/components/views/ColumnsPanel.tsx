@@ -9,7 +9,7 @@ import { Icon } from "../Icon";
 
 const DRAG = "application/x-tessera-column";
 
-export function ColumnsPanel({ def, ctx, onDef }: { def: ViewDef; ctx: Pick<ViewContext, "types" | "groups">; onDef: (d: ViewDef) => void }) {
+export function ColumnsPanel({ def, ctx, onDef, onCalc, onEdit }: { def: ViewDef; ctx: Pick<ViewContext, "types" | "groups">; onDef: (d: ViewDef) => void; /** add a formula or roll-up column */ onCalc?: (kind: "formula" | "rollup") => void; /** change one of the view's own columns */ onEdit?: (id: string) => void }) {
 	const [query, setQuery] = useState("");
 	const [over, setOver] = useState<{ id: string; after: boolean } | null>(null);
 	const q = query.trim().toLowerCase();
@@ -78,8 +78,13 @@ export function ColumnsPanel({ def, ctx, onDef }: { def: ViewDef; ctx: Pick<View
 							<label className="ts-check-row">
 								<input type="checkbox" checked disabled={name} onChange={() => onDef(hideColumn(def, c.id))} />
 								<span>{c.label}</span>
-								{c.own && <span className="ts-faint"> · this view's own: unticking removes it</span>}
+								{c.own && <span className="ts-faint"> · this view's own</span>}
 							</label>
+							{c.own && onEdit && (
+								<button type="button" className="ts-icon-btn" aria-label={`Edit ${c.label}`} title="Edit" onClick={() => onEdit(c.id)}>
+									<Icon name="pencil" size={13} />
+								</button>
+							)}
 						</li>
 					);
 				})}
@@ -105,6 +110,16 @@ export function ColumnsPanel({ def, ctx, onDef }: { def: ViewDef; ctx: Pick<View
 				);
 			})}
 			{q && !shown.some((c) => matches(c.label)) && !hidden.some((g) => g.cols.some((c) => matches(c.label))) && <p className="ts-faint">No columns match.</p>}
+			{onCalc && (
+				<div className="ts-filter-foot ts-columns-calc">
+					<button type="button" className="ts-btn is-small" onClick={() => onCalc("formula")}>
+						<Icon name="function-square" size={14} /> Formula column
+					</button>
+					<button type="button" className="ts-btn is-small" onClick={() => onCalc("rollup")}>
+						<Icon name="sigma" size={14} /> Roll-up column
+					</button>
+				</div>
+			)}
 		</div>
 	);
 }

@@ -2,6 +2,8 @@
  * Changing a view's columns: which are shown and in what order (Name always first), and what else could be.
  * Freezing follows: hiding the frozen column freezes up to the one before it.
  */
+import { uniqueKey } from "./typeEditing";
+import { toKey } from "./types";
 import { availableColumns, NAME_COLUMN, resolveColumn, type ColumnDef, type ViewContext, type ViewDef } from "./views";
 
 /** The view with a column moved to `index` among its columns (Name stays first). */
@@ -59,4 +61,16 @@ export function hiddenColumns(def: ViewDef, ctx: Pick<ViewContext, "types" | "gr
 		{ group: "Record", cols: list(a.builtins) },
 		{ group: "Links to here", cols: list(a.incoming) },
 	].filter((g) => g.cols.length > 0);
+}
+
+/** An id for a view's own new column, made from its label and unique among the view's columns (and the types' fields). */
+export function ownColumnId(label: string, def: ViewDef, ctx: Pick<ViewContext, "types" | "groups">): string {
+	const taken = new Set([...def.columns.map((c) => c.id), ...availableColumns(def, ctx).fields.map((c) => c.id), "name", "status", "type", "tags", "created", "modified"]);
+	return uniqueKey(toKey(label) || "column", taken);
+}
+
+/** The view with a column put in: in place of the one with its id, or added at the end. */
+export function putColumn(def: ViewDef, col: ColumnDef): ViewDef {
+	const at = def.columns.findIndex((c) => c.id === col.id);
+	return { ...def, columns: at < 0 ? [...def.columns, col] : def.columns.map((c, i) => (i === at ? col : c)) };
 }
