@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { deleteType, designChanges, designIssues, renameGroupKey, renameTypeKey, type AppDefinition, type AppDesign } from "../src/model/appDesign";
 import { applyTweaks, fitTweaks, freeViewName, readAppViews, tweaksBetween, typeViews, viewPlace, type AppView } from "../src/model/appViews";
 import type { EntityTypeDef, FieldDef, GroupDef } from "../src/model/types";
+import { hiddenColumns, hideColumn, moveColumn } from "../src/model/viewColumns";
 import { columnFromId, emptyView, fieldColumn, NAME_COLUMN, type ViewDef } from "../src/model/views";
 
 const f = (key: string, label: string, kind: FieldDef["kind"], extra: Partial<FieldDef> = {}): FieldDef => ({ key, label, kind, ...extra });
@@ -105,5 +106,33 @@ describe("views in the design", () => {
 		expect(after.views.map((v) => v.id)).toEqual(["both"]);
 		expect(after.views[0].def.types).toEqual(["project"]);
 		expect(after.views[0].def).not.toHaveProperty("place");
+	});
+});
+
+describe("a view's columns", () => {
+	const base: ViewDef = { ...emptyView(["task"]), columns: [NAME_COLUMN, fieldColumn("due"), fieldColumn("project"), columnFromId("status")], wrap: ["project"], freeze: "project" };
+	const ids = (d: ViewDef) => d.columns.map((c) => c.id);
+
+	it("move, keeping Name first", () => {
+		expect(ids(moveColumn(base, "status", 0))).toEqual(["name", "status", "due", "project"]);
+		expect(ids(moveColumn(base, "due", 9))).toEqual(["name", "project", "status", "due"]);
+		expect(moveColumn(base, "name", 2)).toBe(base);
+	});
+
+	it("hide with what only they used, the freeze moving back to the column before", () => {
+		const d = hideColumn(base, "project");
+		expect(ids(d)).toEqual(["name", "due", "status"]);
+		expect(d.wrap).toEqual([]);
+		expect(d.freeze).toBe("due");
+		expect(hideColumn(d, "due")).not.toHaveProperty("freeze");
+		expect(hideColumn(base, "name")).toBe(base);
+	});
+
+	it("list what else could be shown, under headings", () => {
+		const groups = hiddenColumns({ ...base, columns: [NAME_COLUMN, fieldColumn("due")] }, ctx);
+		expect(groups.map((g) => g.group)).toEqual(["Fields", "Record"]);
+		expect(groups[0].cols.map((c) => c.label)).toEqual(["Project"]);
+		expect(groups[1].cols.map((c) => c.def.id)).toContain("created");
+		expect(groups[1].cols.map((c) => c.def.id)).not.toContain("aliases");
 	});
 });

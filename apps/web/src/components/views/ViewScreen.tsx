@@ -10,7 +10,7 @@ import type { EntityTypeDef } from "@tessera/core/types";
 import { statusesFor, storedFields } from "@tessera/core/types";
 import { addToFilter, blankCondition, conditionCount, viewFilterColumns } from "@tessera/core/viewFilters";
 import { emptyView, ignoredConditions, NEEDS_VALUE, prefillFromFilters, runView, sourceTypes, VIEW_KIND_ICON, type FilterGroup, type ViewDef } from "@tessera/core/views";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useDraft, useEditing } from "../../lib/draft";
 import { useAppData, useRecordActions, type NewValues } from "../../lib/records";
 import { findView, tabsOf, useMyViews, useViewState, type ShownView } from "../../lib/views";
@@ -19,6 +19,8 @@ import { Menu } from "../Menu";
 import { CreateDialog } from "../record/CreateDialog";
 import { RecordTable } from "../table/RecordTable";
 import { useToast } from "../Toasts";
+import { useDismiss } from "../useDismiss";
+import { ColumnsPanel } from "./ColumnsPanel";
 import { FilterEditor } from "./FilterEditor";
 import { ViewNameDialog, ViewShowsDialog } from "./ViewDialogs";
 
@@ -73,8 +75,12 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 		return missing.length ? runView({ ...vdef, filters: { mode: "all", items: [] }, group: [], only: missing }, data.rows, data.ctx, search).rows : [];
 	}, [result, vdef, data, kept, search]);
 	const filterColumns = useMemo(() => (vdef ? viewFilterColumns(vdef, lookup) : []), [vdef, lookup]);
-	const [filterOpen, setFilterOpen] = useState(false);
+	const [panel, setPanel] = useState<"filter" | "columns" | null>(null);
+	const filterOpen = panel === "filter";
+	const setFilterOpen = (on: boolean | ((o: boolean) => boolean)) => setPanel((p) => ((typeof on === "function" ? on(p === "filter") : on) ? "filter" : p === "filter" ? null : p));
 	const [focusNew, setFocusNew] = useState(false);
+	const columnsRef = useRef<HTMLDivElement>(null);
+	useDismiss(columnsRef, () => setPanel((p) => (p === "columns" ? null : p)));
 
 	if (error) return <p className="ts-error ts-pad">{error.message}</p>;
 	if (!data || !def) return null;
@@ -286,6 +292,46 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					Filter{conditions > 0 && <span className="ts-btn-count">{conditions}</span>}
 					{broken.length > 0 && <Icon name="triangle-alert" size={13} className="ts-warn-icon" />}
 				</button>
+				<div className="ts-menu-wrap" ref={columnsRef}>
+					<button type="button" className={`ts-btn${panel === "columns" ? " is-active" : ""}`} aria-expanded={panel === "columns"} aria-controls="ts-columns-panel" onClick={() => setPanel((p) => (p === "columns" ? null : "columns"))}>
+						<Icon name="columns-3" size={14} />
+						Columns
+					</button>
+					{panel === "columns" && (
+						<section
+							id="ts-columns-panel"
+							className="ts-columns-panel"
+							aria-label="Columns"
+							onKeyDown={(e) => {
+								if (e.key === "Escape") setPanel(null);
+							}}
+						>
+							<ColumnsPanel def={state.def} ctx={lookup} onDef={state.change} />
+						</section>
+					)}
+				</div>
+				<Menu label="Row height" className="ts-icon-btn ts-view-density" button={<Icon name={state.def.density === "compact" ? "rows-4" : state.def.density === "comfortable" ? "rows-2" : "rows-3"} size={16} />}>
+					{(close) =>
+						(["compact", undefined, "comfortable"] as const).map((d) => (
+							<button
+								key={d ?? "normal"}
+								type="button"
+								role="menuitemradio"
+								aria-checked={state.def.density === d}
+								className="ts-menu-item"
+								onClick={() => {
+									close();
+									const next = { ...state.def, density: d };
+									if (!d) delete next.density;
+									state.change(next);
+								}}
+							>
+								<Icon name={state.def.density === d ? "check" : "dot"} className={state.def.density === d ? undefined : "is-blank"} />
+								<span>{d === "compact" ? "Compact rows" : d === "comfortable" ? "Roomy rows" : "Normal rows"}</span>
+							</button>
+						))
+					}
+				</Menu>
 				{narrowed && (
 					<span className="ts-view-count" aria-live="polite">
 						{result.rows.length} of {result.total}

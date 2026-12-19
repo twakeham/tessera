@@ -1,15 +1,74 @@
 import { Link } from "@tanstack/react-router";
 import { cellFilter } from "@tessera/core/viewFilters";
-import { cycleSort, flattenGroups, type Condition, type FilterGroup, type ResolvedColumn, type ResultRow, type ViewDef, type ViewResult } from "@tessera/core/views";
+import { freezeUpTo, hideColumn, moveColumn, toggleIn } from "@tessera/core/viewColumns";
+import { cellOf, cycleSort, flattenGroups, formatKind, frozenCount, NAME_COLUMN, WRAP_LINES_DEFAULT, type Condition, type FilterGroup, type ResolvedColumn, type ResultRow, type ViewDef, type ViewResult } from "@tessera/core/views";
 import type { FieldProblem } from "@tessera/core/form";
 import type { EntityTypeDef } from "@tessera/core/types";
-import { Fragment, useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { changeOf, useRecordActions, type AppData, type NewValues } from "../../lib/records";
 import { Icon } from "../Icon";
 import { Menu } from "../Menu";
-import { usePopupMenu } from "../PopupMenu";
+import { usePopupMenu, type PopupItem } from "../PopupMenu";
+import { FormatDialog } from "../views/FormatDialog";
 import { CellEditor } from "./CellEditor";
 import { CellView, editTarget } from "./CellView";
+
+const COLUMN_DRAG = "application/x-tessera-table-column";
+
+/** The view without a column's width: it sizes to its content again. */
+const withoutWidth = (def: ViewDef, id: string): ViewDef => {
+	const widths = { ...def.widths };
+	delete widths[id];
+	return { ...def, widths };
+};
+
+/**
+ * A header's right edge: drag (or ←/→) to resize, double-click to size to the content. `onResize` follows the
+ * drag (null: cancelled with Escape); `onDone` gives the width to keep.
+ */
+function ResizeHandle({ label, width, onResize, onDone, onFit }: { label: string; width: () => number; onResize: (w: number | null) => void; onDone: (w: number) => void; onFit: () => void }) {
+	const drag = useRef<{ x: number; w: number; now: number } | null>(null);
+	return (
+		<span
+			role="separator"
+			aria-orientation="vertical"
+			aria-label={`Resize ${label}`}
+			tabIndex={0}
+			className="ts-th-resize"
+			title="Drag to resize, double-click to fit"
+			onPointerDown={(e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				e.currentTarget.setPointerCapture(e.pointerId);
+				const w = Math.round(width());
+				drag.current = { x: e.clientX, w, now: w };
+			}}
+			onPointerMove={(e) => {
+				const d = drag.current;
+				if (!d) return;
+				d.now = Math.max(60, Math.round(d.w + e.clientX - d.x));
+				onResize(d.now);
+			}}
+			onPointerUp={() => {
+				const d = drag.current;
+				drag.current = null;
+				if (d && d.now !== d.w) onDone(d.now);
+				else onResize(null);
+			}}
+			onDoubleClick={onFit}
+			onClick={(e) => e.stopPropagation()}
+			onKeyDown={(e) => {
+				if (e.key === "Escape" && drag.current) {
+					drag.current = null;
+					onResize(null);
+				} else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+					e.preventDefault();
+					onDone(Math.max(60, Math.round(width()) + (e.key === "ArrowLeft" ? -10 : 10)));
+				}
+			}}
+		/>
+	);
+}
 
 /**
  * A view's records as a table: its columns, sorting and grouping, edited in place. `result` is the view run (filtered
@@ -80,16 +139,72 @@ export function RecordTable({
 	const sortOf = (id: string) => sort.find((s) => s.by === id)?.dir;
 	const setSort = (id: string, dir: "asc" | "desc") => onDef({ ...def, sort: [{ by: id, dir }, ...sort.filter((s) => s.by !== id)] });
 
-	const columnMenu = (col: ResolvedColumn, at: { x: number; y: number }) =>
-		popup.open(
-			at,
-			[
-				{ label: "Sort ascending", icon: "arrow-up", onSelect: () => setSort(col.id, "asc") },
-				{ label: "Sort descending", icon: "arrow-down", onSelect: () => setSort(col.id, "desc") },
-				...(onFilterBy && !col.invalid ? ["separator" as const, { label: "Filter by this…", icon: "filter", onSelect: () => onFilterBy(col) }] : []),
-			],
-			`${col.label} column`,
-		);
+	// Widths: the view's (or the one being dragged to); unset columns size to their content.
+	const [resizing, setResizing] = useState<{ id: string; w: number } | null>(null);
+	const widthOf = (id: string) => (resizing?.id === id ? resizing.w : def.widths[id]);
+	const sized = (id: string): CSSProperties | undefined => {
+		const w = widthOf(id);
+		return w ? ({ width: w, minWidth: w, maxWidth: w, "--ts-w": `${w}px` } as CSSProperties) : undefined;
+	};
+	// Frozen columns (Name always) stay put when scrolling sideways: each sticks where the ones before it end.
+	const frozen = Math.max(1, frozenCount(def, result.columns));
+	const headRow = useRef<HTMLTableRowElement>(null);
+	const [lefts, setLefts] = useState<number[]>([0]);
+	useLayoutEffect(() => {
+		const cells = [...(headRow.current?.children ?? [])] as HTMLElement[];
+		const next = [0];
+		for (let i = 1; i < frozen; i++) next.push(next[i - 1] + (cells[i - 1]?.getBoundingClientRect().width ?? 0));
+		setLefts((old) => (old.length === next.length && old.every((x, i) => x === next[i]) ? old : next));
+	});
+	const frozenAt = (i: number): { className: string; style?: CSSProperties } =>
+		i < frozen ? { className: `is-frozen${i === frozen - 1 ? " is-frozen-last" : ""}`, style: { left: lefts[i] ?? 0 } } : { className: "" };
+	const wrapLines = def.wrapLines ?? WRAP_LINES_DEFAULT;
+
+	const [formatting, setFormatting] = useState<ResolvedColumn | null>(null);
+	/** A value of the column, unformatted, to preview formats with. */
+	const sampleOf = (col: ResolvedColumn) => {
+		for (const r of result.rows) {
+			const c = cellOf(r.row, col, data.ctx);
+			if (c.value !== null && c.value !== undefined && c.value !== "") return c;
+		}
+		return undefined;
+	};
+	const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
+	const moveBy = (id: string, by: number) => onDef(moveColumn(def, id, def.columns.findIndex((c) => c.id === id) + by));
+	const dropColumn = (target: string, after: boolean, dragged: string) => {
+		const from = def.columns.findIndex((c) => c.id === dragged);
+		let to = def.columns.findIndex((c) => c.id === target) + (after ? 1 : 0);
+		if (from < 0 || to < 0 || dragged === target) return;
+		if (from < to) to--;
+		onDef(moveColumn(def, dragged, to));
+	};
+
+	const columnMenu = (col: ResolvedColumn, at: { x: number; y: number }) => {
+		const i = result.columns.findIndex((c) => c.id === col.id);
+		const name = col.id === NAME_COLUMN.id;
+		const wrapped = def.wrap.includes(col.id);
+		const frozenHere = i === frozen - 1 && i > 0;
+		const items: PopupItem[] = [
+			{ label: "Sort ascending", icon: "arrow-up", onSelect: () => setSort(col.id, "asc") },
+			{ label: "Sort descending", icon: "arrow-down", onSelect: () => setSort(col.id, "desc") },
+		];
+		if (onFilterBy && !col.invalid) items.push("separator", { label: "Filter by this…", icon: "filter", onSelect: () => onFilterBy(col) });
+		items.push("separator");
+		if (formatKind(col)) items.push({ label: "Format…", icon: "hash", onSelect: () => setFormatting(col) });
+		items.push({ label: wrapped ? "Don't wrap text" : "Wrap text", icon: wrapped ? "arrow-right-to-line" : "wrap-text", onSelect: () => onDef({ ...def, wrap: toggleIn(def.wrap, col.id, !wrapped) }) });
+		if (!name) items.push(frozenHere ? { label: "Unfreeze", icon: "lock-open", onSelect: () => onDef(freezeUpTo(def, result.columns[i - 1]?.id ?? null)) } : { label: "Freeze up to here", icon: "lock", onSelect: () => onDef(freezeUpTo(def, col.id)) });
+		if (def.widths[col.id]) items.push({ label: "Size to fit", icon: "move-horizontal", onSelect: () => onDef(withoutWidth(def, col.id)) });
+		if (!name) {
+			const at = def.columns.findIndex((c) => c.id === col.id);
+			items.push(
+				"separator",
+				{ label: "Move left", icon: "arrow-left", disabled: at <= 1, onSelect: () => moveBy(col.id, -1) },
+				{ label: "Move right", icon: "arrow-right", disabled: at >= def.columns.length - 1, onSelect: () => moveBy(col.id, 1) },
+				{ label: col.def.kind === "formula" || col.def.kind === "rollup" ? "Remove column" : "Hide column", icon: "eye-off", onSelect: () => onDef(hideColumn(def, col.id)) },
+			);
+		}
+		popup.open(at, items, `${col.label} column`);
+	};
 	const cellMenu = (e: MouseEvent, col: ResolvedColumn, r: ResultRow) => {
 		if (!onFilter) return;
 		const show = cellFilter(col, r.cells[col.id], false);
@@ -110,18 +225,21 @@ export function RecordTable({
 		const { row, cells } = r;
 		return (
 			<tr key={row.path} data-id={row.path} className={isOutside ? "is-outside" : undefined}>
-				{result.columns.map((col) => {
+				{result.columns.map((col, ci) => {
 					const target = editTarget(col, row);
 					const isEditing = editing?.row === row.path && editing.col === col.id;
 					const issues = target ? (problems.get(row.path)?.get(target.key) ?? []) : [];
 					const toggle = target?.field?.kind === "boolean" ? (on: boolean) => write(row.path, target.key, on) : undefined;
 					const editable = !!target && !toggle;
 					const open = () => editable && setEditing({ row: row.path, col: col.id });
+					const fz = frozenAt(ci);
+					const wrapped = def.wrap.includes(col.id);
 					return (
 						<td
 							key={col.id}
 							data-col={col.id}
-							className={[col.id === "name" ? "is-name" : "", col.kind === "number" ? "is-number" : "", editable ? "is-editable" : "", isEditing ? "is-editing" : "", issues.some((p) => p.severity === "error") ? "has-error" : issues.length ? "has-warning" : ""].filter(Boolean).join(" ")}
+							style={{ ...sized(col.id), ...fz.style }}
+							className={[fz.className, col.id === "name" ? "is-name" : "", col.kind === "number" ? "is-number" : "", editable ? "is-editable" : "", isEditing ? "is-editing" : "", issues.some((p) => p.severity === "error") ? "has-error" : issues.length ? "has-warning" : ""].filter(Boolean).join(" ")}
 							tabIndex={editable && !isEditing ? 0 : undefined}
 							aria-label={editable && !isEditing ? `${col.label}: ${cells[col.id]?.text || "empty"}` : undefined}
 							onClick={isEditing ? undefined : open}
@@ -136,7 +254,9 @@ export function RecordTable({
 							{isEditing && target ? (
 								<CellEditor target={target} row={row} data={data} label={col.label} onWrite={(key, v) => write(row.path, key, v)} onClose={() => setEditing(null)} />
 							) : (
-								<CellView col={col} cell={cells[col.id]} row={row} ctx={data.ctx} onToggle={toggle} />
+								<div className={`ts-cell-body${wrapped ? " is-wrap" : ""}`} style={wrapped && wrapLines ? ({ "--ts-wrap-lines": wrapLines } as CSSProperties) : undefined}>
+									<CellView col={col} cell={cells[col.id]} row={row} ctx={data.ctx} onToggle={toggle} />
+								</div>
 							)}
 							{col.id === "name" && !isEditing && (
 								<Link to="/a/$app/r/$id" params={{ app: data.app.id, id: row.path }} className="ts-open" aria-label={`Open ${row.name}`} title="Open" onClick={(e) => e.stopPropagation()}>
@@ -177,24 +297,55 @@ export function RecordTable({
 	const width = result.columns.length + 1;
 	return (
 		<div className="ts-table-wrap">
-			<table className="ts-table">
+			<table className={`ts-table${def.density ? ` is-${def.density}` : ""}`}>
 				<thead>
-					<tr>
-						{result.columns.map((col) => {
+					<tr ref={headRow}>
+						{result.columns.map((col, ci) => {
 							const dir = sortOf(col.id);
+							const fz = frozenAt(ci);
+							const name = col.id === NAME_COLUMN.id;
 							return (
 								<th
 									key={col.id}
 									scope="col"
+									data-col={col.id}
+									aria-label={col.label}
 									aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined}
-									className={col.kind === "number" ? "is-number" : undefined}
+									style={{ ...sized(col.id), ...fz.style }}
+									className={[fz.className, col.kind === "number" ? "is-number" : "", dropAt?.id === col.id ? (dropAt.after ? "is-drop-after" : "is-drop-before") : ""].filter(Boolean).join(" ") || undefined}
 									onContextMenu={(e) => {
 										e.preventDefault();
 										columnMenu(col, { x: e.clientX, y: e.clientY });
 									}}
+									onDragOver={(e) => {
+										if (!e.dataTransfer.types.includes(COLUMN_DRAG)) return;
+										e.preventDefault();
+										const r = e.currentTarget.getBoundingClientRect();
+										const after = name || e.clientX > r.left + r.width / 2;
+										if (dropAt?.id !== col.id || dropAt.after !== after) setDropAt({ id: col.id, after });
+									}}
+									onDragLeave={() => setDropAt(null)}
+									onDrop={(e) => {
+										e.preventDefault();
+										const dragged = e.dataTransfer.getData(COLUMN_DRAG);
+										const after = name || (dropAt?.after ?? false);
+										setDropAt(null);
+										if (dragged) dropColumn(col.id, after, dragged);
+									}}
 								>
 									<div className="ts-th">
-										<button type="button" className="ts-th-btn" title={col.hint ?? "Sort (Shift: add a level)"} onClick={(e) => onDef({ ...def, sort: cycleSort(sort, col.id, e.shiftKey) })}>
+										<button
+											type="button"
+											className="ts-th-btn"
+											title={col.hint ?? (name ? "Sort (Shift: add a level)" : "Sort (Shift: add a level). Drag to move.")}
+											draggable={!name}
+											onDragStart={(e) => {
+												e.dataTransfer.setData(COLUMN_DRAG, col.id);
+												e.dataTransfer.effectAllowed = "move";
+											}}
+											onDragEnd={() => setDropAt(null)}
+											onClick={(e) => onDef({ ...def, sort: cycleSort(sort, col.id, e.shiftKey) })}
+										>
 											<span>{col.label}</span>
 											{dir && <Icon name={dir === "asc" ? "arrow-up" : "arrow-down"} size={12} />}
 										</button>
@@ -211,6 +362,16 @@ export function RecordTable({
 											<Icon name="chevron-down" size={12} />
 										</button>
 									</div>
+									<ResizeHandle
+										label={col.label}
+										width={() => (headRow.current?.children[ci] as HTMLElement | undefined)?.getBoundingClientRect().width ?? 120}
+										onResize={(w) => setResizing(w === null ? null : { id: col.id, w })}
+										onDone={(w) => {
+											setResizing(null);
+											onDef({ ...def, widths: { ...def.widths, [col.id]: w } });
+										}}
+										onFit={() => onDef(withoutWidth(def, col.id))}
+									/>
 								</th>
 							);
 						})}
@@ -270,6 +431,21 @@ export function RecordTable({
 			</table>
 			{result.rows.length === 0 && outside.length === 0 && <p className="ts-faint ts-table-empty">{result.total ? "No records match." : "No records yet."}</p>}
 			{popup.menu}
+			{formatting && (
+				<FormatDialog
+					col={formatting}
+					format={def.formats[formatting.id]}
+					sample={sampleOf(formatting)}
+					ctx={data.ctx}
+					onClose={() => setFormatting(null)}
+					onSave={(f) => {
+						const formats = { ...def.formats };
+						if (f === undefined) delete formats[formatting.id];
+						else formats[formatting.id] = f;
+						onDef({ ...def, formats });
+					}}
+				/>
+			)}
 		</div>
 	);
 }

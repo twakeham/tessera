@@ -31,19 +31,23 @@ function PopupMenu({ x, y, items, label, onClose }: { x: number; y: number; item
 		setPos({ left: Math.max(4, Math.min(x, window.innerWidth - r.width - 4)), top: Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) });
 		ref.current?.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus();
 	}, [x, y]);
+	const opened = useRef(performance.now());
 	useEffect(() => {
 		const down = (e: MouseEvent) => {
 			if (!ref.current?.contains(e.target as Node)) onClose(false);
 		};
+		// Scrolling elsewhere closes it, but not the scroll that brought what was clicked into view.
 		const scroll = (e: Event) => {
-			if (!ref.current?.contains(e.target as Node)) onClose(false);
+			if (performance.now() - opened.current > 200 && !ref.current?.contains(e.target as Node)) onClose(false);
 		};
+		const resize = () => onClose(false);
 		document.addEventListener("mousedown", down);
 		window.addEventListener("scroll", scroll, true);
-		window.addEventListener("resize", () => onClose(false), { once: true });
+		window.addEventListener("resize", resize);
 		return () => {
 			document.removeEventListener("mousedown", down);
 			window.removeEventListener("scroll", scroll, true);
+			window.removeEventListener("resize", resize);
 		};
 	}, [onClose]);
 	const onKey = (e: React.KeyboardEvent) => {

@@ -204,3 +204,72 @@ test("a roll-up's Only include is built like a filter", async ({ page }) => {
 	await expect(done("Portal mobile app")).toHaveText("0");
 	expect(errors).toEqual([]);
 });
+
+test("columns are shown, hidden, moved, resized, frozen, wrapped and formatted, and kept as tweaks", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Tasks");
+	const heads = () => page.locator(".ts-table thead th[data-col]").evaluateAll((ths) => ths.map((th) => th.getAttribute("data-col")));
+	const before = await heads();
+	const th = (id: string) => page.locator(`.ts-table thead th[data-col="${id}"]`);
+	const menu = async (label: string, item: string) => {
+		await page.getByRole("button", { name: `${label} column menu` }).click();
+		await page.getByRole("menuitem", { name: item }).click();
+	};
+
+	// The Columns panel: untick to hide, tick to add, Alt+arrows to move.
+	await page.getByRole("button", { name: "Columns" }).click();
+	const panel = page.getByRole("region", { name: "Columns" });
+	await panel.getByRole("checkbox", { name: "Estimate (h)" }).click();
+	await panel.getByRole("checkbox", { name: "Created" }).click();
+	await expect(panel.getByRole("list", { name: "Shown columns" }).getByRole("checkbox", { name: "Created" })).toBeChecked();
+	await panel.getByRole("button", { name: "Move Due (Alt+arrow keys)" }).press("Alt+ArrowUp");
+	const due = before.indexOf("due");
+	const expected = before.filter((id) => id !== "estimate");
+	const at = expected.indexOf("due");
+	expected.splice(at, 1);
+	expected.splice(at - 1, 0, "due");
+	await expect.poll(heads).toEqual([...expected, "created"]);
+	expect(due).toBeGreaterThan(1);
+	await page.keyboard.press("Escape");
+	await expect(panel).toBeHidden();
+
+	// A header dragged onto another's left half goes before it.
+	await page.getByRole("button", { name: "Priority", exact: true }).dragTo(th("status"), { targetPosition: { x: 4, y: 10 } });
+	await expect.poll(async () => (await heads()).slice(0, 3)).toEqual(["name", "priority", "status"]);
+
+	// Resizing: drag the edge; double-click fits it to the content again.
+	const edge = page.getByRole("separator", { name: "Resize Assignee" });
+	const box = (await edge.boundingBox())!;
+	const width = (await th("assignee").boundingBox())!.width;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(box.x + 80, box.y + box.height / 2, { steps: 4 });
+	await page.mouse.up();
+	await expect.poll(async () => Math.round((await th("assignee").boundingBox())!.width)).toBeGreaterThan(width + 50);
+
+	// The column menu: freeze, wrap, format; and the row height.
+	await menu("Status", "Freeze up to here");
+	await expect(th("status")).toHaveClass(/is-frozen-last/);
+	await menu("Name", "Wrap text");
+	await expect(page.locator('.ts-table td[data-col="name"] .ts-cell-body.is-wrap').first()).toBeVisible();
+	await menu("Due", "Format…");
+	const dialog = page.getByRole("dialog", { name: "Format Due" });
+	await dialog.getByRole("combobox", { name: "Show as" }).selectOption({ index: 1 });
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(page.locator('.ts-table td[data-col="due"]').first()).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
+	await page.getByRole("button", { name: "Row height" }).click();
+	await page.getByRole("menuitemradio", { name: "Compact rows" }).click();
+	await expect(page.locator(".ts-table")).toHaveClass(/is-compact/);
+
+	// All of it is kept (for this person) until Reset.
+	await page.waitForTimeout(700);
+	await page.reload();
+	await expect.poll(async () => (await heads()).slice(0, 3)).toEqual(["name", "priority", "status"]);
+	await expect(page.locator(".ts-table")).toHaveClass(/is-compact/);
+	await expect(th("status")).toHaveClass(/is-frozen-last/);
+	await page.getByRole("button", { name: "Reset" }).click();
+	await expect.poll(heads).toEqual(before);
+	await expect(page.locator(".ts-table")).not.toHaveClass(/is-compact/);
+	await expect(th("assignee")).not.toHaveAttribute("style", /width/);
+	expect(errors).toEqual([]);
+});
