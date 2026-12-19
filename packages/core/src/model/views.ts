@@ -1011,7 +1011,7 @@ export function filterText(g: FilterGroup, columns: Map<string, ResolvedColumn>)
 		asArray(v)
 			.map((x) => String(x))
 			.filter((x) => x !== "")
-			.map((x) => (x === THIS_NOTE ? "this note" : col?.kind === "links" ? basename(x) : x))
+			.map((x) => (x === THIS_NOTE ? "this record" : col?.kind === "links" ? basename(x) : x))
 			.join(", ");
 	return g.items
 		.map((i) => {
@@ -1037,7 +1037,8 @@ export function rollupWhereText(r: RollupDef, sources: EntityTypeDef[], ctx: Pic
 /** The roll-up filter's conditions that are ignored, and why (the linked types' columns). */
 export function rollupIgnored(r: RollupDef, sources: EntityTypeDef[], ctx: Pick<ViewContext, "types" | "groups" | "dates" | "today">): { cond: Condition; issue: string }[] {
 	if (!r.where) return [];
-	return ignoredConditions(r.where, whereColumns(r.where, rollupLinkedTypes(r, sources, ctx.types), ctx), ctx);
+	// "This record" is always there: the record the roll-up is on.
+	return ignoredConditions(thisRecord(r.where, "{record}"), whereColumns(r.where, rollupLinkedTypes(r, sources, ctx.types), ctx), ctx);
 }
 
 /** The columns a filter uses, resolved against the linked types. */
@@ -1532,11 +1533,17 @@ function linkedRows(row: ViewRow, via: string, ctx: ViewContext): { rows: ViewRo
 	return { rows, count: sources.length };
 }
 
+/** A roll-up's filter with "this record" (`THIS_NOTE`) as the record the roll-up is on. */
+function thisRecord(where: FilterGroup, path: string): FilterGroup {
+	return { ...where, items: where.items.map((i) => (isGroup(i) ? thisRecord(i, path) : thisNoteCondition(i, path))) };
+}
+
 function rollupCell(row: ViewRow, r: RollupDef, ctx: ViewContext): Cell {
 	const linked = linkedRows(row, r.via, ctx);
 	// Filtered: only linked notes that exist and match (links to missing notes can't be checked).
-	const rows = r.where && isFiltered(r) ? linked.rows.filter((x) => passesWhere(x, r.where!, ctx)) : linked.rows;
-	const count = r.where && isFiltered(r) ? rows.length : linked.count;
+	const where = r.where && isFiltered(r) ? thisRecord(r.where, row.path) : null;
+	const rows = where ? linked.rows.filter((x) => passesWhere(x, where, ctx)) : linked.rows;
+	const count = where ? rows.length : linked.count;
 	// A choice field with values counts as its numbers (sum, average, min, max).
 	const numbers = () =>
 		rows

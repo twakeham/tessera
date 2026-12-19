@@ -60,12 +60,27 @@ export function listedViews(def: AppDefinition, mine: AppView[], group: string |
 	return [...appViewsOf(def).filter(here).map((v) => shown(v, "app")), ...mine.filter(here).map((v) => shown(v, "mine"))];
 }
 
-/** Waiting saves, by "<app>|<what>", so quick changes are sent once. */
+/** Waiting saves, by "<app>|<what>", so quick changes are sent once (and at once if the page is closed). */
 const timers = new Map<string, number>();
+const waiting = new Map<string, () => Promise<unknown>>();
 const later = (key: string, run: () => Promise<unknown>) => {
 	window.clearTimeout(timers.get(key));
-	timers.set(key, window.setTimeout(() => void run(), 500));
+	waiting.set(key, run);
+	timers.set(
+		key,
+		window.setTimeout(() => {
+			waiting.delete(key);
+			void run();
+		}, 500),
+	);
 };
+window.addEventListener("pagehide", () => {
+	for (const [key, run] of waiting) {
+		window.clearTimeout(timers.get(key));
+		void run();
+	}
+	waiting.clear();
+});
 
 /** This person's own views of an app and their tweaks, with ways to change them. */
 export function useMyViews(appId: string) {
@@ -101,7 +116,7 @@ export function useMyViews(appId: string) {
 					return { ...m, tweaks: next };
 				});
 				later(`${appId}|t|${viewId}`, () =>
-					api(`/api/apps/${appId}/my-views/tweaks/${encodeURIComponent(viewId)}`, { method: "PUT", json: { tweaks: current().tweaks[viewId] ?? {} } }).catch(fail),
+					api(`/api/apps/${appId}/my-views/tweaks/${encodeURIComponent(viewId)}`, { method: "PUT", keepalive: true, json: { tweaks: current().tweaks[viewId] ?? {} } }).catch(fail),
 				);
 			},
 			create,
@@ -110,12 +125,13 @@ export function useMyViews(appId: string) {
 				set((m) => ({ ...m, views: m.views.map((v) => (v.id === id ? withPatch(v, patch) : v)) }));
 				later(`${appId}|v|${id}`, async () => {
 					const v = current().views.find((x) => x.id === id);
-					if (v) await api(`/api/apps/${appId}/my-views/${id}`, { method: "PATCH", json: { name: v.name, icon: v.icon ?? null, def: v.def } }).catch(fail);
+					if (v) await api(`/api/apps/${appId}/my-views/${id}`, { method: "PATCH", keepalive: true, json: { name: v.name, icon: v.icon ?? null, def: v.def } }).catch(fail);
 				});
 			},
 			/** Delete one of their views, with Undo (which makes it again). */
 			async remove(v: AppView) {
 				window.clearTimeout(timers.get(`${appId}|v|${v.id}`));
+				waiting.delete(`${appId}|v|${v.id}`);
 				set((m) => ({ ...m, views: m.views.filter((x) => x.id !== v.id) }));
 				await api(`/api/apps/${appId}/my-views/${v.id}`, { method: "DELETE" }).catch(fail);
 				toast.show({ message: `Deleted “${v.name}”.`, action: { label: "Undo", run: () => void create({ name: v.name, ...(v.icon ? { icon: v.icon } : {}), def: v.def }) } });

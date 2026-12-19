@@ -1,21 +1,25 @@
 /**
- * A view on screen: a type's tabs (its default view, the app's others, then this person's), a toolbar (search,
- * "Modified · Reset", Save and New) and the view's table. Views of several types show on their own, without tabs.
+ * A view on screen: a type's tabs (its default view, the app's others, then this person's), a toolbar (search, the
+ * filter and how many records it shows, "Modified · Reset", Save and New), the filter panel and the view's table.
+ * Views of several types show on their own, without tabs.
  */
 import { Link, useNavigate } from "@tanstack/react-router";
 import { freeViewName, newAppView, readAppViews, typeAllView, viewPlace, type AppView } from "@tessera/core/appViews";
 import type { AppDesign } from "@tessera/core/appDesign";
 import type { EntityTypeDef } from "@tessera/core/types";
-import { emptyView, sourceTypes, VIEW_KIND_ICON, type ViewDef } from "@tessera/core/views";
+import { statusesFor, storedFields } from "@tessera/core/types";
+import { addToFilter, blankCondition, conditionCount, viewFilterColumns } from "@tessera/core/viewFilters";
+import { emptyView, ignoredConditions, NEEDS_VALUE, prefillFromFilters, runView, sourceTypes, VIEW_KIND_ICON, type FilterGroup, type ViewDef } from "@tessera/core/views";
 import { useMemo, useState } from "react";
 import { useDraft, useEditing } from "../../lib/draft";
-import { useAppData, useRecordActions } from "../../lib/records";
+import { useAppData, useRecordActions, type NewValues } from "../../lib/records";
 import { findView, tabsOf, useMyViews, useViewState, type ShownView } from "../../lib/views";
 import { Icon } from "../Icon";
 import { Menu } from "../Menu";
 import { CreateDialog } from "../record/CreateDialog";
 import { RecordTable } from "../table/RecordTable";
 import { useToast } from "../Toasts";
+import { FilterEditor } from "./FilterEditor";
 import { ViewNameDialog, ViewShowsDialog } from "./ViewDialogs";
 
 type Dialog =
@@ -56,11 +60,26 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 	const tabs = useMemo(() => (def && type ? tabsOf(type, def, my.views) : []), [def, type, my.views]);
 	const current: ShownView | undefined = typeKey ? tabs[0] : view;
 	const state = useViewState(current, my, lookup);
+	const vdef = state?.def;
+
+	// The view run (filtered and searched), and the records made or changed here that it now leaves out.
+	const result = useMemo(() => (vdef && data ? runView(vdef, data.rows, data.ctx, search) : null), [vdef, data, search]);
+	const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
+	const touch = (id: string) => setKept((k) => (k.has(id) ? k : new Set(k).add(id)));
+	const outside = useMemo(() => {
+		if (!result || !vdef || !data || !kept.size) return [];
+		const shown = new Set(result.rows.map((r) => r.row.path));
+		const missing = [...kept].filter((id) => !shown.has(id) && data.byId.has(id));
+		return missing.length ? runView({ ...vdef, filters: { mode: "all", items: [] }, group: [], only: missing }, data.rows, data.ctx, search).rows : [];
+	}, [result, vdef, data, kept, search]);
+	const filterColumns = useMemo(() => (vdef ? viewFilterColumns(vdef, lookup) : []), [vdef, lookup]);
+	const [filterOpen, setFilterOpen] = useState(false);
+	const [focusNew, setFocusNew] = useState(false);
 
 	if (error) return <p className="ts-error ts-pad">{error.message}</p>;
 	if (!data || !def) return null;
 	if (typeKey && !type) return <p className="ts-muted ts-pad">This app has no “{typeKey}” type.</p>;
-	if (!current || !state) {
+	if (!current || !state || !result) {
 		if (!my.loaded) return null;
 		return (
 			<p className="ts-muted ts-pad">
@@ -73,6 +92,19 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 	const plural = type ? type.plural || type.name : "";
 	const sources = sourceTypes(state.def, def.types);
 	const newTypes = type && sources.some((t) => t.key === type.key) ? [type] : sources;
+	const typeKeys = sources.map((t) => t.key);
+	const conditions = conditionCount(state.def.filters);
+	const ignored = ignoredConditions(state.def.filters, result.known, data.ctx);
+	const broken = ignored.filter((x) => x.issue !== NEEDS_VALUE);
+	const narrowed = conditions > ignored.length || !!search.trim();
+	/** What the filter pins (status, a choice, one link…) for a new record of type `t`, so it shows here. */
+	const prefillFor = (t: EntityTypeDef): NewValues => {
+		const p = prefillFromFilters(state.def, result.known);
+		const keys = new Set(storedFields(t).map((f) => f.key));
+		const fields = Object.fromEntries(Object.entries(p.fields).filter(([k]) => keys.has(k)));
+		return { ...(p.status && statusesFor(t, def.groups).includes(p.status) ? { status: p.status } : {}), fields };
+	};
+	const setFilters = (filters: FilterGroup) => state.change({ ...state.def, filters });
 	const count = type ? data.rows.filter((r) => r.type.key === type.key).length : null;
 	const canDraft = editing && !!draft;
 
@@ -239,6 +271,26 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					<Icon name="search" size={14} className="ts-faint" />
 					<input type="search" placeholder="Search" aria-label={`Search ${(type ? plural : current.name).toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} />
 				</label>
+				<button
+					type="button"
+					className={`ts-btn${filterOpen ? " is-active" : ""}`}
+					aria-expanded={filterOpen}
+					aria-controls="ts-filter-panel"
+					title={broken.length ? `${broken.length === 1 ? "1 condition can't" : `${broken.length} conditions can't`} be used: open the filter to see why.` : undefined}
+					onClick={() => {
+						setFilterOpen((o) => !o);
+						setFocusNew(false);
+					}}
+				>
+					<Icon name="filter" size={14} />
+					Filter{conditions > 0 && <span className="ts-btn-count">{conditions}</span>}
+					{broken.length > 0 && <Icon name="triangle-alert" size={13} className="ts-warn-icon" />}
+				</button>
+				{narrowed && (
+					<span className="ts-view-count" aria-live="polite">
+						{result.rows.length} of {result.total}
+					</span>
+				)}
 				{state.modified && (
 					<span className="ts-view-modified">
 						Modified
@@ -270,14 +322,36 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					<Icon name="info" size={14} /> This is a {KIND_NAMES[state.def.kind]} view. Those come in a later round: for now it shows as a table.
 				</p>
 			)}
-			<RecordTable def={state.def} data={data} search={search} onDef={state.change} newType={newTypes.length === 1 ? newTypes[0] : undefined} />
+			{filterOpen && (
+				<section id="ts-filter-panel" className="ts-filter-panel" aria-label="Filter">
+					<FilterEditor filter={state.def.filters} columns={filterColumns} typeKeys={typeKeys} data={data} focusLast={focusNew} empty="No conditions: every record shows." onChange={setFilters} />
+				</section>
+			)}
+			<RecordTable
+				def={state.def}
+				result={result}
+				outside={outside}
+				data={data}
+				onDef={state.change}
+				onFilter={(item) => setFilters(addToFilter(state.def.filters, item))}
+				onFilterBy={(col) => {
+					setFilters(addToFilter(state.def.filters, blankCondition(col)));
+					setFilterOpen(true);
+					setFocusNew(true);
+				}}
+				onTouched={touch}
+				newType={newTypes.length === 1 ? newTypes[0] : undefined}
+				prefill={newTypes.length === 1 ? prefillFor(newTypes[0]) : undefined}
+			/>
 			{creating && (
 				<CreateDialog
 					type={creating}
 					data={data}
+					initial={prefillFor(creating)}
 					onClose={() => setCreating(null)}
 					onCreate={async (name, values, andOpen) => {
 						const rec = await actions.create(creating.key, name, values);
+						touch(rec.id);
 						if (andOpen) void navigate({ to: "/a/$app/r/$id", params: { app: appId, id: rec.id } });
 					}}
 				/>

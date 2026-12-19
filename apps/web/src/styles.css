@@ -3805,3 +3805,151 @@ select.ts-input.ts-ld-sample {
 .ts-check-row.is-indented {
 	padding-left: 22px;
 }
+
+/* The filter: the toolbar button, its panel, and the table's header menus */
+
+.ts-btn.is-active {
+	border-color: var(--interactive-accent);
+	color: var(--text-normal);
+}
+
+.ts-btn-count {
+	min-width: 18px;
+	padding: 0 5px;
+	border-radius: 9px;
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+	font-size: var(--font-ui-smaller);
+	font-variant-numeric: tabular-nums;
+	line-height: 18px;
+	text-align: center;
+}
+
+.ts-warn-icon {
+	color: var(--text-warning);
+}
+
+.ts-view-count {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-variant-numeric: tabular-nums;
+}
+
+.ts-filter-panel {
+	position: sticky;
+	left: var(--size-4-6);
+	z-index: 4;
+	max-width: min(760px, calc(100vw - 232px - 2 * var(--size-4-6)));
+	margin-bottom: var(--size-4-3);
+	padding: var(--size-4-3);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background: var(--background-secondary);
+}
+
+.ts-filter {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+
+.ts-filter .ts-when-row {
+	background: var(--background-primary);
+}
+
+.ts-filter .ts-when-row.is-invalid {
+	background: var(--background-secondary);
+	color: var(--text-muted);
+}
+
+.ts-filter .ts-when-row.is-invalid select,
+.ts-filter .ts-when-row.is-invalid .ts-input {
+	opacity: 0.7;
+}
+
+.ts-filter-empty {
+	margin: 0;
+}
+
+.ts-filter-group {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--size-4-2);
+	padding: var(--size-4-2);
+	border: 1px dashed var(--background-modifier-border-hover);
+	border-radius: var(--radius-s);
+}
+
+.ts-filter-group .ts-when-head {
+	width: 100%;
+}
+
+.ts-filter-group-remove {
+	margin-left: auto;
+}
+
+.ts-filter-deep {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	color: var(--text-muted);
+}
+
+.ts-filter-foot {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+}
+
+.ts-filter-clear {
+	margin-left: auto;
+}
+
+.ts-setting-body .ts-filter {
+	width: 100%;
+}
+
+.ts-th {
+	display: flex;
+	align-items: center;
+}
+
+.ts-th .ts-th-btn {
+	flex: 1;
+	min-width: 0;
+}
+
+.ts-th-menu {
+	display: inline-flex;
+	flex: none;
+	margin-right: var(--size-4-1);
+	padding: 2px;
+	border: 0;
+	border-radius: var(--radius-s);
+	background: none;
+	color: var(--text-faint);
+	cursor: pointer;
+	opacity: 0;
+}
+
+.ts-table th:hover .ts-th-menu,
+.ts-th-menu:focus-visible,
+.ts-th-menu[aria-expanded="true"] {
+	opacity: 1;
+}
+
+.ts-th-menu:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.ts-table .ts-group-row.is-outside th {
+	color: var(--text-muted);
+	font-weight: normal;
+}
+
+.ts-table tr.is-outside td {
+	background: var(--background-primary-alt);
+	color: var(--text-muted);
+}

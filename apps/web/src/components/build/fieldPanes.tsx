@@ -10,10 +10,11 @@ import { todayDays } from "@tessera/core/formConditions";
 import { compile, FormulaError, FTYPE_LABEL, FTYPES, toDisplay, toStored, type FType } from "@tessera/core/formula";
 import { boundDays, DATE_COMPARE_LABELS, ruleGroups, takesUnique, type DateCompareOp, type FieldRules } from "@tessera/core/rules";
 import { isCalculated, storedFields, type EntityTypeDef, type FieldDef, type FieldKind, type GroupDef } from "@tessera/core/types";
-import { AGG_FIELD_KINDS, calcCell, calcInfo, fieldColumn, filterText, formatCell, formulaRefColumns, isFiltered, linkTyping, resolveColumn, rollupFilterColumns, rollupSources, ROLLUP_AGGS, typeViewDef, type Cell, type ResolvedColumn, type RollupAgg, type RollupDef, type ViewRow } from "@tessera/core/views";
+import { AGG_FIELD_KINDS, calcCell, calcInfo, fieldColumn, formatCell, formulaRefColumns, linkTyping, resolveColumn, rollupFilterColumns, rollupSources, ROLLUP_AGGS, typeViewDef, type Cell, type ResolvedColumn, type RollupAgg, type RollupDef, type ViewRow } from "@tessera/core/views";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AppData } from "../../lib/records";
 import { Icon } from "../Icon";
+import { FilterEditor } from "../views/FilterEditor";
 import { Setting } from "./controls";
 import { ChoicesInput, NumberBox, Segmented, TargetPicker, Toggle } from "./fieldControls";
 import { FormulaEditor, type FormulaCheck } from "./FormulaEditor";
@@ -459,12 +460,17 @@ export function CalcPane({ env }: { env: FieldEnv }) {
 						</select>
 					</Setting>
 				)}
-				{r.where && isFiltered(r) && (
-					<Setting label="Only include">
-						<span>Linked records where {filterText(r.where, new Map(choices.map((c) => [c.col.id, c.col])))}.</span>
-						<button type="button" className="ts-btn is-small" onClick={() => setRollup({ where: undefined })}>
-							Include every linked record
-						</button>
+				{source && (
+					<Setting label="Only include" hint="Leave it empty to include every linked record. “This record” is the record the roll-up is on.">
+						<FilterEditor
+							filter={r.where ?? { mode: "all", items: [] }}
+							columns={choices}
+							typeKeys={source.linked.map((x) => x.key)}
+							data={data}
+							thisRecord
+							empty="Every linked record."
+							onChange={(g) => setRollup({ where: g.items.length ? g : undefined })}
+						/>
 					</Setting>
 				)}
 			</>

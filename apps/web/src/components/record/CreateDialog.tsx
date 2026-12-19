@@ -41,7 +41,7 @@ function shownKeys(nodes: LayoutNode[], include: (part: { create?: false }) => b
 }
 
 /** The form inside the dialog. `preview`: the Layout tab's, which can be filled in but creates nothing. */
-export function CreateForm({ type, data, preview, onCancel, onSubmit }: { type: EntityTypeDef; data: AppData; preview?: boolean; onCancel?: () => void; onSubmit?: (name: string, values: NewValues, open: boolean) => Promise<void> }) {
+export function CreateForm({ type, data, preview, initial, onCancel, onSubmit }: { type: EntityTypeDef; data: AppData; preview?: boolean; /** values to start with (a view's filter's) */ initial?: NewValues; onCancel?: () => void; onSubmit?: (name: string, values: NewValues, open: boolean) => Promise<void> }) {
 	const groups = data.ctx.groups;
 	const stored = storedFields(type);
 	const statuses = statusesFor(type, groups);
@@ -61,7 +61,8 @@ export function CreateForm({ type, data, preview, onCancel, onSubmit }: { type: 
 	};
 	const [state, setState] = useState<State>(() => {
 		const blank = emptyFormValues(type, groups, "", { today: data.ctx.today, dates: data.ctx.dates });
-		return { name: "", status: blank.status, tags: [], fields: fillLinked(blank.fields) };
+		for (const k of Object.keys(initial?.fields ?? {})) touched.current.add(k);
+		return { name: "", status: initial?.status || blank.status, tags: initial?.tags ?? [], fields: fillLinked({ ...blank.fields, ...initial?.fields }) };
 	});
 	// Writes land in the ref at once, so Create straight after leaving a box sees them.
 	const stateRef = useRef(state);
@@ -249,7 +250,7 @@ function layoutHas(layout: FormLayout, key: string): boolean {
 }
 
 /** The create dialog: shown while it's mounted (closing it, by Cancel, Escape or creating, calls `onClose`). */
-export function CreateDialog({ type, data, onClose, onCreate }: { type: EntityTypeDef; data: AppData; onClose: () => void; onCreate: (name: string, values: NewValues, open: boolean) => Promise<void> }) {
+export function CreateDialog({ type, data, initial, onClose, onCreate }: { type: EntityTypeDef; data: AppData; initial?: NewValues; onClose: () => void; onCreate: (name: string, values: NewValues, open: boolean) => Promise<void> }) {
 	const ref = useRef<HTMLDialogElement>(null);
 	/** Escape pressed while a value was being edited: it closes that, not the dialog */
 	const keepOpen = useRef(false);
@@ -285,6 +286,7 @@ export function CreateDialog({ type, data, onClose, onCreate }: { type: EntityTy
 			<CreateForm
 				type={type}
 				data={data}
+				initial={initial}
 				onCancel={onClose}
 				onSubmit={async (name, values, open) => {
 					await onCreate(name, values, open);

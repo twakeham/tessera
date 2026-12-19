@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { freshApp, watchErrors } from "./helpers";
+import { cellOf, freshApp, rowOf, watchErrors } from "./helpers";
 
 const names = (page: import("@playwright/test").Page) => page.locator('.ts-table tbody td[data-col="name"]').allInnerTexts();
 
@@ -120,5 +120,87 @@ test("builders add the app's views in the draft, save tweaks into them, choose a
 	await expect(bar).toContainText("Editing draft · 1 change");
 	await page.getByRole("button", { name: "Undo" }).first().click();
 	await expect(tabs.getByRole("link")).toHaveText(["By due date", "Task board"]);
+	expect(errors).toEqual([]);
+});
+
+test("the filter narrows a view; conditions come from columns and cells, and new records get what it pins", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Tasks");
+	const panel = page.getByRole("region", { name: "Filter" });
+	const count = page.locator(".ts-view-bar .ts-btn-count");
+	await page.getByRole("button", { name: /^Filter/ }).click();
+	await expect(panel).toContainText("No conditions: every record shows.");
+
+	// A condition built in the panel applies as it's made.
+	await panel.getByRole("button", { name: "Add condition" }).click();
+	await panel.getByRole("combobox", { name: "Condition 1: field" }).selectOption({ label: "Priority" });
+	await expect(panel.getByText("It needs a value. It's ignored until it has one.")).toBeVisible();
+	await panel.getByRole("group", { name: "Condition 1: value" }).getByRole("button", { name: "High" }).click();
+	await expect(count).toHaveText("1");
+	await expect(page.locator(".ts-view-count")).toHaveText(/^\d+ of 11$/);
+	const priorities = await page.locator('.ts-table tbody td[data-col="priority"]').allInnerTexts();
+	expect(new Set(priorities)).toEqual(new Set(["High"]));
+	await expect(page.locator(".ts-view-modified")).toBeVisible();
+
+	// A new record gets the value the filter pins, and stays (marked) once it no longer matches.
+	await page.getByRole("button", { name: "Add task by name" }).click();
+	await page.getByRole("textbox", { name: "New task's name" }).fill("Urgent fix");
+	await page.getByRole("textbox", { name: "New task's name" }).press("Enter");
+	await expect(cellOf(page, "Urgent fix", "priority")).toContainText("High");
+	await page.getByRole("textbox", { name: "New task's name" }).press("Escape");
+	await cellOf(page, "Urgent fix", "priority").click();
+	await page.getByRole("combobox", { name: "Priority" }).selectOption("Low");
+	await expect(page.getByText("Outside this view's filter")).toBeVisible();
+	await expect(rowOf(page, "Urgent fix")).toHaveClass(/is-outside/);
+
+	// From a cell: hide its value.
+	const firstStatus = page.locator('.ts-table tbody tr:not(.is-outside) td[data-col="status"]').first();
+	const hidden = (await firstStatus.innerText()).trim();
+	await firstStatus.click({ button: "right" });
+	await page.getByRole("menuitem", { name: "Hide this value" }).click();
+	await expect(count).toHaveText("2");
+	await expect.poll(() => page.locator('.ts-table tbody tr:not(.is-outside) td[data-col="status"]').allInnerTexts()).not.toContain(hidden);
+
+	// From a column's menu: a condition on it, waiting for its value.
+	const saved = page.waitForResponse((r) => r.url().includes("/my-views/tweaks/") && r.request().method() === "PUT");
+	await page.getByRole("button", { name: "Assignee column menu" }).click();
+	await page.getByRole("menuitem", { name: "Filter by this…" }).click();
+	await expect(panel.getByRole("combobox", { name: "Condition 3: field" })).toHaveValue("assignee");
+	await expect(panel.getByRole("textbox", { name: "Condition 3: value" })).toBeFocused();
+	await saved;
+
+	// Leaving the page: the filter is kept, the record outside it isn't shown.
+	await page.reload();
+	await expect(count).toHaveText("3");
+	await expect(rowOf(page, "Urgent fix")).toHaveCount(0);
+	await page.getByRole("button", { name: /^Filter/ }).click();
+	await panel.getByRole("button", { name: "Clear all" }).click();
+	await expect(count).toHaveCount(0);
+	await expect(page.locator(".ts-view-modified")).toBeHidden();
+	await expect(rowOf(page, "Urgent fix")).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
+test("a roll-up's Only include is built like a filter", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Projects");
+	await page.getByRole("button", { name: "Edit app" }).click();
+	await page.getByRole("link", { name: "Projects settings" }).click();
+	await page.getByRole("navigation", { name: "Type settings" }).getByRole("link", { name: "Fields" }).click();
+	const detail = page.locator(".ts-field-detail");
+	await page.getByRole("button", { name: "Add field" }).click();
+	await page.getByRole("menuitem", { name: /^Roll-up/ }).click();
+	await detail.getByRole("textbox", { name: "Label" }).fill("Done tasks");
+	await detail.getByRole("tab", { name: "Roll-up" }).click();
+	await detail.getByRole("combobox", { name: "Roll up from" }).selectOption("in:task.project");
+	await expect(detail.getByText("Every linked record.", { exact: true })).toBeVisible();
+	await detail.getByRole("button", { name: "Add condition" }).click();
+	await detail.getByRole("combobox", { name: "Condition 1: field" }).selectOption({ label: "Status" });
+	await detail.getByRole("group", { name: "Condition 1: value" }).getByRole("button", { name: "done" }).click();
+
+	await page.getByRole("link", { name: /^Projects \d+$/ }).click();
+	const done = (name: string) => page.locator(".ts-table tbody tr", { has: page.locator('td[data-col="name"]', { hasText: name }) }).locator('td[data-col="done_tasks"]');
+	await expect(done("Customer Portal")).toHaveText("3");
+	await expect(done("Portal mobile app")).toHaveText("0");
 	expect(errors).toEqual([]);
 });

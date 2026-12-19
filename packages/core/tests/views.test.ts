@@ -43,11 +43,14 @@ import {
 	usesThisNote,
 	withThisNote,
 	type ColumnDef,
+	type Condition,
+	type FilterGroup,
 	type ViewContext,
 	type ResultGroup,
 	type ViewDef,
 	type ViewRow,
 } from "../src/model/views";
+import { addToFilter, cellFilter, conditionCount, viewFilterColumns } from "../src/model/viewFilters";
 
 const TYPES = [...STARTER_PACK.types, ...CRM_PACK.types];
 const GROUPS = [...STARTER_PACK.groups!, ...CRM_PACK.groups!];
@@ -764,9 +767,10 @@ describe("roll-up filters", () => {
 		const counts = (path: string | null) => runView(withThisNote(def, path), ROWS, ctx).rows.map((r) => `${r.row.name}=${r.cells.x.text}`);
 		expect(counts("Ada.md")).toEqual(["Ada=1", "Grace=1"]);
 		expect(counts("Grace.md")).toEqual(["Ada=0", "Grace=0"]);
-		// No note: the condition is ignored.
-		expect(counts(null)).toEqual(["Ada=1", "Grace=1"]);
+		// No note: "this note" is the record the roll-up is on (each person's own projects).
+		expect(counts(null)).toEqual(["Ada=1", "Grace=0"]);
 		expect(usesThisNote(def)).toBe(true);
+		expect(rollupIgnored((def.columns[1] as Extract<ColumnDef, { kind: "rollup" }>).rollup, [T("person")], ctx)).toEqual([]);
 	});
 
 	it("are checked with the type", () => {
@@ -776,6 +780,39 @@ describe("roll-up filters", () => {
 		const issues = typeIssues(t, { typeKeys: TYPES.map((x) => x.key), groupKeys: GROUPS.map((g) => g.key), types: TYPES, groups: GROUPS }).filter((i) => i.at === `field:${t.fields.length - 1}:calc`);
 		// The unknown column is a problem; the condition still waiting for a value isn't.
 		expect(issues.map((i) => i.message)).toEqual(["Won: the condition “ghost is” is ignored: No source type has a \"ghost\" field."]);
+	});
+});
+
+describe("the filter builder", () => {
+	const def = view({ types: ["project"], columns: ["name", "status", "owner", "due"] });
+	const res = runView(def, ROWS, ctx);
+	const rowOf = (name: string) => res.rows.find((r) => r.row.name === name)!;
+	const col = (id: string) => res.known.get(id)!;
+	const kept = (item: Condition | FilterGroup | null) => runView({ ...def, filters: addToFilter(def.filters, item!) }, ROWS, ctx).rows.map((r) => r.row.name);
+
+	it("makes conditions from a cell that keep, or leave out, its value (empty values stay when hiding)", () => {
+		const show = cellFilter(col("owner"), rowOf("Apollo").cells.owner, false);
+		expect(show).toEqual({ field: "owner", op: "links-any", value: ["Ada.md"] });
+		expect(kept(show)).toEqual(["Apollo"]);
+		expect(kept(cellFilter(col("owner"), rowOf("Apollo").cells.owner, true))).toEqual(["Lander", "Project 2", "Project 10"]);
+		expect(kept(cellFilter(col("status"), rowOf("Apollo").cells.status, false))).toEqual(["Apollo"]);
+		expect(kept(cellFilter(col("due"), rowOf("Lander").cells.due, false))).toEqual(["Lander"]);
+		expect(kept(cellFilter(col("due"), rowOf("Lander").cells.due, true))).toEqual(["Apollo", "Project 2", "Project 10"]);
+		expect(cellFilter(col("owner"), rowOf("Project 2").cells.owner, false)).toEqual({ field: "owner", op: "empty" });
+	});
+
+	it("adds a condition that must also hold, and counts them", () => {
+		const a: Condition = { field: "status", op: "empty" };
+		const either: FilterGroup = { mode: "any", items: [a, a] };
+		expect(addToFilter(either, a)).toEqual({ mode: "all", items: [either, a] });
+		expect(addToFilter({ mode: "all", items: [a] }, either)).toEqual({ mode: "all", items: [a, either] });
+		expect(conditionCount({ mode: "all", items: [a, either] })).toBe(3);
+	});
+
+	it("lists what a view can filter on, under headings", () => {
+		const cols = viewFilterColumns(view({ types: ["person"], columns: ["name", { formula: "1", id: "one", label: "One" }] }), ctx);
+		const groupOf = (id: string) => cols.find((c) => c.col.id === id)?.group;
+		expect([groupOf("works_for"), groupOf("status"), groupOf("in:project.team"), groupOf("one"), groupOf("aliases")]).toEqual(["Fields", "Record", "Links to here", "This view's columns", undefined]);
 	});
 });
 
