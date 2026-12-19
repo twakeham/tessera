@@ -4249,3 +4249,17 @@ select.ts-input.ts-ld-sample {
 	padding-top: var(--size-4-2);
 	border-top: 1px solid var(--background-modifier-border);
 }
+
+/* Lines between columns (the table's own border closes the last one) */
+
+.ts-table thead th:not(:last-child),
+.ts-table tbody tr:not(.ts-group-row) td:not(:last-child),
+.ts-table .ts-summary-row td:not(:last-child),
+.ts-table .ts-group-row td:not(:last-child) {
+	border-right: 1px solid var(--background-modifier-border);
+}
+
+.ts-table thead th.ts-th-actions,
+.ts-table td.ts-td-actions {
+	border-right: 0;
+}
