@@ -91,10 +91,10 @@ test("a builder adds, arranges and deletes types, and gives a type its own statu
 	// Dragged into another group, and a group dragged to the top.
 	await sidebar.locator('[data-type="issue"]').dragTo(sidebar.locator('[data-type="project"]'));
 	await expect(page.getByRole("combobox", { name: "Group" })).toHaveValue("delivery");
-	const delivery = sidebar.locator('[data-group="delivery"] .ts-nav-label');
+	const delivery = sidebar.locator('[data-group="delivery"] .ts-nav-row .ts-nav-label');
 	await expect(delivery).toHaveText(["Issues", "Projects", "Milestones", "Tasks"]);
 	await sidebar.getByRole("heading", { name: /^Governance/ }).dragTo(sidebar.getByRole("heading", { name: /^Team/ }));
-	await expect(sidebar.locator("section h2 > span:first-child")).toHaveText(["Governance", "Team", "Delivery"]);
+	await expect(sidebar.locator("section[data-group] h2 > span:first-child")).toHaveText(["Governance", "Team", "Delivery"]);
 
 	// Records of the new type can be added while it's only in the draft.
 	await sidebar.getByRole("link", { name: /^Issues 0$/ }).click();
@@ -108,8 +108,10 @@ test("a builder adds, arranges and deletes types, and gives a type its own statu
 	await expect(page.getByRole("button", { name: "Delete type" })).toBeDisabled();
 	await expect(page.getByText(/Change the relations that link to it first: .*Projects › Owner/)).toBeVisible();
 	await sidebar.getByRole("link", { name: "Risks settings" }).click();
+	await expect(page.getByText("Its view “Risk register” goes too.")).toBeVisible();
 	await page.getByRole("button", { name: "Delete type" }).click();
 	await expect(sidebar.getByRole("link", { name: /^Risks/ })).toHaveCount(0);
+	await expect(sidebar.getByRole("link", { name: "Risk register" })).toHaveCount(0);
 
 	await bar.getByRole("button", { name: "Publish" }).click();
 	const dialog = page.getByRole("dialog", { name: "Publish the draft" });
@@ -120,7 +122,7 @@ test("a builder adds, arranges and deletes types, and gives a type its own statu
 	await dialog.getByRole("button", { name: "Publish" }).click();
 	await expect(page.getByText("Published version 2.")).toBeVisible();
 	await bar.getByRole("button", { name: "Done" }).click();
-	await expect(sidebar.locator("section h2")).toHaveText(["Governance", "Team", "Delivery"]);
+	await expect(sidebar.locator("section[data-group] h2")).toHaveText(["Governance", "Team", "Delivery"]);
 	await expect(sidebar.getByRole("link", { name: /^Issues 1$/ })).toBeVisible();
 	expect(errors).toEqual([]);
 });

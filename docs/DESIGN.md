@@ -195,3 +195,22 @@ To settle before or while building the area concerned:
      - The table's last row adds a record by name, for quick adds.
    - **Copy and paste** ✅ frames, columns, tabs and fields through the system clipboard (the ⋯ menu, or Ctrl+C, Ctrl+X, Ctrl+V; Ctrl+D duplicates), between types and apps. Fields are matched by key, then label. If the pasted part uses fields the type doesn't have, a dialog offers to add them; if fields are already placed, it offers to move them here.
    - **Saved components** ✅: each person's own library on the server (`/api/me/components`), in a "Saved" section of the palette. They're dragged or clicked in like a paste, and renamed, replaced with the selection, copied or deleted (with Undo) from their menu.
+
+7. **Views, first round: tables.**
+   - **Who makes them:**
+     - **The app's views** are part of its definition: builders make and change them in the draft, and publishing gives them to everyone. A pack's views come with it.
+     - **Anyone can adjust a view** while using it (filter, sort, group, hide or resize columns): their tweaks are kept for them, on the server, and "Modified · Reset" shows. When a builder changes the view, tweaks that no longer fit (a removed column) are dropped.
+     - **Personal views:** "Save as my view" keeps the tweaks as a view of their own. In Edit app, "Save to app" puts them into the app's view (or adds it as a new one), in the draft.
+     - **A type's own table** is its default view, "All <plural>"; a builder can make one of the app's views the default instead.
+   - **Where they show:**
+     - a type's views are tabs above its table (the default, the app's, then your own, marked with a person), with **+** for a new one;
+     - the sidebar lists them under their type; views of several types go under their group, or in a **Views** section;
+     - each has its own address (`/a/<app>/v/<view>`).
+   - **In order, one commit each:**
+     1. views themselves ✅: tabs, sidebar, addresses, tweaks and Reset, Save as my view, Save to app, renaming, duplicating and deleting, and a view's settings (name, icon, the types it shows, where it's listed). A builder can make one of a type's views its default. Deleting a type deletes the views that show only it. The search box isn't kept: a remembered search would hide records without saying so;
+     2. the filter builder: *field, test, value* rows in all/any groups (one level of nesting), values that suit the field (relative dates too), applied as you type with "12 of 40" in the toolbar, "Filter by this" from a column's menu and a cell's, and unusable rows greyed with the reason. New records fill in what the filter pins; one that still doesn't match stays, marked, until you leave. The roll-up "Only include" uses it, with "this record";
+     3. columns: a picker (fields, the record's properties, links to here), reordering, resizing (double-click fits), freezing, wrapping, density and formats, from a Columns panel and each header's menu;
+     4. sorting and grouping: a Sort panel of levels (clicking a header still sorts), up to three grouping levels (dates by month or year) with collapsible headers, and column summaries in the footer and group headers;
+     5. calculated columns: a view's own formulas and roll-ups, with the field editors.
+
+   Conditional formatting, and board, calendar and Gantt views, come after. Until then those views show as tables.

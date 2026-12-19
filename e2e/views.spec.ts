@@ -1,0 +1,124 @@
+import { expect, test } from "@playwright/test";
+import { freshApp, watchErrors } from "./helpers";
+
+const names = (page: import("@playwright/test").Page) => page.locator('.ts-table tbody td[data-col="name"]').allInnerTexts();
+
+test("a type's views are tabs; tweaks are kept with Reset, and Save as my view makes one of your own", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Projects");
+	const tabs = page.getByRole("navigation", { name: "Projects views" });
+	await expect(tabs.getByRole("link")).toHaveText(["All projects", "Project portfolio"]);
+
+	// The pack's view: its own columns (roll-ups too), filter and sort, at its own address.
+	await tabs.getByRole("link", { name: "Project portfolio" }).click();
+	await expect(page).toHaveURL(/\/v\/project_portfolio$/);
+	await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+	await expect(page.getByRole("columnheader", { name: "Open risks" })).toBeVisible();
+	const byDue = await names(page);
+
+	// Sorting by a header is a tweak: kept (after a reload too) until Reset.
+	const saved = page.waitForResponse((r) => r.url().includes("/my-views/tweaks/project_portfolio") && r.request().method() === "PUT");
+	await page.getByRole("button", { name: "Name", exact: true }).click();
+	await saved;
+	await expect(page.getByText("Modified")).toBeVisible();
+	const byName = await names(page);
+	expect(byName).toEqual([...byName].sort((a, b) => a.localeCompare(b)));
+	await page.reload();
+	await expect(page.getByText("Modified")).toBeVisible();
+	await expect.poll(() => names(page)).toEqual(byName);
+	await page.getByRole("button", { name: "Reset" }).click();
+	await expect(page.getByText("Modified")).toBeHidden();
+	await expect.poll(() => names(page)).toEqual(byDue);
+
+	// Save as my view: a tab (and a sidebar entry) of your own; the app's view is back as it was.
+	await page.getByRole("button", { name: "Name", exact: true }).click();
+	await page.getByRole("button", { name: "Save view" }).click();
+	await page.getByRole("menuitem", { name: "Save as my view…" }).click();
+	const dialog = page.getByRole("dialog", { name: "Save as my view" });
+	await dialog.getByRole("textbox", { name: "View name" }).fill("Portfolio by name");
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(page).toHaveURL(/\/v\/pv_[0-9a-z]+$/);
+	await expect(tabs.getByRole("link")).toHaveText(["All projects", "Project portfolio", "Portfolio by name"]);
+	await expect(tabs.getByTitle("Your own view")).toHaveCount(1);
+	await expect(page.getByRole("navigation", { name: "Project delivery types" }).getByRole("link", { name: "Portfolio by name" })).toBeVisible();
+	await expect.poll(() => names(page)).toEqual(byName);
+	await expect(page.getByText("Modified")).toBeHidden();
+	await tabs.getByRole("link", { name: "Project portfolio" }).click();
+	await expect(page.getByText("Modified")).toBeHidden();
+
+	// Your own view: renamed, then deleted and brought back.
+	await tabs.getByRole("link", { name: "Portfolio by name" }).click();
+	await page.getByRole("button", { name: "Portfolio by name view actions" }).click();
+	await page.getByRole("menuitem", { name: "Rename…" }).click();
+	await page.getByRole("dialog", { name: "Rename the view" }).getByRole("textbox", { name: "View name" }).fill("My portfolio");
+	await page.getByRole("dialog", { name: "Rename the view" }).getByRole("button", { name: "Rename" }).click();
+	await expect(tabs.getByRole("link", { name: "My portfolio" })).toBeVisible();
+	await page.waitForResponse((r) => r.url().includes("/my-views/pv_") && r.request().method() === "PATCH");
+	await page.reload();
+	await expect(tabs.getByRole("link", { name: "My portfolio" })).toBeVisible();
+	await page.getByRole("button", { name: "My portfolio view actions" }).click();
+	await page.getByRole("menuitem", { name: "Delete" }).click();
+	await expect(page).toHaveURL(/\/t\/project$/);
+	await expect(tabs.getByRole("link")).toHaveText(["All projects", "Project portfolio"]);
+	await page.getByRole("button", { name: "Undo" }).click();
+	await expect(tabs.getByRole("link")).toHaveText(["All projects", "Project portfolio", "My portfolio"]);
+
+	// Views of several types show on their own, and kinds not built yet show as tables.
+	await page.getByRole("link", { name: "Delivery calendar" }).click();
+	await expect(page.getByRole("heading", { name: "Delivery calendar", level: 1 })).toBeVisible();
+	await expect(page.getByText("This is a calendar view.")).toBeVisible();
+	await page.getByRole("button", { name: "New record" }).click();
+	await expect(page.getByRole("menuitem")).toHaveText(["Milestone", "Task", "Meeting"]);
+	expect(errors).toEqual([]);
+});
+
+test("builders add the app's views in the draft, save tweaks into them, choose a type's default and publish", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Tasks");
+	const bar = page.getByRole("region", { name: "Draft" });
+	const tabs = page.getByRole("navigation", { name: "Tasks views" });
+	await page.getByRole("button", { name: "Edit app" }).click();
+	await expect(bar).toContainText("Editing draft · no changes");
+
+	await page.getByRole("button", { name: "New view" }).click();
+	await page.getByRole("menuitem", { name: "New view for everyone" }).click();
+	await page.getByRole("dialog", { name: "New view for everyone" }).getByRole("textbox", { name: "View name" }).fill("By due date");
+	await page.getByRole("dialog", { name: "New view for everyone" }).getByRole("button", { name: "Create" }).click();
+	await expect(page).toHaveURL(/\/v\/by_due_date$/);
+	await expect(tabs.getByRole("link")).toHaveText(["All tasks", "Task board", "By due date"]);
+	await expect(bar).toContainText("Editing draft · 1 change");
+
+	// A tweak saved into the view: no longer "Modified", and a change in the draft.
+	await page.getByRole("button", { name: "Due", exact: true }).click();
+	await expect(page.getByText("Modified")).toBeVisible();
+	await page.getByRole("button", { name: "Save view" }).click();
+	await page.getByRole("menuitem", { name: "Save to the app", exact: true }).click();
+	await expect(page.getByText("Modified")).toBeHidden();
+	await expect(page.getByRole("columnheader", { name: "Due" })).toHaveAttribute("aria-sort", "ascending");
+
+	// Tasks' default: the type's address shows it first, in place of All tasks.
+	await page.getByRole("button", { name: "By due date view actions" }).click();
+	await page.getByRole("menuitem", { name: "Make it tasks' default" }).click();
+	await expect(page).toHaveURL(/\/t\/task$/);
+	await expect(tabs.getByRole("link")).toHaveText(["By due date", "Task board"]);
+
+	await bar.getByRole("button", { name: "Publish" }).click();
+	const dialog = page.getByRole("dialog", { name: "Publish the draft" });
+	await expect(dialog.getByRole("listitem")).toContainText(["Changed Tasks: changed its settings", "Added view By due date"]);
+	await dialog.getByRole("button", { name: "Publish" }).click();
+	await expect(page.getByText("Published version 2.")).toBeVisible();
+	await bar.getByRole("button", { name: "Done" }).click();
+	await expect(tabs.getByRole("link")).toHaveText(["By due date", "Task board"]);
+	await expect(page.getByRole("columnheader", { name: "Due" })).toHaveAttribute("aria-sort", "ascending");
+
+	// Deleting one is a change to the draft, with Undo.
+	await page.getByRole("button", { name: "Edit app" }).click();
+	await tabs.getByRole("link", { name: "Task board" }).click();
+	await page.getByRole("button", { name: "Task board view actions" }).click();
+	await page.getByRole("menuitem", { name: "Delete" }).click();
+	await expect(tabs.getByRole("link")).toHaveText(["By due date"]);
+	await expect(bar).toContainText("Editing draft · 1 change");
+	await page.getByRole("button", { name: "Undo" }).first().click();
+	await expect(tabs.getByRole("link")).toHaveText(["By due date", "Task board"]);
+	expect(errors).toEqual([]);
+});

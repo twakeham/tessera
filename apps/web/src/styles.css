@@ -546,6 +546,7 @@ textarea {
 .ts-type-head {
 	position: sticky;
 	left: var(--size-4-6);
+	z-index: 7;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -3636,4 +3637,171 @@ select.ts-input.ts-ld-sample {
 /* A gap between the palette's items and its scrollbar. */
 .ts-ld-palette {
 	padding-right: 4px;
+}
+
+/* Views: a type's tabs, the toolbar, group headings */
+
+.ts-view-tabs {
+	position: sticky;
+	left: var(--size-4-6);
+	z-index: 6;
+	display: flex;
+	align-items: flex-end;
+	gap: var(--size-4-1);
+	max-width: calc(100vw - 232px - 2 * var(--size-4-6));
+	margin: calc(-1 * var(--size-4-2)) 0 var(--size-4-3);
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.ts-view-tabs .ts-tab-bar {
+	min-width: 0;
+	border-bottom: 0;
+}
+
+.ts-view-tab {
+	display: flex;
+	flex: none;
+	align-items: center;
+}
+
+.ts-view-tab .ts-tab {
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.ts-view-tab.is-active .ts-tab {
+	padding-right: var(--size-4-1);
+}
+
+.ts-view-tab-menu,
+.ts-view-add {
+	width: 24px;
+	height: 24px;
+	margin-bottom: 4px;
+}
+
+.ts-view-mine,
+.ts-nav-mine {
+	display: inline-flex;
+	color: var(--text-faint);
+}
+
+.ts-view-bar {
+	position: sticky;
+	left: var(--size-4-6);
+	z-index: 5;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-2);
+	max-width: calc(100vw - 232px - 2 * var(--size-4-6));
+	margin-bottom: var(--size-4-3);
+}
+
+@media (max-width: 720px) {
+	.ts-view-tabs,
+	.ts-view-bar {
+		max-width: calc(100vw - 2 * var(--size-4-6));
+	}
+}
+
+.ts-view-modified {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	height: 24px;
+	padding: 0 var(--size-4-2);
+	border-radius: var(--radius-s);
+	background: var(--background-modifier-hover);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-link-btn {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--text-accent);
+	font: inherit;
+	cursor: pointer;
+}
+
+.ts-link-btn:hover {
+	text-decoration: underline;
+}
+
+.ts-view-note {
+	position: sticky;
+	left: var(--size-4-6);
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	max-width: max-content;
+	margin: 0 0 var(--size-4-3);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-table .ts-group-row th {
+	position: static;
+	padding: var(--size-4-1) var(--size-4-2);
+	border-right: 0;
+	background: var(--background-secondary);
+	font-weight: var(--font-semibold);
+}
+
+.ts-group-count {
+	margin-left: var(--size-4-2);
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	font-weight: normal;
+	font-variant-numeric: tabular-nums;
+}
+
+.ts-nav-toggle {
+	position: absolute;
+	top: 50%;
+	left: -10px;
+	display: inline-flex;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--text-faint);
+	cursor: pointer;
+	transform: translateY(-50%);
+}
+
+.ts-nav-toggle:hover {
+	color: var(--text-normal);
+}
+
+.ts-nav-subs {
+	padding-left: 18px;
+}
+
+.ts-nav-item.ts-nav-sub {
+	padding-top: 2px;
+	padding-bottom: 2px;
+	font-size: var(--font-ui-small);
+}
+
+.ts-view-shows {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	max-height: 50vh;
+	margin: 0 0 var(--size-4-3);
+	padding: 0;
+	border: 0;
+	overflow: auto;
+}
+
+.ts-view-shows legend {
+	margin-bottom: var(--size-4-1);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-check-row.is-indented {
+	padding-left: 22px;
 }

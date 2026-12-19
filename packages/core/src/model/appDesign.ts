@@ -3,7 +3,9 @@
  * changed, what's wrong with it, and what publishing it would do to the records. Publishing never rewrites records:
  * values that stop fitting show as problems, and a deleted type's records are deleted (recoverably).
  */
+import { readAppViews, type AppView } from "./appViews";
 import { isoDateAdapter } from "./dates";
+import { renameViewKeys } from "./packs";
 import { entityProblems, type CheckContext } from "./form";
 import { isEmptyValue } from "./frontmatter";
 import type { SavedComponent } from "./layoutClipboard";
@@ -19,8 +21,9 @@ export interface AppDefinition {
 	types: EntityTypeDef[];
 	workflows: WorkflowDef[];
 	layoutComponents: SavedComponent[];
-	/** saved views and dashboards (from its pack), not used yet */
-	views: { name: string; def: unknown }[];
+	/** the app's saved views (see appViews.ts: stored ones may lack ids until read with `readAppViews`) */
+	views: AppView[];
+	/** saved dashboards (from its pack), not used yet */
 	dashboards: { name: string; def: unknown }[];
 }
 
@@ -122,7 +125,21 @@ export function designChanges(published: AppDesign, draft: AppDesign): string[] 
 		out.push("Reordered the types");
 
 	if (!same(p.workflows, d.workflows)) out.push("Changed the workflows");
-	if (!same(p.views, d.views) || !same(p.dashboards, d.dashboards)) out.push("Changed the views");
+	const pv = readAppViews(p.views);
+	const dv = readAppViews(d.views);
+	for (const v of dv) {
+		const was = pv.find((x) => x.id === v.id);
+		if (!was) out.push(`Added view ${v.name}`);
+		else if (was.name !== v.name) out.push(`Renamed view ${was.name} to ${v.name}${same({ ...was, name: "" }, { ...v, name: "" }) ? "" : ", and changed it"}`);
+		else if (!same(was, v)) out.push(`Changed view ${v.name}`);
+	}
+	for (const v of pv) if (!dv.some((x) => x.id === v.id)) out.push(`Deleted view ${v.name}`);
+	if (!sameOrder(
+		pv.map((v) => v.id),
+		dv.map((v) => v.id),
+	))
+		out.push("Reordered the views");
+	if (!same(p.dashboards, d.dashboards)) out.push("Changed the dashboards");
 	if (!same(p.layoutComponents, d.layoutComponents)) out.push("Changed the saved form components");
 	return out;
 }
@@ -148,6 +165,7 @@ export function designIssues(draft: AppDesign): DesignIssue[] {
 		const others = types.filter((_, j) => j !== i).map((x) => x.key);
 		for (const issue of typeIssues(t, { typeKeys: others, groupKeys, isNew: true, types, groups })) out.push({ at: `type:${t.key}:${issue.at}`, message: `${t.name || "A type"}: ${issue.message}` });
 	});
+	for (const v of readAppViews(draft.definition.views)) if (!v.name.trim()) out.push({ at: `view:${v.id}:name`, message: "Give every view a name." });
 	return out;
 }
 
@@ -231,6 +249,7 @@ export const keyFromName = (name: string, current: string, others: string[]): st
 /** The definition with a group's key changed: the group, its types, and relation fields that target it ("@key"). */
 export function renameGroupKey(def: AppDefinition, from: string, to: string): AppDefinition {
 	if (from === to) return def;
+	const keys = new Map([[`@${from}`, `@${to}`]]);
 	return {
 		...def,
 		groups: def.groups.map((g) => (g.key === from ? { ...g, key: to } : g)),
@@ -239,7 +258,17 @@ export function renameGroupKey(def: AppDefinition, from: string, to: string): Ap
 			group: t.group === from ? to : t.group,
 			fields: t.fields.map((f) => (f.targets?.includes(`@${from}`) ? { ...f, targets: f.targets.map((x) => (x === `@${from}` ? `@${to}` : x)) } : f)),
 		})),
+		views: renameViews(def.views, keys),
 	};
+}
+
+/** Views with renamed type keys (or "@group" keys) in what they show, their columns, filters and where they're listed. */
+function renameViews(views: AppView[], keys: Map<string, string>): AppView[] {
+	return readAppViews(views).map((v) => {
+		const def = renameViewKeys(v.def, keys);
+		if (def.place && keys.has(def.place)) def.place = keys.get(def.place);
+		return { ...v, def };
+	});
 }
 
 /** Colours new types take in turn. */
@@ -267,6 +296,27 @@ export function renameTypeKey(def: AppDefinition, from: string, to: string): App
 				...(f.rollup ? { rollup: { ...f.rollup, via: via(f.rollup.via) } } : {}),
 			})),
 		})),
+		views: renameViews(def.views, new Map([[from, to]])),
+	};
+}
+
+/** The app's views that show only a type: they go when the type does. */
+export const viewsOnlyOf = (def: AppDefinition, key: string): AppView[] => readAppViews(def.views).filter((v) => v.def.types.length > 0 && v.def.types.every((t) => t === key));
+
+/** The definition without a type: views that show only it go too, and others stop showing it (or being listed under it). */
+export function deleteType(def: AppDefinition, key: string): AppDefinition {
+	const gone = new Set(viewsOnlyOf(def, key).map((v) => v.id));
+	return {
+		...def,
+		types: def.types.filter((t) => t.key !== key),
+		views: readAppViews(def.views)
+			.filter((v) => !gone.has(v.id))
+			.map((v) => {
+				if (!v.def.types.includes(key) && v.def.place !== key) return v;
+				const out = { ...v, def: { ...v.def, types: v.def.types.filter((t) => t !== key) } };
+				if (out.def.place === key) delete out.def.place;
+				return out;
+			}),
 	};
 }
 

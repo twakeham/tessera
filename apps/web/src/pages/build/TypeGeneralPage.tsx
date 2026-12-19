@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
-import { keyFromName, linksTo, renameTypeKey } from "@tessera/core/appDesign";
+import { deleteType, keyFromName, linksTo, renameTypeKey, viewsOnlyOf } from "@tessera/core/appDesign";
 import { pluralOf } from "@tessera/core/inferType";
 import { ColorPicker, IconPicker, Setting, StatusList, TextSetting } from "../../components/build/controls";
 import { recordsQuery } from "../../lib/api";
@@ -40,6 +40,8 @@ export function TypeGeneralPage() {
 	const issues = issuesOf(draft.design).filter((i) => i.at.startsWith(`type:${key}:`));
 	const at = (...keys: string[]) => issues.filter((i) => keys.some((k) => i.at === `type:${key}:${k}`)).map((i) => i.message.replace(/^[^:]*: /, ""));
 	const incoming = linksTo(def, key);
+	const views = viewsOnlyOf(def, key).map((v) => `“${v.name}”`);
+	const viewsGo = views.length ? ` Its ${views.length === 1 ? "view" : "views"} ${views.join(", ")} ${views.length === 1 ? "goes" : "go"} too.` : "";
 	// Its key follows its name until it's published (or has records: they're stored under it).
 	const keyFixed = published || count > 0;
 
@@ -57,7 +59,9 @@ export function TypeGeneralPage() {
 	};
 	const set = (fn: (t: (typeof def.types)[number]) => void, tag?: string) => draft.change((d) => void fn(d.definition.types[index]), tag);
 	const remove = () => {
-		draft.change((d) => void d.definition.types.splice(index, 1));
+		draft.change((d) => {
+			d.definition = deleteType(d.definition, key);
+		});
 		void navigate({ to: "/a/$app/edit", params: { app: appId } });
 	};
 	const own = !!type.statuses?.length;
@@ -141,10 +145,10 @@ export function TypeGeneralPage() {
 					{incoming.length > 0
 						? `Change the relations that link to it first: ${incoming.join(", ")}.`
 						: count > 0
-							? `Its ${count === 1 ? "record is" : `${count} records are`} deleted when the draft is published (they can be recovered).`
+							? `Its ${count === 1 ? "record is" : `${count} records are`} deleted when the draft is published (they can be recovered).${viewsGo}`
 							: published
-								? "It goes when the draft is published."
-								: ""}
+								? `It goes when the draft is published.${viewsGo}`
+								: viewsGo.trim()}
 				</span>
 			</div>
 		</TypeBuildPage>

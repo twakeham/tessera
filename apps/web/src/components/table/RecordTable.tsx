@@ -1,23 +1,39 @@
 import { Link } from "@tanstack/react-router";
-import { cycleSort, emptyView, fieldColumn, NAME_COLUMN, columnFromId, runView, type SortLevel, type ViewDef } from "@tessera/core/views";
+import { cycleSort, flattenGroups, runView, type ResultRow, type ViewDef } from "@tessera/core/views";
 import type { FieldProblem } from "@tessera/core/form";
 import type { EntityTypeDef } from "@tessera/core/types";
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { Fragment, useMemo, useState, type KeyboardEvent } from "react";
 import { changeOf, useRecordActions, type AppData } from "../../lib/records";
 import { Icon } from "../Icon";
 import { Menu } from "../Menu";
 import { CellEditor } from "./CellEditor";
 import { CellView, editTarget } from "./CellView";
 
-/** A type's records as a table: every field, sortable by any column, searchable, edited in place. */
-export function RecordTable({ type, data, search }: { type: EntityTypeDef; data: AppData; search: string }) {
-	const [sort, setSort] = useState<SortLevel[]>([{ by: "name", dir: "asc" }]);
+/**
+ * A view's records as a table: its columns, filters, sorting and grouping, searchable, edited in place. Clicking a
+ * header sorts (Shift adds a level) through `onDef`. `newType`: the type the last row adds records of by name.
+ */
+export function RecordTable({ def, data, search, onDef, newType }: { def: ViewDef; data: AppData; search: string; onDef: (def: ViewDef) => void; newType?: EntityTypeDef }) {
 	const [editing, setEditing] = useState<{ row: string; col: string } | null>(null);
 	const [adding, setAdding] = useState(false);
 	const actions = useRecordActions(data.app.id);
+	const sort = def.sort;
 
-	const def = useMemo<ViewDef>(() => ({ ...emptyView([type.key]), columns: [NAME_COLUMN, columnFromId("status"), ...type.fields.map((f) => fieldColumn(f.key))], sort }), [type, sort]);
 	const result = useMemo(() => runView(def, data.rows, data.ctx, search), [def, data, search]);
+	// Grouped: each innermost group's rows under the headings of it and its parents.
+	const sections = useMemo(() => {
+		if (!result.groups) return [{ heads: [], rows: result.rows }];
+		const out: { heads: { key: string; label: string; by: string; level: number; count: number }[]; rows: ResultRow[] }[] = [];
+		let heads: (typeof out)[number]["heads"] = [];
+		for (const g of flattenGroups(result.groups)) {
+			heads.push({ key: g.key, label: g.label, by: g.by, level: g.level, count: g.rows.length });
+			if (!g.children) {
+				out.push({ heads, rows: g.rows });
+				heads = [];
+			}
+		}
+		return out;
+	}, [result]);
 	const problems = useMemo(() => {
 		const out = new Map<string, Map<string, FieldProblem[]>>();
 		for (const { row } of result.rows) {
@@ -40,7 +56,7 @@ export function RecordTable({ type, data, search }: { type: EntityTypeDef; data:
 							const dir = sortOf(col.id);
 							return (
 								<th key={col.id} scope="col" aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined} className={col.kind === "number" ? "is-number" : undefined}>
-									<button type="button" className="ts-th-btn" title={col.hint ?? "Sort (Shift: add a level)"} onClick={(e) => setSort((s) => cycleSort(s, col.id, e.shiftKey))}>
+									<button type="button" className="ts-th-btn" title={col.hint ?? "Sort (Shift: add a level)"} onClick={(e) => onDef({ ...def, sort: cycleSort(sort, col.id, e.shiftKey) })}>
 										<span>{col.label}</span>
 										{dir && <Icon name={dir === "asc" ? "arrow-up" : "arrow-down"} size={12} />}
 									</button>
@@ -51,7 +67,18 @@ export function RecordTable({ type, data, search }: { type: EntityTypeDef; data:
 					</tr>
 				</thead>
 				<tbody>
-					{result.rows.map(({ row, cells }) => (
+					{sections.map((sec, si) => (
+						<Fragment key={sec.heads[sec.heads.length - 1]?.key ?? si}>
+							{sec.heads.map((h) => (
+								<tr key={h.key} className="ts-group-row" data-level={h.level}>
+									<th scope="rowgroup" colSpan={result.columns.length + 1} style={{ paddingLeft: `calc(var(--size-4-2) + ${h.level * 16}px)` }}>
+										{def.groupFieldNames !== false && <span className="ts-faint">{result.known.get(h.by)?.label ?? h.by}: </span>}
+										<span>{h.label || "(none)"}</span>
+										<span className="ts-group-count">{h.count}</span>
+									</th>
+								</tr>
+							))}
+							{sec.rows.map(({ row, cells }) => (
 						<tr key={row.path} data-id={row.path}>
 							{result.columns.map((col) => {
 								const target = editTarget(col, row);
@@ -113,23 +140,27 @@ export function RecordTable({ type, data, search }: { type: EntityTypeDef; data:
 								</Menu>
 							</td>
 						</tr>
+							))}
+						</Fragment>
 					))}
 				</tbody>
-				<tfoot>
-					{adding ? (
-						<NewRow type={type} columns={result.columns.length} onCreate={(name) => actions.create(type.key, name)} onDone={() => setAdding(false)} />
-					) : (
-						<tr className="ts-quick-add">
-							<td colSpan={result.columns.length + 1}>
-								<button type="button" className="ts-quick-add-btn" onClick={() => setAdding(true)}>
-									<Icon name="plus" size={14} /> Add {type.name.toLowerCase() || "record"} by name
-								</button>
-							</td>
-						</tr>
-					)}
-				</tfoot>
+				{newType && (
+					<tfoot>
+						{adding ? (
+							<NewRow type={newType} columns={result.columns.length} onCreate={(name) => actions.create(newType.key, name)} onDone={() => setAdding(false)} />
+						) : (
+							<tr className="ts-quick-add">
+								<td colSpan={result.columns.length + 1}>
+									<button type="button" className="ts-quick-add-btn" onClick={() => setAdding(true)}>
+										<Icon name="plus" size={14} /> Add {newType.name.toLowerCase() || "record"} by name
+									</button>
+								</td>
+							</tr>
+						)}
+					</tfoot>
+				)}
 			</table>
-			{result.rows.length === 0 && search && <p className="ts-faint ts-table-empty">{search ? "No records match." : `No ${(type.plural || type.name).toLowerCase()} yet.`}</p>}
+			{result.rows.length === 0 && <p className="ts-faint ts-table-empty">{search || result.total ? "No records match." : "No records yet."}</p>}
 		</div>
 	);
 }

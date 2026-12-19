@@ -1,4 +1,5 @@
 import { designIssues, type AppDefinition, type AppDesign } from "@tessera/core/appDesign";
+import { readAppViews, readTweaks, readViewDef, type AppView } from "@tessera/core/appViews";
 import { readClipObject, type LayoutClip } from "@tessera/core/layoutClipboard";
 import { installPack, type TypePack } from "@tessera/core/packs";
 import { GALLERY } from "@tessera/core/gallery";
@@ -7,7 +8,7 @@ import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import type { Auth } from "./auth";
 import type { Db } from "./db";
-import { app as appTable, appVersion, layoutComponent, member, record, user as userTable, workspace } from "./db/schema";
+import { app as appTable, appVersion, layoutComponent, member, personalView, record, user as userTable, viewTweaks, workspace } from "./db/schema";
 import { exampleRecords, resolveRefs } from "./examples";
 import { newId } from "./ids";
 import { valuesProblem } from "./validate";
@@ -32,8 +33,12 @@ function readDesign(raw: unknown): AppDesign | null {
 	if (!def || typeof def !== "object" || !["groups", "types", "workflows", "layoutComponents", "views", "dashboards"].every((k) => isList(def[k]))) return null;
 	if (!(def.groups as unknown[]).every((g) => isObjOf(g, ["key", "name", "statuses"]) && isList((g as { statuses: unknown }).statuses))) return null;
 	if (!(def.types as unknown[]).every((t) => isObjOf(t, ["key", "name", "group", "fields"]) && isList((t as { fields: unknown }).fields))) return null;
-	return { name: d.name, icon: d.icon, color: (d.color as string | null | undefined) ?? null, definition: def as unknown as AppDefinition };
+	if (!(def.views as unknown[]).every((v) => isObjOf(v, ["id", "name", "def"]) && readViewDef((v as { def: unknown }).def))) return null;
+	return { name: d.name, icon: d.icon, color: (d.color as string | null | undefined) ?? null, definition: withViewIds(def as unknown as AppDefinition) };
 }
+
+/** A definition whose views all have ids (apps installed before views had them get theirs from their names). */
+const withViewIds = (def: AppDefinition): AppDefinition => ({ ...def, views: readAppViews(def.views) });
 
 type User = { id: string; name: string; email: string };
 type Env = { Variables: { user: User } };
@@ -62,7 +67,7 @@ export async function installPackApp(db: Db, workspaceId: string, userId: string
 		types: res.types,
 		workflows: res.workflows,
 		layoutComponents: pack.components ?? [],
-		views: res.views.map((v) => ({ name: v.name, def: v.def })),
+		views: readAppViews(res.views.map((v) => ({ name: v.name, def: v.def }))),
 		dashboards: res.dashboards.map((d) => ({ name: d.name, def: d.def })),
 	};
 	const id = newId("app");
@@ -107,7 +112,8 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 		const a = (await db.select().from(appTable).where(eq(appTable.id, appId)))[0];
 		const role = a ? await roleIn(a.workspaceId, userId) : null;
 		if (!a || !role) return null;
-		return { ...a, definition: a.definition as AppDefinition, draft: a.draft as AppDesign | null, canBuild: BUILDER_ROLES.has(role) };
+		const draft = a.draft as AppDesign | null;
+		return { ...a, definition: withViewIds(a.definition as AppDefinition), draft: draft ? { ...draft, definition: withViewIds(draft.definition) } : null, canBuild: BUILDER_ROLES.has(role) };
 	};
 
 	/** The definition records are checked against: a builder in Edit app works with the draft. */
@@ -234,6 +240,88 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 			.where(and(eq(layoutComponent.id, c.req.param("id")), eq(layoutComponent.userId, c.get("user").id)))
 			.returning({ id: layoutComponent.id });
 		return row ? c.body(null, 204) : bad(c, "No such component.", 404);
+	});
+
+	// Someone's own views of an app, and their tweaks to its views.
+	const viewOut = (r: typeof personalView.$inferSelect): AppView => ({ id: r.id, name: r.name, ...(r.icon ? { icon: r.icon } : {}), def: readViewDef(r.def)! });
+	const readPersonalView = (body: Record<string, unknown>, partial: boolean) => {
+		const out: { name?: string; icon?: string | null; def?: AppView["def"] } = {};
+		if (body.name !== undefined || !partial) {
+			if (typeof body.name !== "string" || !body.name.trim()) return { error: "Give the view a name." };
+			out.name = body.name.trim().slice(0, 120);
+		}
+		if (body.icon !== undefined) {
+			if (body.icon !== null && typeof body.icon !== "string") return { error: "Choose an icon." };
+			out.icon = typeof body.icon === "string" && body.icon.trim() ? body.icon.trim().slice(0, 80) : null;
+		}
+		if (body.def !== undefined || !partial) {
+			const def = readViewDef(body.def);
+			if (!def) return { error: "That isn't a view." };
+			out.def = def;
+		}
+		return out;
+	};
+
+	api.get("/api/apps/:app/my-views", async (c) => {
+		const user = c.get("user");
+		const a = await appFor(c.req.param("app"), user.id);
+		if (!a) return bad(c, "No such app.", 404);
+		const views = await db.select().from(personalView).where(and(eq(personalView.appId, a.id), eq(personalView.userId, user.id))).orderBy(asc(personalView.createdAt));
+		const tweaks = await db.select().from(viewTweaks).where(and(eq(viewTweaks.appId, a.id), eq(viewTweaks.userId, user.id)));
+		return c.json({ views: views.map(viewOut), tweaks: Object.fromEntries(tweaks.map((t) => [t.view, t.tweaks])) });
+	});
+
+	api.post("/api/apps/:app/my-views", async (c) => {
+		const user = c.get("user");
+		const a = await appFor(c.req.param("app"), user.id);
+		if (!a) return bad(c, "No such app.", 404);
+		const v = readPersonalView((await c.req.json().catch(() => ({}))) as Record<string, unknown>, false);
+		if ("error" in v) return bad(c, v.error!);
+		const [row] = await db
+			.insert(personalView)
+			.values({ id: newId("pv"), userId: user.id, appId: a.id, name: v.name!, icon: v.icon ?? null, def: v.def! })
+			.returning();
+		return c.json(viewOut(row), 201);
+	});
+
+	api.patch("/api/apps/:app/my-views/:id", async (c) => {
+		const v = readPersonalView((await c.req.json().catch(() => ({}))) as Record<string, unknown>, true);
+		if ("error" in v) return bad(c, v.error!);
+		if (!Object.keys(v).length) return bad(c, "Nothing to change.");
+		const [row] = await db
+			.update(personalView)
+			.set(v)
+			.where(and(eq(personalView.id, c.req.param("id")), eq(personalView.appId, c.req.param("app")), eq(personalView.userId, c.get("user").id)))
+			.returning();
+		return row ? c.json(viewOut(row)) : bad(c, "No such view.", 404);
+	});
+
+	api.delete("/api/apps/:app/my-views/:id", async (c) => {
+		const [row] = await db
+			.delete(personalView)
+			.where(and(eq(personalView.id, c.req.param("id")), eq(personalView.appId, c.req.param("app")), eq(personalView.userId, c.get("user").id)))
+			.returning({ id: personalView.id });
+		return row ? c.body(null, 204) : bad(c, "No such view.", 404);
+	});
+
+	// Someone's tweaks to one of the app's views; none (an empty object) is Reset.
+	api.put("/api/apps/:app/my-views/tweaks/:view", async (c) => {
+		const user = c.get("user");
+		const a = await appFor(c.req.param("app"), user.id);
+		if (!a) return bad(c, "No such app.", 404);
+		const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+		const tweaks = readTweaks(body.tweaks);
+		if (!tweaks) return bad(c, "Those aren't changes to a view.");
+		const view = c.req.param("view").slice(0, 200);
+		if (!Object.keys(tweaks).length) {
+			await db.delete(viewTweaks).where(and(eq(viewTweaks.userId, user.id), eq(viewTweaks.appId, a.id), eq(viewTweaks.view, view)));
+			return c.body(null, 204);
+		}
+		await db
+			.insert(viewTweaks)
+			.values({ userId: user.id, appId: a.id, view, tweaks })
+			.onConflictDoUpdate({ target: [viewTweaks.userId, viewTweaks.appId, viewTweaks.view], set: { tweaks, updatedAt: new Date() } });
+		return c.body(null, 204);
 	});
 
 	// The packs a new app can start from.

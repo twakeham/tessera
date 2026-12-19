@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { moveItem, newGroup, newType } from "@tessera/core/appDesign";
-import { useMemo } from "react";
+import { VIEW_KIND_ICON } from "@tessera/core/views";
+import { useMemo, useState } from "react";
 import { DraftBar } from "../components/build/DraftBar";
 import { Icon } from "../components/Icon";
 import { TopBar } from "../components/TopBar";
 import { recordsQuery, typesByGroup } from "../lib/api";
 import { useDraft, useEditing, useWorkingApp } from "../lib/draft";
+import { listedViews, tabsOf, useMyViews, type ShownView } from "../lib/views";
 
 const route = getRouteApi("/authed/a/$app");
 
@@ -25,6 +27,16 @@ export function AppLayout() {
 	const draft = useDraft(appId);
 	const navigate = useNavigate();
 	const records = useQuery(recordsQuery(appId));
+	const my = useMyViews(appId);
+	const collapsedKey = `tessera:nav-collapsed:${appId}`;
+	const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem(collapsedKey) ?? "[]") as string[]));
+	const toggle = (key: string) =>
+		setCollapsed((c) => {
+			const next = new Set(c);
+			if (!next.delete(key)) next.add(key);
+			localStorage.setItem(collapsedKey, JSON.stringify([...next]));
+			return next;
+		});
 	const counts = useMemo(() => {
 		const n = new Map<string, number>();
 		for (const r of records.data ?? []) n.set(r.type, (n.get(r.type) ?? 0) + 1);
@@ -96,6 +108,25 @@ export function AppLayout() {
 	const onTypeDrop = (group: string, before: string | null) => (dragged: string) => {
 		if (dragged.startsWith("type:")) dropType(dragged.slice(5), group, before);
 	};
+	const viewLink = (v: ShownView, sub: boolean) => (
+		<Link
+			key={v.id}
+			to="/a/$app/v/$view"
+			params={{ app: a.id, view: v.id }}
+			className={`ts-nav-item${sub ? " ts-nav-sub" : ""}`}
+			activeProps={{ className: "is-active", "aria-current": "page" }}
+			draggable={false}
+		>
+			<Icon name={v.icon || VIEW_KIND_ICON[v.def.kind]} size={sub ? 14 : 16} />
+			<span className="ts-nav-label">{v.name}</span>
+			{v.source === "mine" && (
+				<span className="ts-nav-mine" title="Your own view">
+					<Icon name="user" size={12} />
+				</span>
+			)}
+		</Link>
+	);
+	const looseViews = listedViews(a.definition, my.views, null);
 
 	return (
 		<div className="ts-page">
@@ -133,8 +164,17 @@ export function AppLayout() {
 									)}
 								</h2>
 							)}
-							{types.map((t) => (
-								<div key={t.key} className="ts-nav-row" data-type={t.key} {...dragProps(`type:${t.key}`)} {...(group ? dropProps(onTypeDrop(group.key, t.key)) : {})}>
+							{types.map((t) => {
+								const subs = tabsOf(t, a.definition, my.views).slice(1);
+								const open = !collapsed.has(t.key);
+								return (
+								<div key={t.key} className="ts-nav-type">
+								<div className="ts-nav-row" data-type={t.key} {...dragProps(`type:${t.key}`)} {...(group ? dropProps(onTypeDrop(group.key, t.key)) : {})}>
+									{subs.length > 0 && (
+										<button type="button" className="ts-nav-toggle" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} ${t.plural || t.name} views`} title={open ? "Hide its views" : "Show its views"} onClick={() => toggle(t.key)}>
+											<Icon name={open ? "chevron-down" : "chevron-right"} size={12} />
+										</button>
+									)}
 									<Link
 										to="/a/$app/t/$type"
 										params={{ app: a.id, type: t.key }}
@@ -152,10 +192,22 @@ export function AppLayout() {
 										</Link>
 									)}
 								</div>
-							))}
+								{open && subs.length > 0 && <div className="ts-nav-subs">{subs.map((v) => viewLink(v, true))}</div>}
+								</div>
+								);
+							})}
+							{group && listedViews(a.definition, my.views, group.key).map((v) => viewLink(v, false))}
 							{editing && types.length === 0 && <p className="ts-nav-empty">No types yet</p>}
 						</section>
 					))}
+					{looseViews.length > 0 && (
+						<section className="ts-nav-group" aria-label="Views">
+							<h2 className="ts-nav-group-name">
+								<span>Views</span>
+							</h2>
+							{looseViews.map((v) => viewLink(v, false))}
+						</section>
+					)}
 					{editing && (
 						<button type="button" className="ts-nav-add" disabled={!draft} onClick={addGroup}>
 							<Icon name="plus" size={14} />

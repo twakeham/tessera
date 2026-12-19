@@ -232,4 +232,37 @@ describe("the API", () => {
 		expect((await kim.del(`/api/me/components/${made.body.id}`)).status).toBe(204);
 		expect((await kim.get("/api/me/components")).body).toEqual([]);
 	});
+
+	it("gives an installed app's views ids, and keeps each person's own views and tweaks to them alone", async () => {
+		const jo = await signUp("jo.views@example.com", "Jo");
+		const ws = (await jo.get("/api/me")).body.workspaces[0].id;
+		const appId = (await jo.post(`/api/workspaces/${ws}/apps`, { pack: "project-delivery" })).body.id;
+		const views = (await jo.get(`/api/apps/${appId}`)).body.definition.views as { id: string; name: string }[];
+		expect(views.map((v) => v.id)).toEqual(expect.arrayContaining(["project_portfolio", "overdue"]));
+
+		const ru = await signUp("ru.views@example.com", "Ru");
+		await db.insert(member).values({ workspaceId: ws, userId: (await ru.get("/api/me")).body.user.id, role: "member" });
+		const base = `/api/apps/${appId}/my-views`;
+		const def = { kind: "table", types: ["task"], columns: ["name", "due"], sort: [{ by: "due", dir: "asc" }] };
+		expect((await jo.post(base, { name: " ", def })).status).toBe(400);
+		expect((await jo.post(base, { name: "Mine", def: "nope" })).status).toBe(400);
+		const made = await jo.post(base, { name: "Mine", def });
+		expect(made.status).toBe(201);
+		expect(made.body.id).toMatch(/^pv_/);
+		expect(made.body.def.columns.map((c: { id: string }) => c.id)).toEqual(["name", "due"]);
+
+		const tweaks = { sort: [{ by: "name", dir: "desc" }], density: null };
+		expect((await jo.put(`${base}/tweaks/all%3Atask`, { tweaks: { sort: "backwards" } })).status).toBe(400);
+		expect((await jo.put(`${base}/tweaks/all%3Atask`, { tweaks })).status).toBe(204);
+		expect((await jo.put(`${base}/tweaks/overdue`, { tweaks: { sort: [] } })).status).toBe(204);
+		expect((await jo.put(`${base}/tweaks/overdue`, { tweaks: {} })).status).toBe(204);
+		expect((await jo.get(base)).body).toEqual({ views: [expect.objectContaining({ id: made.body.id, name: "Mine" })], tweaks: { "all:task": tweaks } });
+		expect((await ru.get(base)).body).toEqual({ views: [], tweaks: {} });
+
+		expect((await ru.patch(`${base}/${made.body.id}`, { name: "Theirs" })).status).toBe(404);
+		expect((await jo.patch(`${base}/${made.body.id}`, { name: "Due soon", icon: "clock" })).body).toMatchObject({ name: "Due soon", icon: "clock" });
+		expect((await ru.del(`${base}/${made.body.id}`)).status).toBe(404);
+		expect((await jo.del(`${base}/${made.body.id}`)).status).toBe(204);
+		expect((await signUp("stranger.views@example.com", "Stranger").then((s) => s.get(base))).status).toBe(404);
+	});
 });

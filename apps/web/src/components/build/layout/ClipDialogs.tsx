@@ -3,37 +3,12 @@
  * ones already placed), and a saved component's name and icon.
  */
 import type { PastePlan } from "@tessera/core/layoutClipboard";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Icon } from "../../Icon";
+import { Modal } from "../../Modal";
 import { IconPicker } from "../controls";
 
 const listNames = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : (names[0] ?? ""));
-
-/** A modal dialog shown while it's mounted; Escape or Cancel calls `onClose`. */
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-	const ref = useRef<HTMLDialogElement>(null);
-	useEffect(() => {
-		const d = ref.current;
-		if (d && !d.open) d.showModal();
-	}, []);
-	return (
-		<dialog
-			ref={ref}
-			className="ts-dialog is-small"
-			aria-label={title}
-			onKeyDown={(e) => {
-				if (e.key !== "Escape") return;
-				e.preventDefault();
-				onClose();
-			}}
-			onCancel={(e) => e.preventDefault()}
-			onClose={onClose}
-		>
-			<h2>{title}</h2>
-			{children}
-		</dialog>
-	);
-}
 
 /** Before a paste whose fields need a decision. */
 export function PasteDialog({ summary, typeName, plan, labelOf, onPaste, onClose }: { summary: string; typeName: string; plan: PastePlan; labelOf: (key: string) => string; onPaste: (opts: { add: boolean; move: boolean }) => void; onClose: () => void }) {

@@ -114,6 +114,8 @@ export interface EntityTypeDef {
 	parentFields?: string[];
 	card?: CardConfig;
 	form?: FormConfig;
+	/** the app's view shown as this type's default (unset: "All <plural>") */
+	defaultView?: string;
 	fields: FieldDef[];
 	/** id of the pack this type was installed from */
 	pack?: string;

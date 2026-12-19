@@ -11,7 +11,7 @@ import { TypeDisplayPage } from "./pages/build/TypeDisplayPage";
 import { TypeLayoutPage } from "./pages/build/TypeLayoutPage";
 import { RecordPage } from "./pages/RecordPage";
 import { SignInPage } from "./pages/SignIn";
-import { TypePage } from "./pages/TypePage";
+import { TypePage, ViewPage } from "./pages/TypePage";
 import { WorkspaceHome } from "./pages/WorkspaceHome";
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -88,6 +88,8 @@ const appIndexRoute = createRoute({
 
 const typeRoute = createRoute({ getParentRoute: () => appRoute, path: "/t/$type", component: TypePage });
 
+const viewRoute = createRoute({ getParentRoute: () => appRoute, path: "/v/$view", component: ViewPage });
+
 const recordRoute = createRoute({ getParentRoute: () => appRoute, path: "/r/$id", component: RecordPage });
 
 const appSettingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/edit", component: AppSettingsPage });
@@ -110,7 +112,7 @@ const routeTree = rootRoute.addChildren([
 	authedRoute.addChildren([
 		indexRoute,
 		workspaceRoute,
-		appRoute.addChildren([appIndexRoute, typeRoute, recordRoute, appSettingsRoute, groupSettingsRoute, typeGeneralRoute, typeFieldsRoute, typeRelationshipsRoute, typeDisplayRoute, typeLayoutRoute]),
+		appRoute.addChildren([appIndexRoute, typeRoute, viewRoute, recordRoute, appSettingsRoute, groupSettingsRoute, typeGeneralRoute, typeFieldsRoute, typeRelationshipsRoute, typeDisplayRoute, typeLayoutRoute]),
 	]),
 ]);
 

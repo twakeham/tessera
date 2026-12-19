@@ -9,7 +9,8 @@ export async function freshApp(page: Page, pack: string, type: string) {
 	await page.getByRole("button", { name: "Create account" }).click();
 	await page.getByRole("button", { name: /New app/ }).click();
 	await page.getByRole("dialog", { name: "New app" }).getByRole("button", { name: new RegExp(pack) }).click();
-	await page.getByRole("navigation", { name: `${pack} types` }).getByRole("link", { name: new RegExp(`^${type}`) }).click();
+	// A type's link ends with its record count (its views' links don't).
+	await page.getByRole("navigation", { name: `${pack} types` }).getByRole("link", { name: new RegExp(`^${type} \\d+$`) }).click();
 	await expect(page.getByRole("heading", { name: type, level: 1 })).toBeVisible();
 }
 

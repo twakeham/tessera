@@ -136,3 +136,49 @@ export const layoutComponent = pgTable(
 	},
 	(t) => [index("layout_component_user_idx").on(t.userId)],
 );
+
+/** Someone's own views of an app ("Save as my view"): seen only by them. `def` is a `ViewDef`. */
+export const personalView = pgTable(
+	"personal_view",
+	{
+		id: text("id").primaryKey(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		appId: text("app_id")
+			.notNull()
+			.references(() => app.id, { onDelete: "cascade" }),
+		name: text("name").notNull(),
+		icon: text("icon"),
+		def: jsonb("def").notNull(),
+		createdAt: timestamp("created_at").defaultNow().notNull(),
+		updatedAt: timestamp("updated_at")
+			.defaultNow()
+			.$onUpdate(() => new Date())
+			.notNull(),
+	},
+	(t) => [index("personal_view_user_app_idx").on(t.userId, t.appId)],
+);
+
+/**
+ * Someone's tweaks to one of an app's views (filters, sorting, columns...), laid over it while they use it: a
+ * `ViewTweaks`. `view` is the app view's id, or "all:<type>" for a type's own table.
+ */
+export const viewTweaks = pgTable(
+	"view_tweaks",
+	{
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		appId: text("app_id")
+			.notNull()
+			.references(() => app.id, { onDelete: "cascade" }),
+		view: text("view").notNull(),
+		tweaks: jsonb("tweaks").notNull(),
+		updatedAt: timestamp("updated_at")
+			.defaultNow()
+			.$onUpdate(() => new Date())
+			.notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.appId, t.view] })],
+);
