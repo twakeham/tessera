@@ -4664,8 +4664,11 @@ select.ts-input.ts-ld-sample {
 	display: flex;
 	flex-direction: column;
 	gap: var(--size-4-3);
-	/* As wide as the window (the page grows to fit tables, not the calendar). */
+	/* As wide as the window (the page grows to fit tables, not the calendar), and down to its foot with the
+	   same margin as the sides. */
+	flex: 1 0 auto;
 	width: calc(100vw - 232px - 2 * var(--size-4-6));
+	margin-bottom: calc(var(--size-4-6) - var(--size-4-4));
 }
 
 @media (max-width: 720px) {
@@ -4703,16 +4706,22 @@ select.ts-input.ts-ld-sample {
 
 .ts-cal-body {
 	display: flex;
-	align-items: flex-start;
+	flex: 1;
+	align-items: stretch;
 	gap: var(--size-4-3);
 }
 
 .ts-cal-main {
+	display: flex;
 	flex: 1;
+	flex-direction: column;
 	min-width: 0;
 }
 
 .ts-cal-grid {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m);
 	overflow: hidden;
@@ -4737,9 +4746,9 @@ select.ts-input.ts-ld-sample {
 
 .ts-cal-week {
 	display: grid;
+	flex: 1 0 auto;
 	grid-template-columns: repeat(7, minmax(0, 1fr));
 	row-gap: 2px;
-	padding-bottom: var(--size-4-1);
 }
 
 .ts-cal-grid.is-month .ts-cal-week {
@@ -4885,6 +4894,12 @@ select.ts-input.ts-ld-sample {
 	font-size: var(--font-ui-smaller);
 }
 
+.ts-cal-lane {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+}
+
 .ts-cal-lane-head {
 	padding: var(--size-4-1) var(--size-4-2);
 	background: var(--background-secondary);
@@ -4955,6 +4970,7 @@ select.ts-input.ts-ld-sample {
 
 .ts-cal-tray {
 	flex: none;
+	align-self: flex-start;
 	width: 220px;
 	padding: var(--size-4-3);
 	border: 1px solid var(--background-modifier-border);
@@ -4985,6 +5001,12 @@ select.ts-input.ts-ld-sample {
 
 .ts-cal-dates + .ts-cal-dates {
 	margin-top: var(--size-4-2);
+}
+
+.ts-cal-dates select.ts-input {
+	width: 100%;
+	min-width: 0;
+	max-width: none;
 }
 
 .ts-cal-dates-type {
