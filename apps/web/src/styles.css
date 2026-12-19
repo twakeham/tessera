@@ -4324,13 +4324,19 @@ select.ts-input.ts-ld-sample {
 	margin: var(--size-4-1) 0;
 }
 
-/* The layout switch */
+/* The layout switch: as tall as the toolbar's buttons and search box. */
+
+.ts-layout-switch {
+	flex: none;
+	height: var(--input-height);
+}
 
 .ts-layout-switch button {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-width: 32px;
+	min-width: 34px;
+	padding: 0 var(--size-4-2);
 }
 
 /* Boards */
