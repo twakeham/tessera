@@ -66,7 +66,7 @@ test("a type's views are tabs; tweaks are kept with Reset, and Save as my view m
 	// Views of several types show on their own, and kinds not built yet show as tables.
 	await page.getByRole("link", { name: "Delivery calendar" }).click();
 	await expect(page.getByRole("heading", { name: "Delivery calendar", level: 1 })).toBeVisible();
-	await expect(page.getByText("This is a calendar view.")).toBeVisible();
+	await expect(page.getByRole("radiogroup", { name: "Calendar layout" })).toBeVisible();
 	await page.getByRole("button", { name: "New record" }).click();
 	await expect(page.getByRole("menuitem")).toHaveText(["Milestone", "Task", "Meeting"]);
 	expect(errors).toEqual([]);

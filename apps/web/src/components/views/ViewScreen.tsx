@@ -12,6 +12,7 @@ import { addToFilter, blankCondition, conditionCount, viewFilterColumns } from "
 import { putColumn } from "@tessera/core/viewColumns";
 import { boardOf, boardRunDef } from "@tessera/core/board";
 import { withBoardDefaults } from "@tessera/core/boardMoves";
+import { calendarOf, calendarRunDef, withCalendarDefaults } from "@tessera/core/calendarView";
 import { emptyView, ignoredConditions, NEEDS_VALUE, prefillFromFilters, runView, sourceTypes, VIEW_KIND_ICON, type ColumnDef, type FilterGroup, type ViewDef } from "@tessera/core/views";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useDraft, useEditing } from "../../lib/draft";
@@ -27,6 +28,8 @@ import { useDismiss } from "../useDismiss";
 import { CalcColumnDialog } from "./CalcColumnDialog";
 import { BoardOptions } from "./BoardOptions";
 import { BoardView } from "./BoardView";
+import { CalendarOptions } from "./CalendarOptions";
+import { CalendarView } from "./CalendarView";
 import { ColumnsPanel } from "./ColumnsPanel";
 import { FilterEditor } from "./FilterEditor";
 import { GroupPanel, SortPanel } from "./SortGroupPanels";
@@ -86,9 +89,9 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 	const state = useViewState(current, my, lookup);
 	const vdef = state?.def;
 	const layout = vdef?.kind ?? "table";
-	// What's run: the view itself, or for a board its card fields and buckets (with the board's defaults filled in).
-	const shownDef = useMemo(() => (vdef && layout === "board" ? withBoardDefaults(vdef, lookup) : vdef), [vdef, layout, lookup]);
-	const runDef = useMemo(() => (shownDef && layout === "board" ? boardRunDef(shownDef) : shownDef), [shownDef, layout]);
+	// What's run: the view itself, or for a board or calendar what it shows (with its defaults filled in).
+	const shownDef = useMemo(() => (vdef && layout === "board" ? withBoardDefaults(vdef, lookup) : vdef && layout === "calendar" ? withCalendarDefaults(vdef) : vdef), [vdef, layout, lookup]);
+	const runDef = useMemo(() => (shownDef && layout === "board" ? boardRunDef(shownDef) : shownDef && layout === "calendar" ? calendarRunDef(shownDef) : shownDef), [shownDef, layout]);
 
 	// The view run (filtered and searched), and the records made or changed here that it now leaves out.
 	const result = useMemo(() => (runDef && data ? runView(runDef, data.rows, data.ctx, search) : null), [runDef, data, search]);
@@ -344,7 +347,7 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 				<FloatingPanel id="ts-group-panel" label="Group" icon="layers" count={state.def.group.length} open={panel === "group"} onToggle={(on) => setPanel(on ? "group" : null)}>
 					<GroupPanel def={state.def} columns={filterColumns} onDef={state.change} />
 				</FloatingPanel>
-				{layout !== "board" && (
+				{layout !== "board" && layout !== "calendar" && (
 				<FloatingPanel id="ts-columns-panel" label="Columns" icon="columns-3" open={panel === "columns"} onToggle={(on) => setPanel(on ? "columns" : null)}>
 					<ColumnsPanel
 						def={state.def}
@@ -364,6 +367,8 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 				<FloatingPanel id="ts-view-options" label="View" icon="sliders-horizontal" open={panel === "view"} onToggle={(on) => setPanel(on ? "view" : null)}>
 					{layout === "board" && shownDef ? (
 						<BoardOptions def={state.def} shown={shownDef} columns={filterColumns} data={data} onDef={state.change} />
+					) : layout === "calendar" && shownDef ? (
+						<CalendarOptions def={state.def} shown={shownDef} columns={filterColumns} data={data} onDef={state.change} />
 					) : (
 						<ViewOptions def={state.def} labelOf={(id) => result.known.get(id)?.label ?? result.columns.find((c) => c.id === id)?.label} onDef={state.change} />
 					)}
@@ -399,7 +404,7 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					) : null}
 				</div>
 			</div>
-			{(layout === "calendar" || layout === "gantt") && (
+			{layout === "gantt" && (
 				<p className="ts-view-note">
 					<Icon name="info" size={14} /> This is a {KIND_NAMES[state.def.kind]} view. Those come in a later round: it comes in the next steps, so for now it shows as a table.
 				</p>
@@ -409,7 +414,20 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					<FilterEditor filter={state.def.filters} columns={filterColumns} typeKeys={typeKeys} data={data} focusLast={focusNew} empty="No conditions: every record shows." onChange={setFilters} />
 				</section>
 			)}
-			{layout === "board" && shownDef ? (
+			{layout === "calendar" && shownDef ? (
+				<CalendarView
+					def={shownDef}
+					result={result}
+					outside={outside}
+					data={data}
+					onCalendar={(fn) => state.change({ ...state.def, calendar: fn(calendarOf(state.def)) })}
+					onTouched={touch}
+					onCreate={(t, initial) => {
+						setCreateExtra(initial);
+						setCreating(t);
+					}}
+				/>
+			) : layout === "board" && shownDef ? (
 				<BoardView
 					def={shownDef}
 					result={result}

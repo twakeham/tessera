@@ -22,6 +22,7 @@ import {
 	weekdayOf,
 	weekOverflow,
 	weekSegments,
+	withCalendarDefaults,
 	type CalEntry,
 } from "../src/model/calendarView";
 import { isoDateAdapter } from "../src/model/dates";
@@ -103,6 +104,13 @@ describe("calendar settings", () => {
 		expect(run.columns.map((c) => c.id)).toEqual(["name", "assignee", "priority"]);
 		expect(run.group).toEqual([]);
 		expect(calendarRunDef(view({ ...base, calendar: { layout: "week", swimlanes: "status" } })).group).toEqual([{ by: "status" }]);
+	});
+
+	it("take Week's swimlanes from the view's first grouping level", () => {
+		const grouped = withCalendarDefaults(view({ group: ["priority", "status"], calendar: { layout: "week", swimlanes: "status" } }));
+		expect(grouped.calendar!.swimlanes).toEqual({ by: "priority" });
+		expect(calendarRunDef(grouped).group).toEqual([{ by: "priority" }]);
+		expect(withCalendarDefaults(view({ calendar: { layout: "week", swimlanes: "status" } })).calendar!.swimlanes).toBeUndefined();
 	});
 
 	it("keep each layout's Minimal / Extended cards, writing only what differs from the default", () => {

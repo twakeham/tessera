@@ -223,6 +223,6 @@ To settle before or while building the area concerned:
    - **Conditional formatting:** a Format panel of rules in priority order (dragged, switched off, duplicated, deleted, with how many rows each matches): highlights (conditions → the row's or a column's fill, text colour, bold, italic, strikethrough, icon), data bars and colour scales (number and date columns; bounds automatic, fixed, a percentile or a date), optionally only on rows a condition picks. "Format cells when…" in a column's menu starts one; the table shows changes as they're made. Highlights also edge board cards and calendar and Gantt entries.
    - **In order, one commit each:**
      1. switching layout, and the board ✅;
-     2. the calendar;
+     2. the calendar ✅;
      3. the Gantt chart;
      4. conditional formatting.

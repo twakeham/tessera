@@ -154,6 +154,15 @@ export function withCardMode(cal: CalendarDef, layout: CalendarLayout, mode: Car
 /** The card fields a layout shows: none on Minimal cards. */
 export const shownFieldIds = (def: ViewDef, layout: CalendarLayout = layoutOf(def)): string[] => (cardModeOf(def, layout) === "minimal" ? [] : calendarFieldIds(def));
 
+/** The view with the calendar's defaults: Week's swimlanes are the view's first grouping level, as on a board. */
+export function withCalendarDefaults(def: ViewDef): ViewDef {
+	const c = calendarOf(def);
+	const by = def.group[0];
+	if (!by && !c.swimlanes) return def;
+	const { swimlanes: _, ...rest } = c;
+	return { ...def, calendar: by ? { ...rest, swimlanes: by } : rest };
+}
+
 /**
  * The definition `runView` runs for a calendar: name, the card fields shown and the colour column, with the swimlane
  * (in Week) as the only grouping level. Filters, search, sort and highlight rules are the view's own.
