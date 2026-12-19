@@ -464,6 +464,19 @@ test("the board: cards are dragged between buckets and within one, or moved from
 	// Dragging doesn't open the card's record.
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 
+	// Buckets are dragged by their headers.
+	const order = () => page.locator(".ts-board-buckets").first().locator(":scope > .ts-bucket").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.bucket));
+	await expect.poll(order).toEqual(["todo", "in-progress", "blocked", "review", "done"]);
+	await bucket("review").locator(".ts-bucket-head").scrollIntoViewIfNeeded();
+	const head = (await bucket("review").locator(".ts-bucket-head").boundingBox())!;
+	const todo = (await bucket("todo").boundingBox())!;
+	await page.mouse.move(head.x + 30, head.y + head.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(Math.max(todo.x + 20, 5), todo.y + 40, { steps: 8 });
+	await expect(bucket("todo")).toHaveClass(/is-drop-before/);
+	await page.mouse.up();
+	await expect.poll(order).toEqual(["review", "todo", "in-progress", "blocked", "done"]);
+
 	expect(errors).toEqual([]);
 });
 

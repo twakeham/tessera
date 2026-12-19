@@ -181,6 +181,83 @@ export function BoardView({
 		if (dx || dy) el.scrollBy(dx, dy);
 	};
 
+	/** Puts a bucket before another (null: at the end), keeping the order with the board. */
+	const placeBucket = (key: string, before: string | null) => {
+		if (!col) return;
+		const keys = buckets.map((x) => x.key);
+		const natural = bucketsOf(col, [], { ...board, bucketOrder: undefined, hideEmpty: undefined }).map((x) => x.key);
+		onBoard((x) => {
+			const order = moveBucketOrder(keys, natural, key, before);
+			const next = { ...x };
+			if (order) next.bucketOrder = order;
+			else delete next.bucketOrder;
+			return next;
+		});
+	};
+
+	// Dragging a bucket by its header: a line shows where it would go.
+	const [bucketDrag, setBucketDrag] = useState<{ key: string; label: string; x: number; y: number; dx: number; dy: number; w: number; before: string | null | undefined } | null>(null);
+	const bucketPending = useRef<{ key: string; label: string; x: number; y: number; rect: DOMRect; row: HTMLElement; pointer: number } | null>(null);
+	/** Where a bucket dropped at x goes among its row's buckets: before one (null: the end), or undefined when that's where it is. */
+	const bucketBeforeAt = (x: number, key: string, row: HTMLElement): string | null | undefined => {
+		const els = [...row.querySelectorAll<HTMLElement>(":scope > [data-bucket]")];
+		const next = els.find((el) => el.dataset.bucket !== key && el.dataset.bucket !== BUCKET_NONE && x < el.getBoundingClientRect().left + el.getBoundingClientRect().width / 2);
+		const before = next?.dataset.bucket ?? null;
+		const keys = els.map((el) => el.dataset.bucket!).filter((k) => k !== BUCKET_NONE);
+		const now = keys[keys.indexOf(key) + 1] ?? null;
+		return before === now || before === key ? undefined : before;
+	};
+	useEffect(() => {
+		const onMove = (e: PointerEvent) => {
+			const p = bucketPending.current;
+			if (!p || e.pointerId !== p.pointer) return;
+			if (!bucketDrag && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 5) return;
+			setBucketDrag({ key: p.key, label: p.label, dx: p.x - p.rect.left, dy: p.y - p.rect.top, w: p.rect.width, x: e.clientX, y: e.clientY, before: bucketBeforeAt(e.clientX, p.key, p.row) });
+			edgeScroll(e.clientX, e.clientY);
+		};
+		const onUp = (e: PointerEvent) => {
+			const p = bucketPending.current;
+			if (!p || e.pointerId !== p.pointer) return;
+			bucketPending.current = null;
+			if (bucketDrag) {
+				justDragged.current = true;
+				window.setTimeout(() => (justDragged.current = false), 0);
+				if (bucketDrag.before !== undefined) placeBucket(bucketDrag.key, bucketDrag.before);
+			}
+			setBucketDrag(null);
+		};
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "Escape" && bucketPending.current) {
+				bucketPending.current = null;
+				setBucketDrag(null);
+			}
+		};
+		window.addEventListener("pointermove", onMove);
+		window.addEventListener("pointerup", onUp);
+		window.addEventListener("pointercancel", onUp);
+		window.addEventListener("keydown", onKey);
+		return () => {
+			window.removeEventListener("pointermove", onMove);
+			window.removeEventListener("pointerup", onUp);
+			window.removeEventListener("pointercancel", onUp);
+			window.removeEventListener("keydown", onKey);
+		};
+	});
+	const startBucketDrag = (e: ReactPointerEvent, b: Bucket) => {
+		if (e.button !== 0 || b.key === BUCKET_NONE || (e.target as HTMLElement).closest(".ts-bucket-menu")) return;
+		const section = e.currentTarget.closest<HTMLElement>("[data-bucket]");
+		const row = section?.parentElement;
+		if (!section || !row) return;
+		bucketPending.current = { key: b.key, label: bucketTitle(b), x: e.clientX, y: e.clientY, rect: section.getBoundingClientRect(), row, pointer: e.pointerId };
+		scroller.current = section.closest(".ts-app-main");
+	};
+	/** The drop line's place: before a bucket, or after the last. */
+	const bucketDropClass = (key: string, last: boolean) => {
+		if (!bucketDrag || bucketDrag.before === undefined) return "";
+		if (bucketDrag.before === key) return " is-drop-before";
+		return bucketDrag.before === null && last ? " is-drop-after" : "";
+	};
+
 	const bucketColour = (key: string) => {
 		if (!col || key === BUCKET_NONE) return null;
 		if (col.def.kind === "builtin" && col.def.key === "status") return statusColorAmong(key, sources, data.ctx.groups);
@@ -201,19 +278,10 @@ export function BoardView({
 	};
 
 	const bucketMenu = (at: { x: number; y: number }, b: Bucket, lane: string) => {
-		const keys = buckets.map((x) => x.key);
-		const natural = bucketsOf(col!, [], { ...board, bucketOrder: undefined, hideEmpty: undefined }).map((x) => x.key);
 		const step = (dir: -1 | 1) => bucketStep(shown.map((x) => x.key), b.key, dir);
 		const moveTo = (dir: -1 | 1) => {
 			const before = step(dir);
-			if (before === undefined) return;
-			onBoard((x) => {
-				const order = moveBucketOrder(keys, natural, b.key, before);
-				const next = { ...x };
-				if (order) next.bucketOrder = order;
-				else delete next.bucketOrder;
-				return next;
-			});
+			if (before !== undefined) placeBucket(b.key, before);
 		};
 		const collapsed = board.collapsedBuckets.includes(b.key);
 		const addType = sources.find((t) => canMoveCard(col!, t)) ?? sources[0];
@@ -319,6 +387,8 @@ export function BoardView({
 		const collapsed = board.collapsedBuckets.includes(b.key);
 		const target = drag?.target && drag.target.key === b.key && drag.target.lane === lane.key ? drag.target : null;
 		const colour = bucketColour(b.key);
+		const lastKey = shown.filter((x) => x.key !== BUCKET_NONE).at(-1)?.key;
+		const moving = (bucketDrag?.key === b.key ? " is-moving" : "") + bucketDropClass(b.key, b.key === lastKey) + (b.key !== BUCKET_NONE ? " is-movable" : "");
 		const title = <Pill text={bucketTitle(b)} color={colour} />;
 		const count = (
 			<span className={`ts-bucket-count${over ? " is-over" : ""}`} title={limit ? `Limit: ${limit}` : undefined}>
@@ -328,8 +398,8 @@ export function BoardView({
 		);
 		if (collapsed)
 			return (
-				<section key={b.key} className={`ts-bucket is-collapsed${target ? (target.denied ? " is-denied" : " is-target") : ""}`} data-bucket={b.key} data-lane={lane.key} aria-label={bucketTitle(b)}>
-					<button type="button" className="ts-bucket-expand" title="Expand" onClick={() => onBoard((x) => ({ ...x, collapsedBuckets: x.collapsedBuckets.filter((k) => k !== b.key) }))}>
+				<section key={b.key} className={`ts-bucket is-collapsed${target ? (target.denied ? " is-denied" : " is-target") : ""}${moving}`} data-bucket={b.key} data-lane={lane.key} aria-label={bucketTitle(b)}>
+					<button type="button" className="ts-bucket-expand" title="Expand" onPointerDown={(e) => startBucketDrag(e, b)} onClick={() => !justDragged.current && onBoard((x) => ({ ...x, collapsedBuckets: x.collapsedBuckets.filter((k) => k !== b.key) }))}>
 						{title}
 						{count}
 					</button>
@@ -337,8 +407,8 @@ export function BoardView({
 			);
 		const page = more.has(id) ? rows : rows.slice(0, BUCKET_PAGE);
 		return (
-			<section key={b.key} className={`ts-bucket${target ? (target.denied ? " is-denied" : " is-target") : ""}`} style={{ width } as CSSProperties} data-bucket={b.key} data-lane={lane.key} aria-label={bucketTitle(b)}>
-				<header className="ts-bucket-head">
+			<section key={b.key} className={`ts-bucket${target ? (target.denied ? " is-denied" : " is-target") : ""}${moving}`} style={{ width } as CSSProperties} data-bucket={b.key} data-lane={lane.key} aria-label={bucketTitle(b)}>
+				<header className="ts-bucket-head" onPointerDown={(e) => startBucketDrag(e, b)}>
 					{title}
 					{count}
 					<button
@@ -373,7 +443,7 @@ export function BoardView({
 	};
 
 	return (
-		<div className={`ts-board${drag ? " is-dragging" : ""}`}>
+		<div className={`ts-board${drag || bucketDrag ? " is-dragging" : ""}`}>
 			{!bucketWrites && (
 				<p className="ts-view-note">
 					<Icon name="lock" size={14} /> {col.label} can't be changed from the board, so cards stay in their buckets.
@@ -407,6 +477,11 @@ export function BoardView({
 					</div>
 				);
 			})}
+			{bucketDrag && (
+				<div className="ts-card-ghost ts-bucket-ghost" style={{ left: bucketDrag.x - bucketDrag.dx, top: bucketDrag.y - bucketDrag.dy, width: bucketDrag.w }} aria-hidden>
+					{bucketDrag.label}
+				</div>
+			)}
 			{drag && (
 				<div className="ts-card-ghost" style={{ left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w }} aria-hidden>
 					{drag.name}

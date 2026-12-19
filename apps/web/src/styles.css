@@ -4366,6 +4366,7 @@ select.ts-input.ts-ld-sample {
 }
 
 .ts-bucket {
+	position: relative;
 	display: flex;
 	flex: none;
 	flex-direction: column;
@@ -4379,6 +4380,41 @@ select.ts-input.ts-ld-sample {
 
 .ts-bucket.is-target {
 	border-color: var(--interactive-accent);
+}
+
+/* Dragging a bucket by its header: the bucket fades, and a line shows where it would go. */
+.ts-bucket.is-movable .ts-bucket-head,
+.ts-bucket.is-movable .ts-bucket-expand {
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+
+.ts-bucket.is-moving {
+	opacity: 0.4;
+}
+
+.ts-bucket.is-drop-before::before,
+.ts-bucket.is-drop-after::after {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 3px;
+	border-radius: 2px;
+	background: var(--interactive-accent);
+	content: "";
+}
+
+.ts-bucket.is-drop-before::before {
+	left: calc(-1 * var(--size-4-3) / 2 - 2px);
+}
+
+.ts-bucket.is-drop-after::after {
+	right: calc(-1 * var(--size-4-3) / 2 - 2px);
+}
+
+.ts-bucket-ghost {
+	font-weight: var(--font-semibold);
 }
 
 .ts-bucket.is-denied {
