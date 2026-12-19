@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { cellFilter } from "@tessera/core/viewFilters";
 import { freezeUpTo, hideColumn, moveColumn, toggleIn } from "@tessera/core/viewColumns";
-import { cellOf, cycleSort, flattenGroups, formatKind, frozenCount, NAME_COLUMN, WRAP_LINES_DEFAULT, type Condition, type FilterGroup, type ResolvedColumn, type ResultRow, type ViewDef, type ViewResult } from "@tessera/core/views";
+import { summarize, summaryOptions } from "@tessera/core/summary";
+import { cellOf, cycleSort, formatKind, frozenCount, NAME_COLUMN, WRAP_LINES_DEFAULT, type Condition, type FilterGroup, type ResolvedColumn, type ResultGroup, type ResultRow, type ViewDef, type ViewResult } from "@tessera/core/views";
 import type { FieldProblem } from "@tessera/core/form";
 import type { EntityTypeDef } from "@tessera/core/types";
-import { Fragment, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { changeOf, useRecordActions, type AppData, type NewValues } from "../../lib/records";
 import { Icon } from "../Icon";
 import { Menu } from "../Menu";
@@ -108,20 +109,29 @@ export function RecordTable({
 	const popup = usePopupMenu();
 	const sort = def.sort;
 
-	// Grouped: each innermost group's rows under the headings of it and its parents.
-	const sections = useMemo(() => {
-		if (!result.groups) return [{ heads: [], rows: result.rows }];
-		const out: { heads: { key: string; label: string; by: string; level: number; count: number }[]; rows: ResultRow[] }[] = [];
-		let heads: (typeof out)[number]["heads"] = [];
-		for (const g of flattenGroups(result.groups)) {
-			heads.push({ key: g.key, label: g.label, by: g.by, level: g.level, count: g.rows.length });
-			if (!g.children) {
-				out.push({ heads, rows: g.rows });
-				heads = [];
+	// Grouped: each group's heading, then (unless it's collapsed) its sub-groups or rows.
+	const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+	const toggleGroup = (key: string) =>
+		setCollapsed((c) => {
+			const next = new Set(c);
+			if (!next.delete(key)) next.add(key);
+			return next;
+		});
+	const items = useMemo(() => {
+		type Item = { kind: "head"; g: ResultGroup } | { kind: "row"; r: ResultRow };
+		if (!result.groups) return result.rows.map((r): Item => ({ kind: "row", r }));
+		const out: Item[] = [];
+		const walk = (gs: ResultGroup[]) => {
+			for (const g of gs) {
+				out.push({ kind: "head", g });
+				if (collapsed.has(g.key)) continue;
+				if (g.children) walk(g.children);
+				else for (const r of g.rows) out.push({ kind: "row", r });
 			}
-		}
+		};
+		walk(result.groups);
 		return out;
-	}, [result]);
+	}, [result, collapsed]);
 	const problems = useMemo(() => {
 		const out = new Map<string, Map<string, FieldProblem[]>>();
 		for (const { row } of [...result.rows, ...outside]) {
@@ -179,6 +189,27 @@ export function RecordTable({
 		onDef(moveColumn(def, dragged, to));
 	};
 
+	// Summaries: one aggregation per column, over all the rows (the footer) and each group's (its heading).
+	const summaryOf = (rows: ResultRow[], col: ResolvedColumn): string => {
+		const agg = def.summary[col.id];
+		const s = agg ? summarize(rows, col, agg, data.ctx, def.formats[col.id]) : null;
+		return s ? [s.label, s.text].filter(Boolean).join(" ") : "";
+	};
+	const summaryMenu = (col: ResolvedColumn, at: { x: number; y: number }) => {
+		const current = def.summary[col.id];
+		const set = (agg: string | null) => {
+			const summary = { ...def.summary };
+			if (agg) summary[col.id] = agg;
+			else delete summary[col.id];
+			onDef({ ...def, summary });
+		};
+		const items: PopupItem[] = summaryOptions(col, col.options ?? []).map((o) => ({ label: o.label, icon: o.key === current ? "check" : undefined, onSelect: () => set(o.key) }));
+		if (current) items.push("separator", { label: "No summary", icon: "x", onSelect: () => set(null) });
+		popup.open(at, items, `${col.label} summary`);
+	};
+	const summed = result.columns.some((c) => def.summary[c.id]);
+	const headSummaries = summed && def.groupSummaries !== false;
+
 	const columnMenu = (col: ResolvedColumn, at: { x: number; y: number }) => {
 		const i = result.columns.findIndex((c) => c.id === col.id);
 		const name = col.id === NAME_COLUMN.id;
@@ -189,6 +220,8 @@ export function RecordTable({
 			{ label: "Sort descending", icon: "arrow-down", onSelect: () => setSort(col.id, "desc") },
 		];
 		if (onFilterBy && !col.invalid) items.push("separator", { label: "Filter by this…", icon: "filter", onSelect: () => onFilterBy(col) });
+		if (!name && !col.invalid && def.group.length < 3 && !def.group.some((g) => g.by === col.id)) items.push({ label: "Group by this", icon: "layers", onSelect: () => onDef({ ...def, group: [...def.group, { by: col.id }] }) });
+		items.push({ label: "Summary…", icon: "sigma", onSelect: () => summaryMenu(col, at) });
 		items.push("separator");
 		if (formatKind(col)) items.push({ label: "Format…", icon: "hash", onSelect: () => setFormatting(col) });
 		items.push({ label: wrapped ? "Don't wrap text" : "Wrap text", icon: wrapped ? "arrow-right-to-line" : "wrap-text", onSelect: () => onDef({ ...def, wrap: toggleIn(def.wrap, col.id, !wrapped) }) });
@@ -379,20 +412,44 @@ export function RecordTable({
 					</tr>
 				</thead>
 				<tbody>
-					{sections.map((sec, si) => (
-						<Fragment key={sec.heads[sec.heads.length - 1]?.key ?? si}>
-							{sec.heads.map((h) => (
-								<tr key={h.key} className="ts-group-row" data-level={h.level}>
-									<th scope="rowgroup" colSpan={width} style={{ paddingLeft: `calc(var(--size-4-2) + ${h.level * 16}px)` }}>
-										{def.groupFieldNames !== false && <span className="ts-faint">{result.known.get(h.by)?.label ?? h.by}: </span>}
-										<span>{h.label || "(none)"}</span>
-										<span className="ts-group-count">{h.count}</span>
+					{items.map((it) => {
+						if (it.kind === "row") return renderRow(it.r);
+						const g = it.g;
+						const open = !collapsed.has(g.key);
+						const heading = (
+							<button type="button" className="ts-group-toggle" aria-expanded={open} onClick={() => toggleGroup(g.key)}>
+								<Icon name={open ? "chevron-down" : "chevron-right"} size={13} />
+								{def.groupFieldNames !== false && <span className="ts-faint">{result.known.get(g.by)?.label ?? g.by}: </span>}
+								<span>{g.label || "(none)"}</span>
+								<span className="ts-group-count">{g.rows.length}</span>
+							</button>
+						);
+						const indent = { paddingLeft: `calc(var(--size-4-2) + ${g.level * 16}px)` };
+						return (
+							<tr key={`g:${g.key}`} className="ts-group-row" data-level={g.level}>
+								{headSummaries ? (
+									<>
+										<th scope="rowgroup" className={frozenAt(0).className} style={{ ...frozenAt(0).style, ...indent }}>
+											{heading}
+										</th>
+										{result.columns.slice(1).map((col, ci) => {
+											const fz = frozenAt(ci + 1);
+											return (
+												<td key={col.id} data-col={col.id} className={`ts-group-sum ${fz.className}${col.kind === "number" ? " is-number" : ""}`} style={fz.style}>
+													{summaryOf(g.rows, col)}
+												</td>
+											);
+										})}
+										<td />
+									</>
+								) : (
+									<th scope="rowgroup" colSpan={width} style={indent}>
+										{heading}
 									</th>
-								</tr>
-							))}
-							{sec.rows.map((r) => renderRow(r))}
-						</Fragment>
-					))}
+								)}
+							</tr>
+						);
+					})}
 					{outside.length > 0 && (
 						<>
 							<tr className="ts-group-row is-outside">
@@ -405,9 +462,33 @@ export function RecordTable({
 						</>
 					)}
 				</tbody>
-				{newType && (
-					<tfoot>
-						{adding ? (
+				<tfoot>
+					{result.rows.length > 0 && (
+						<tr className="ts-summary-row">
+							{result.columns.map((col, ci) => {
+								const fz = frozenAt(ci);
+								const text = summaryOf(result.rows, col);
+								return (
+									<td key={col.id} data-col={col.id} className={`${fz.className}${col.kind === "number" ? " is-number" : ""}`} style={{ ...sized(col.id), ...fz.style }}>
+										<button
+											type="button"
+											className={`ts-summary-btn${text ? "" : " is-empty"}`}
+											aria-label={`${col.label} summary${text ? `: ${text}` : ""}`}
+											onClick={(e) => {
+												const b = e.currentTarget.getBoundingClientRect();
+												summaryMenu(col, { x: b.left, y: b.top - 4 });
+											}}
+										>
+											{text || "Summary"}
+										</button>
+									</td>
+								);
+							})}
+							<td />
+						</tr>
+					)}
+					{newType &&
+						(adding ? (
 							<NewRow
 								type={newType}
 								columns={result.columns.length}
@@ -425,9 +506,8 @@ export function RecordTable({
 									</button>
 								</td>
 							</tr>
-						)}
-					</tfoot>
-				)}
+						))}
+				</tfoot>
 			</table>
 			{result.rows.length === 0 && outside.length === 0 && <p className="ts-faint ts-table-empty">{result.total ? "No records match." : "No records yet."}</p>}
 			{popup.menu}

@@ -4106,3 +4106,125 @@ select.ts-input.ts-ld-sample {
 	width: var(--input-height);
 	height: var(--input-height);
 }
+
+/* Grouping: collapsible headings with the column summaries; the summary row */
+
+.ts-table .ts-group-row th.is-frozen {
+	position: sticky;
+	top: auto;
+	white-space: nowrap;
+}
+
+.ts-table .ts-group-row td,
+.ts-table tbody tr.ts-group-row:hover td {
+	padding: var(--size-4-1) var(--size-4-3);
+	background: var(--background-secondary);
+}
+
+.ts-group-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-weight: var(--font-semibold);
+	cursor: pointer;
+}
+
+.ts-group-toggle:hover {
+	color: var(--text-accent);
+}
+
+.ts-group-sum {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	white-space: nowrap;
+}
+
+.ts-table .ts-summary-row td {
+	padding: var(--size-4-1) var(--size-4-3);
+	border-top: 1px solid var(--background-modifier-border);
+	border-bottom: 0;
+	background: var(--background-secondary);
+}
+
+.ts-summary-btn {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--text-muted);
+	font: inherit;
+	font-size: var(--font-ui-smaller);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.ts-summary-btn:hover {
+	color: var(--text-normal);
+}
+
+.ts-summary-btn.is-empty {
+	color: var(--text-faint);
+	opacity: 0;
+}
+
+.ts-summary-row:hover .ts-summary-btn.is-empty,
+.ts-summary-btn.is-empty:focus-visible {
+	opacity: 1;
+}
+
+/* The Sort and Group panels */
+
+.ts-levels-panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+
+.ts-levels-panel > p {
+	margin: 0;
+}
+
+.ts-levels {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ts-level {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: 2px;
+	border-radius: var(--radius-s);
+}
+
+.ts-level.is-drop {
+	box-shadow: inset 0 2px 0 var(--interactive-accent);
+}
+
+.ts-level select.ts-input:not(.is-narrow) {
+	flex: 1;
+	min-width: 0;
+}
+
+.ts-level-word {
+	flex: none;
+	width: 56px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-levels-options {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	padding-top: var(--size-4-2);
+	border-top: 1px solid var(--background-modifier-border);
+}

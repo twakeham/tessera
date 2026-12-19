@@ -10,7 +10,7 @@ import type { EntityTypeDef } from "@tessera/core/types";
 import { statusesFor, storedFields } from "@tessera/core/types";
 import { addToFilter, blankCondition, conditionCount, viewFilterColumns } from "@tessera/core/viewFilters";
 import { emptyView, ignoredConditions, NEEDS_VALUE, prefillFromFilters, runView, sourceTypes, VIEW_KIND_ICON, type FilterGroup, type ViewDef } from "@tessera/core/views";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useDraft, useEditing } from "../../lib/draft";
 import { useAppData, useRecordActions, type NewValues } from "../../lib/records";
 import { findView, tabsOf, useMyViews, useViewState, type ShownView } from "../../lib/views";
@@ -22,6 +22,7 @@ import { useToast } from "../Toasts";
 import { useDismiss } from "../useDismiss";
 import { ColumnsPanel } from "./ColumnsPanel";
 import { FilterEditor } from "./FilterEditor";
+import { GroupPanel, SortPanel } from "./SortGroupPanels";
 import { ViewNameDialog, ViewShowsDialog } from "./ViewDialogs";
 
 type Dialog =
@@ -75,12 +76,10 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 		return missing.length ? runView({ ...vdef, filters: { mode: "all", items: [] }, group: [], only: missing }, data.rows, data.ctx, search).rows : [];
 	}, [result, vdef, data, kept, search]);
 	const filterColumns = useMemo(() => (vdef ? viewFilterColumns(vdef, lookup) : []), [vdef, lookup]);
-	const [panel, setPanel] = useState<"filter" | "columns" | null>(null);
+	const [panel, setPanel] = useState<"filter" | "columns" | "sort" | "group" | null>(null);
 	const filterOpen = panel === "filter";
 	const setFilterOpen = (on: boolean | ((o: boolean) => boolean)) => setPanel((p) => ((typeof on === "function" ? on(p === "filter") : on) ? "filter" : p === "filter" ? null : p));
 	const [focusNew, setFocusNew] = useState(false);
-	const columnsRef = useRef<HTMLDivElement>(null);
-	useDismiss(columnsRef, () => setPanel((p) => (p === "columns" ? null : p)));
 
 	if (error) return <p className="ts-error ts-pad">{error.message}</p>;
 	if (!data || !def) return null;
@@ -292,24 +291,15 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					Filter{conditions > 0 && <span className="ts-btn-count">{conditions}</span>}
 					{broken.length > 0 && <Icon name="triangle-alert" size={13} className="ts-warn-icon" />}
 				</button>
-				<div className="ts-menu-wrap" ref={columnsRef}>
-					<button type="button" className={`ts-btn${panel === "columns" ? " is-active" : ""}`} aria-expanded={panel === "columns"} aria-controls="ts-columns-panel" onClick={() => setPanel((p) => (p === "columns" ? null : "columns"))}>
-						<Icon name="columns-3" size={14} />
-						Columns
-					</button>
-					{panel === "columns" && (
-						<section
-							id="ts-columns-panel"
-							className="ts-columns-panel"
-							aria-label="Columns"
-							onKeyDown={(e) => {
-								if (e.key === "Escape") setPanel(null);
-							}}
-						>
-							<ColumnsPanel def={state.def} ctx={lookup} onDef={state.change} />
-						</section>
-					)}
-				</div>
+				<FloatingPanel id="ts-sort-panel" label="Sort" icon="arrow-down-up" count={state.def.sort.length} open={panel === "sort"} onToggle={(on) => setPanel(on ? "sort" : null)}>
+					<SortPanel def={state.def} columns={filterColumns} onDef={state.change} />
+				</FloatingPanel>
+				<FloatingPanel id="ts-group-panel" label="Group" icon="layers" count={state.def.group.length} open={panel === "group"} onToggle={(on) => setPanel(on ? "group" : null)}>
+					<GroupPanel def={state.def} columns={filterColumns} onDef={state.change} />
+				</FloatingPanel>
+				<FloatingPanel id="ts-columns-panel" label="Columns" icon="columns-3" open={panel === "columns"} onToggle={(on) => setPanel(on ? "columns" : null)}>
+					<ColumnsPanel def={state.def} ctx={lookup} onDef={state.change} />
+				</FloatingPanel>
 				<Menu label="Row height" className="ts-icon-btn ts-view-density" button={<Icon name={state.def.density === "compact" ? "rows-4" : state.def.density === "comfortable" ? "rows-2" : "rows-3"} size={16} />}>
 					{(close) =>
 						(["compact", undefined, "comfortable"] as const).map((d) => (
@@ -445,6 +435,26 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 						}
 					}}
 				/>
+			)}
+		</div>
+	);
+}
+
+/** A toolbar button with a panel floating under it; a click elsewhere or Escape closes it. */
+function FloatingPanel({ id, label, icon, count = 0, open, onToggle, children }: { id: string; label: string; icon: string; count?: number; open: boolean; onToggle: (open: boolean) => void; children: ReactNode }) {
+	const ref = useRef<HTMLDivElement>(null);
+	useDismiss(ref, () => open && onToggle(false));
+	return (
+		<div className="ts-menu-wrap" ref={ref}>
+			<button type="button" className={`ts-btn${open ? " is-active" : ""}`} aria-expanded={open} aria-controls={id} onClick={() => onToggle(!open)}>
+				<Icon name={icon} size={14} />
+				{label}
+				{count > 0 && <span className="ts-btn-count">{count}</span>}
+			</button>
+			{open && (
+				<section id={id} className="ts-columns-panel" aria-label={label}>
+					{children}
+				</section>
 			)}
 		</div>
 	);

@@ -127,7 +127,7 @@ test("the filter narrows a view; conditions come from columns and cells, and new
 	const errors = watchErrors(page);
 	await freshApp(page, "Project delivery", "Tasks");
 	const panel = page.getByRole("region", { name: "Filter" });
-	const count = page.locator(".ts-view-bar .ts-btn-count");
+	const count = page.locator('.ts-view-bar button[aria-controls="ts-filter-panel"] .ts-btn-count');
 	await page.getByRole("button", { name: /^Filter/ }).click();
 	await expect(panel).toContainText("No conditions: every record shows.");
 
@@ -271,5 +271,56 @@ test("columns are shown, hidden, moved, resized, frozen, wrapped and formatted, 
 	await expect.poll(heads).toEqual(before);
 	await expect(page.locator(".ts-table")).not.toHaveClass(/is-compact/);
 	await expect(th("assignee")).not.toHaveAttribute("style", /width/);
+	expect(errors).toEqual([]);
+});
+
+test("sorting has levels, grouping has collapsible headings, and columns have summaries", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Tasks");
+	const rows = page.locator(".ts-table tbody tr[data-id]");
+	await expect(rows).toHaveCount(11);
+
+	// Sort levels: added, given a direction, reordered with the keyboard.
+	await page.getByRole("button", { name: /^Sort/ }).click();
+	const sort = page.getByRole("region", { name: "Sort" });
+	await sort.getByRole("combobox", { name: "Sort level 1: column" }).selectOption({ label: "Priority" });
+	await sort.getByRole("combobox", { name: "Sort level 1: direction" }).selectOption("desc");
+	await sort.getByRole("button", { name: "Add a sort level" }).click();
+	await sort.getByRole("combobox", { name: "Sort level 2: column" }).selectOption({ label: "Due" });
+	await expect(page.getByRole("columnheader", { name: "Priority" })).toHaveAttribute("aria-sort", "descending");
+	await expect(page.getByRole("columnheader", { name: "Due" })).toHaveAttribute("aria-sort", "ascending");
+	await sort.getByRole("button", { name: "Move sort level 2 (Alt+arrow keys)" }).press("Alt+ArrowUp");
+	await expect(sort.getByRole("combobox", { name: "Sort level 1: column" })).toHaveValue("due");
+	await page.keyboard.press("Escape");
+	await expect(sort).toBeHidden();
+
+	// Grouping: headings with counts (the column moves into them), which collapse.
+	await page.getByRole("button", { name: /^Group/ }).click();
+	const group = page.getByRole("region", { name: "Group" });
+	await group.getByRole("button", { name: "Add a group level" }).click();
+	await group.getByRole("combobox", { name: "Group level 1: column" }).selectOption({ label: "Status" });
+	const done = page.getByRole("button", { name: /^Status: done 3$/ });
+	await expect(done).toHaveAttribute("aria-expanded", "true");
+	await expect(page.locator('.ts-table thead th[data-col="status"]')).toHaveCount(0);
+	await done.click();
+	await expect(done).toHaveAttribute("aria-expanded", "false");
+	await expect(rows).toHaveCount(8);
+	await done.click();
+	await page.getByRole("button", { name: /^Group/ }).click();
+	await group.getByRole("checkbox", { name: /Headings say the column/ }).uncheck();
+	await expect(page.getByRole("button", { name: /^done 3$/ })).toBeVisible();
+	await page.keyboard.press("Escape");
+
+	// Summaries: in the footer, and each group's heading.
+	await page.getByRole("button", { name: "Estimate (h) summary" }).click();
+	await page.getByRole("menuitem", { name: "Sum" }).click();
+	await expect(page.getByRole("button", { name: /^Estimate \(h\) summary: Sum 82/ })).toBeVisible();
+	await expect(page.locator(".ts-group-row", { hasText: "done" })).toContainText("Sum 30");
+
+	// From a column's menu: another grouping level.
+	await page.getByRole("button", { name: "Priority column menu" }).click();
+	await page.getByRole("menuitem", { name: "Group by this" }).click();
+	await expect(page.getByRole("button", { name: /^Group/ }).locator(".ts-btn-count")).toHaveText("2");
+	await expect(page.getByRole("button", { name: /^High \d+$/ }).first()).toBeVisible();
 	expect(errors).toEqual([]);
 });
