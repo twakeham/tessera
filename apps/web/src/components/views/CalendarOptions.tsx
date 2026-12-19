@@ -109,8 +109,8 @@ export function CalendarOptions({ def, shown, columns, data, onDef }: { def: Vie
 					</select>
 				</label>
 				<div className="ts-view-option-row">
-					<span>{LAYOUT_NAMES[layout]}</span>
-					<div className="ts-segmented" role="radiogroup" aria-label={`${LAYOUT_NAMES[layout]} cards`}>
+					<span>Entries in {LAYOUT_NAMES[layout]}</span>
+					<div className="ts-segmented" role="radiogroup" aria-label={`Entries in ${LAYOUT_NAMES[layout]}`}>
 						{MODES.map((m) => (
 							<button key={m.value} type="button" role="radio" aria-checked={mode === m.value} className={mode === m.value ? "is-on" : undefined} onClick={() => set((c) => withCardMode(c, layout, m.value))}>
 								{m.label}
@@ -118,6 +118,7 @@ export function CalendarOptions({ def, shown, columns, data, onDef }: { def: Vie
 						))}
 					</div>
 				</div>
+				<p className="ts-view-option-note is-flush ts-faint">Month, Week and Agenda each keep their own.</p>
 				<div className="ts-board-fields ts-view-option-wide" role="group" aria-label="Fields on entries">
 					{columns
 						.filter((c) => c.col.id !== "name")
