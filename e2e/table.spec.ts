@@ -1,11 +1,19 @@
 import { expect, test } from "@playwright/test";
-import { cellOf, freshApp, rowOf, watchErrors } from "./helpers";
+import { cellOf, editInGrid, freshApp, rowOf, watchErrors } from "./helpers";
 
 test("cells are edited in place, checked, and saved", async ({ page }) => {
 	const errors = watchErrors(page);
 	await freshApp(page, "Project delivery", "Tasks");
 
-	// A number: what can't be read is shown and not saved; what can is.
+	// Cells are read-only until "Edit in grid" is on; a name opens its record in a dialog.
+	await cellOf(page, "Write the launch FAQ", "estimate").click();
+	await expect(page.getByRole("textbox", { name: "Estimate (h)" })).toHaveCount(0);
+	await rowOf(page, "Write the launch FAQ").getByRole("link", { name: "Write the launch FAQ", exact: true }).click();
+	await expect(page.getByRole("dialog", { name: "Write the launch FAQ" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+	// With it on, a number: what can't be read is shown and not saved; what can is.
+	await editInGrid(page);
 	await cellOf(page, "Write the launch FAQ", "estimate").click();
 	const estimate = page.getByRole("textbox", { name: "Estimate (h)" });
 	await estimate.fill("lots");
@@ -64,6 +72,7 @@ test("columns sort, search narrows, and records are added and deleted with undo"
 	await page.getByRole("textbox", { name: "New milestone's name" }).press("Enter");
 	await expect(cellOf(page, "Go-live review", "project")).toContainText("Project is required.");
 	await expect(page.getByRole("link", { name: /^Milestones 5$/ })).toBeVisible();
+	await editInGrid(page);
 	await cellOf(page, "Go-live review", "project").click();
 	await page.getByRole("dialog", { name: "Project" }).getByRole("option", { name: "Customer Portal" }).click();
 	await expect(cellOf(page, "Go-live review", "project")).toHaveText("Customer Portal");

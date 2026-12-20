@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { cellOf, freshApp, rowOf, watchErrors } from "./helpers";
+import { cellOf, editInGrid, freshApp, rowOf, watchErrors } from "./helpers";
 
 const names = (page: import("@playwright/test").Page) => page.locator('.ts-table tbody td[data-col="name"]').allInnerTexts();
 
@@ -148,6 +148,7 @@ test("the filter narrows a view; conditions come from columns and cells, and new
 	await page.getByRole("textbox", { name: "New task's name" }).press("Enter");
 	await expect(cellOf(page, "Urgent fix", "priority")).toContainText("High");
 	await page.getByRole("textbox", { name: "New task's name" }).press("Escape");
+	await editInGrid(page);
 	await cellOf(page, "Urgent fix", "priority").click();
 	await page.getByRole("combobox", { name: "Priority" }).selectOption("Low");
 	await expect(page.getByText("Outside this view's filter")).toBeVisible();

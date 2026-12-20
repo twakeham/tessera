@@ -23,3 +23,18 @@ export function watchErrors(page: Page): string[] {
 
 export const rowOf = (page: Page, name: string) => page.locator(".ts-table tbody tr", { hasText: name });
 export const cellOf = (page: Page, name: string, col: string) => rowOf(page, name).locator(`td[data-col="${col}"]`);
+
+/** Turns on "Edit in grid", so the table's cells edit when clicked. */
+export async function editInGrid(page: Page) {
+	const sw = page.getByRole("switch", { name: "Edit in grid" });
+	await sw.click();
+	await expect(sw).toHaveAttribute("aria-checked", "true");
+}
+
+/** Opens a record on its own page from a table: its name opens the record dialog, then "Open as a page". */
+export async function openRecordPage(page: Page, name: string) {
+	await rowOf(page, name).getByRole("link", { name, exact: true }).click();
+	await page.getByRole("dialog", { name }).getByRole("button", { name: "Open as a page" }).click();
+	await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+}
+

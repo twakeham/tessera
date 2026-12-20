@@ -14,7 +14,7 @@ import { boardOf, boardRunDef } from "@tessera/core/board";
 import { withBoardDefaults } from "@tessera/core/boardMoves";
 import { calendarOf, calendarRunDef, withCalendarDefaults } from "@tessera/core/calendarView";
 import { emptyView, ignoredConditions, NEEDS_VALUE, prefillFromFilters, runView, sourceTypes, VIEW_KIND_ICON, type ColumnDef, type FilterGroup, type ViewDef } from "@tessera/core/views";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useDraft, useEditing } from "../../lib/draft";
 import { useAppData, useRecordActions, type NewValues } from "../../lib/records";
 import { findView, tabsOf, useMyViews, useViewState, type ShownView } from "../../lib/views";
@@ -22,6 +22,8 @@ import { Icon } from "../Icon";
 import { Menu } from "../Menu";
 import { usePopupMenu } from "../PopupMenu";
 import { CreateDialog } from "../record/CreateDialog";
+import { RecordDialog } from "../record/RecordDialog";
+import { Toggle } from "../build/fieldControls";
 import { RecordTable } from "../table/RecordTable";
 import { useToast } from "../Toasts";
 import { useDismiss } from "../useDismiss";
@@ -86,6 +88,11 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 	}, [def, typeKey, view]);
 	const tabs = useMemo(() => (def && type ? tabsOf(type, def, my.views) : []), [def, type, my.views]);
 	const current: ShownView | undefined = typeKey ? tabs[0] : view;
+	// Cells edit in place only while "Edit in grid" is on; it starts off on each view.
+	const [gridEdit, setGridEdit] = useState(false);
+	useEffect(() => setGridEdit(false), [current?.id]);
+	const [opened, setOpened] = useState<string | null>(null);
+	const closeOpened = useCallback(() => setOpened(null), []);
 	const state = useViewState(current, my, lookup);
 	const vdef = state?.def;
 	const layout = vdef?.kind ?? "table";
@@ -254,6 +261,12 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 							{(close) => menuItems(menu, close)}
 						</Menu>
 					</>
+				)}
+				{layout === "table" && (
+					<label className="ts-grid-edit">
+						<Toggle label="Edit in grid" value={gridEdit} onChange={setGridEdit} />
+						<span aria-hidden>Edit in grid</span>
+					</label>
 				)}
 			</header>
 			{type && (
@@ -456,6 +469,8 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 				}}
 				onTouched={touch}
 				newType={newTypes.length === 1 ? newTypes[0] : undefined}
+				gridEdit={gridEdit}
+				onOpen={setOpened}
 				prefill={newTypes.length === 1 ? prefillFor(newTypes[0]) : undefined}
 			/>
 			)}
@@ -470,6 +485,7 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 				/>
 			)}
 			{tabMenu.menu}
+			{opened && <RecordDialog id={opened} data={data} onClose={closeOpened} />}
 			{creating && (
 				<CreateDialog
 					type={creating}

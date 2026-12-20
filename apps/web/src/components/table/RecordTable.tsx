@@ -5,7 +5,7 @@ import { summarize, summaryOptions } from "@tessera/core/summary";
 import { cellOf, cycleSort, formatKind, frozenCount, NAME_COLUMN, WRAP_LINES_DEFAULT, type Condition, type FilterGroup, type ResolvedColumn, type ResultGroup, type ResultRow, type ViewDef, type ViewResult } from "@tessera/core/views";
 import type { FieldProblem } from "@tessera/core/form";
 import type { EntityTypeDef } from "@tessera/core/types";
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { changeOf, useRecordActions, type AppData, type NewValues } from "../../lib/records";
 import { Icon } from "../Icon";
 import { Menu } from "../Menu";
@@ -71,6 +71,7 @@ function ResizeHandle({ label, onResize, onDone, onFit }: { label: string; onRes
  * and searched); `outside`: records made or changed here that its filter now leaves out, shown at the end until the
  * page is left. Clicking a header sorts (Shift adds a level) through `onDef`; its menu and a cell's (right-click) add
  * conditions through `onFilter`. `newType`: the type the last row adds records of by name, with `prefill`'s values.
+ * Cells are edited in place only with `gridEdit`; otherwise they're read-only and a record's name opens it (`onOpen`).
  */
 export function RecordTable({
 	def,
@@ -84,6 +85,8 @@ export function RecordTable({
 	onTouched,
 	newType,
 	prefill,
+	gridEdit = true,
+	onOpen,
 }: {
 	def: ViewDef;
 	result: ViewResult;
@@ -100,8 +103,15 @@ export function RecordTable({
 	onTouched?: (id: string) => void;
 	newType?: EntityTypeDef;
 	prefill?: NewValues;
+	/** cells edit when clicked (else they're read-only) */
+	gridEdit?: boolean;
+	/** open a record (its name, clicked, when cells don't edit) */
+	onOpen?: (id: string) => void;
 }) {
 	const [editing, setEditing] = useState<{ row: string; col: string } | null>(null);
+	useEffect(() => {
+		if (!gridEdit) setEditing(null);
+	}, [gridEdit]);
 	const [adding, setAdding] = useState(false);
 	const actions = useRecordActions(data.app.id);
 	const popup = usePopupMenu();
@@ -299,9 +309,11 @@ export function RecordTable({
 		return (
 			<tr key={row.path} data-id={row.path} className={isOutside ? "is-outside" : undefined}>
 				{result.columns.map((col, ci) => {
-					const target = editTarget(col, row);
+					const field = editTarget(col, row);
+					const target = gridEdit ? field : null;
 					const isEditing = editing?.row === row.path && editing.col === col.id;
-					const issues = target ? (problems.get(row.path)?.get(target.key) ?? []) : [];
+					const issues = field ? (problems.get(row.path)?.get(field.key) ?? []) : [];
+					const nameLink = col.id === "name" && !gridEdit;
 					const toggle = target?.field?.kind === "boolean" ? (on: boolean) => write(row.path, target.key, on) : undefined;
 					const editable = !!target && !toggle;
 					const open = () => editable && setEditing({ row: row.path, col: col.id });
@@ -328,10 +340,26 @@ export function RecordTable({
 								<CellEditor target={target} row={row} data={data} label={col.label} onWrite={(key, v) => write(row.path, key, v)} onClose={() => setEditing(null)} />
 							) : (
 								<div className={`ts-cell-body${wrapped ? " is-wrap" : ""}`} style={wrapped && wrapLines ? ({ "--ts-wrap-lines": wrapLines } as CSSProperties) : undefined}>
-									<CellView col={col} cell={cells[col.id]} row={row} ctx={data.ctx} onToggle={toggle} />
+									{nameLink ? (
+										<Link
+											to="/a/$app/r/$id"
+											params={{ app: data.app.id, id: row.path }}
+											className="ts-name-link"
+											onClick={(e) => {
+												// A plain click opens the record here; Ctrl, Shift or the middle button follow the link.
+												if (!onOpen || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+												e.preventDefault();
+												onOpen(row.path);
+											}}
+										>
+											<CellView col={col} cell={cells[col.id]} row={row} ctx={data.ctx} />
+										</Link>
+									) : (
+										<CellView col={col} cell={cells[col.id]} row={row} ctx={data.ctx} onToggle={toggle} />
+									)}
 								</div>
 							)}
-							{col.id === "name" && !isEditing && (
+							{col.id === "name" && gridEdit && !isEditing && (
 								<Link to="/a/$app/r/$id" params={{ app: data.app.id, id: row.path }} className="ts-open" aria-label={`Open ${row.name}`} title="Open" onClick={(e) => e.stopPropagation()}>
 									<Icon name="arrow-up-right" size={14} />
 								</Link>

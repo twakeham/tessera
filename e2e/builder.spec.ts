@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { cellOf, freshApp, rowOf, watchErrors } from "./helpers";
+import { cellOf, editInGrid, freshApp, openRecordPage, rowOf, watchErrors } from "./helpers";
 
 test("a builder edits the app's settings and groups in a draft, then publishes it", async ({ page }) => {
 	const errors = watchErrors(page);
@@ -128,6 +128,8 @@ test("a builder adds, arranges and deletes types, and gives a type its own statu
 });
 
 test("a builder adds, changes and removes fields, and the table follows once it's published", async ({ page }) => {
+	// A long walk through the builder: more than the usual time when the machine is busy.
+	test.slow();
 	const errors = watchErrors(page);
 	await freshApp(page, "Project delivery", "Tasks");
 	const bar = page.getByRole("region", { name: "Draft" });
@@ -223,6 +225,7 @@ test("a builder adds, changes and removes fields, and the table follows once it'
 	await expect(page.locator(".ts-table thead")).not.toContainText("Completed");
 	await expect(cellOf(page, "Write the launch FAQ", "double_estimate")).toHaveText("6");
 	await expect(cellOf(page, "Write the launch FAQ", "priority")).toContainText("isn't one of the options");
+	await editInGrid(page);
 	await cellOf(page, "Write the launch FAQ", "effort_points").click();
 	await page.getByRole("textbox", { name: "Effort points" }).fill("20");
 	await page.getByRole("textbox", { name: "Effort points" }).press("Enter");
@@ -277,13 +280,13 @@ test("a builder adds a relationship, which shows on both types and links records
 	// A risk linked to a task: the task lists it under the relationship's other name.
 	await page.getByRole("link", { name: /^Risks/ }).click();
 	const risk = (await page.locator('.ts-table tbody td[data-col="name"]').first().innerText()).trim();
+	await editInGrid(page);
 	await cellOf(page, risk, "affects").click();
 	await page.getByRole("dialog", { name: "Affects" }).getByRole("option", { name: "Load test the API" }).click();
 	await page.keyboard.press("Escape");
 	await expect(cellOf(page, risk, "affects")).toHaveText("Load test the API");
 	await page.getByRole("link", { name: /^Tasks/ }).click();
-	await rowOf(page, "Load test the API").hover();
-	await page.getByRole("link", { name: "Open Load test the API" }).click();
+	await openRecordPage(page, "Load test the API");
 	await expect(page.getByRole("region", { name: "Links to here" })).toContainText("Risks");
 	await expect(page.getByRole("region", { name: "Links to here" }).getByRole("link", { name: risk })).toBeVisible();
 	expect(errors).toEqual([]);
@@ -295,8 +298,7 @@ test("the Display tab sets a type's subtitle, what its records sit inside, and h
 	const bar = page.getByRole("region", { name: "Draft" });
 	const openTask = async () => {
 		await page.getByRole("link", { name: /^Tasks/ }).click();
-		await rowOf(page, "Load test the API").hover();
-		await page.getByRole("link", { name: "Open Load test the API" }).click();
+		await openRecordPage(page, "Load test the API");
 		await expect(page.getByRole("heading", { name: "Load test the API", level: 1 })).toBeVisible();
 	};
 
@@ -387,8 +389,7 @@ test("the Layout tab arranges a type's record page: frames, columns, tabs and co
 
 	// The record page follows it.
 	await page.getByRole("link", { name: /^Projects/ }).click();
-	await page.getByRole("row", { name: /^Name: Customer Portal Status/ }).hover();
-	await page.getByRole("link", { name: "Open Customer Portal" }).click();
+	await openRecordPage(page, "Customer Portal");
 	await expect(page.getByRole("heading", { name: "Project overview" })).toBeVisible();
 	await page.getByRole("tab", { name: "Planning" }).click();
 	await expect(page.locator('.ts-slot[data-key="start"]')).toBeVisible();

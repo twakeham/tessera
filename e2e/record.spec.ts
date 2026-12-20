@@ -1,12 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { cellOf, freshApp, rowOf, watchErrors } from "./helpers";
+import { cellOf, freshApp, openRecordPage, rowOf, watchErrors } from "./helpers";
 
 test("a record opens on its own page, is edited there, and shows its links both ways", async ({ page }) => {
 	const errors = watchErrors(page);
 	await freshApp(page, "Project delivery", "Tasks");
 
-	await rowOf(page, "Load test the API").hover();
-	await page.getByRole("link", { name: "Open Load test the API" }).click();
+	await openRecordPage(page, "Load test the API");
 	await expect(page).toHaveURL(/\/r\/rec_/);
 	await expect(page.getByRole("heading", { name: "Load test the API", level: 1 })).toBeVisible();
 	const recordUrl = page.url();
@@ -43,8 +42,7 @@ test("deleting from the record page goes back to the table, with Undo", async ({
 	const errors = watchErrors(page);
 	await freshApp(page, "Project delivery", "Risks");
 	const first = (await page.locator('.ts-table tbody td[data-col="name"]').first().innerText()).trim();
-	await rowOf(page, first).hover();
-	await page.getByRole("link", { name: `Open ${first}` }).click();
+	await openRecordPage(page, first);
 	await expect(page.getByRole("heading", { name: first, level: 1 })).toBeVisible();
 
 	await page.getByRole("button", { name: "Record actions" }).click();
@@ -62,8 +60,7 @@ test("a form's tabs, frames and conditions come from the type's layout", async (
 	await page.getByRole("button", { name: "Add session by name" }).click();
 	await page.getByRole("textbox", { name: "New session's name" }).fill("The sunken keep");
 	await page.getByRole("textbox", { name: "New session's name" }).press("Enter");
-	await rowOf(page, "The sunken keep").hover();
-	await page.getByRole("link", { name: "Open The sunken keep" }).click();
+	await openRecordPage(page, "The sunken keep");
 
 	// The Recap tab shows only once the session has been played.
 	const tabs = page.getByRole("tablist");
