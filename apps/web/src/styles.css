@@ -5059,7 +5059,9 @@ select.ts-input.ts-ld-sample {
 	z-index: 3;
 }
 
-.ts-table .ts-group-row td.ts-select-cell {
+/* Group rows get padding (on hover too); not their checkbox cell, which would shift. */
+.ts-table tbody tr.ts-group-row td.ts-select-cell,
+.ts-table tbody tr.ts-group-row:hover td.ts-select-cell {
 	padding: 0;
 }
 
