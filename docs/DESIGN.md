@@ -225,7 +225,7 @@ To settle before or while building the area concerned:
      1. switching layout, and the board ✅;
      2. the calendar ✅;
      3. the Gantt chart;
-     4. conditional formatting.
+     4. conditional formatting ✅ (done before the Gantt chart: a Format button and panel; rules are made in a sheet at the right while the view shows them; board cards and calendar entries take a row highlight's colour as their edge).
 
 9. **Tables, more** (between the calendar and the Gantt chart):
    - **Edit in grid** ✅: a switch at the right of a table's heading. Off (as each view opens, and not remembered), cells are read-only and a record's name is a link that opens it in the record dialog (Ctrl or the middle button: its page). On, cells edit in place as before. The "Add … by name" row works either way.

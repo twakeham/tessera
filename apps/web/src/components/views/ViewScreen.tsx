@@ -13,8 +13,8 @@ import { putColumn } from "@tessera/core/viewColumns";
 import { boardOf, boardRunDef } from "@tessera/core/board";
 import { withBoardDefaults } from "@tessera/core/boardMoves";
 import { calendarOf, calendarRunDef, withCalendarDefaults } from "@tessera/core/calendarView";
-import { emptyView, ignoredConditions, NEEDS_VALUE, prefillFromFilters, runView, sourceTypes, VIEW_KIND_ICON, type ColumnDef, type FilterGroup, type ViewDef } from "@tessera/core/views";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { emptyView, ignoredConditions, NEEDS_VALUE, prefillFromFilters, runView, sourceTypes, VIEW_KIND_ICON, type ColumnDef, type FilterGroup, type HighlightKind, type HighlightRule, type ViewDef } from "@tessera/core/views";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useDraft, useEditing } from "../../lib/draft";
 import { useAppData, useRecordActions, type NewValues } from "../../lib/records";
 import { findView, tabsOf, useMyViews, useViewState, type ShownView } from "../../lib/views";
@@ -32,6 +32,8 @@ import { BoardOptions } from "./BoardOptions";
 import { BoardView } from "./BoardView";
 import { CalendarOptions } from "./CalendarOptions";
 import { CalendarView } from "./CalendarView";
+import { FormatPanel, RuleDialog } from "./FormatPanel";
+import { newHighlightRule } from "@tessera/core/highlights";
 import { ColumnsPanel } from "./ColumnsPanel";
 import { FilterEditor } from "./FilterEditor";
 import { GroupPanel, SortPanel } from "./SortGroupPanels";
@@ -94,7 +96,15 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 	const [opened, setOpened] = useState<string | null>(null);
 	const closeOpened = useCallback(() => setOpened(null), []);
 	const state = useViewState(current, my, lookup);
-	const vdef = state?.def;
+	// A formatting rule being made or changed: the view runs with it (so it shows as you go) until it's saved.
+	const [ruleEdit, setRuleEdit] = useState<{ index: number | null; rule: HighlightRule } | null>(null);
+	useEffect(() => setRuleEdit(null), [current?.id]);
+	const saved = state?.def;
+	const previewRules = useMemo(
+		() => (saved && ruleEdit ? (ruleEdit.index === null ? [...saved.highlight, ruleEdit.rule] : saved.highlight.map((r, i) => (i === ruleEdit.index ? ruleEdit.rule : r))) : null),
+		[saved, ruleEdit],
+	);
+	const vdef = useMemo(() => (saved && previewRules ? { ...saved, highlight: previewRules } : saved), [saved, previewRules]);
 	const layout = vdef?.kind ?? "table";
 	// What's run: the view itself, or for a board or calendar what it shows (with its defaults filled in).
 	const shownDef = useMemo(() => (vdef && layout === "board" ? withBoardDefaults(vdef, lookup) : vdef && layout === "calendar" ? withCalendarDefaults(vdef) : vdef), [vdef, layout, lookup]);
@@ -131,7 +141,7 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
 	}, [selected.size]);
-	const [panel, setPanel] = useState<"filter" | "columns" | "sort" | "group" | "view" | null>(null);
+	const [panel, setPanel] = useState<"filter" | "columns" | "sort" | "group" | "view" | "format" | null>(null);
 	const filterOpen = panel === "filter";
 	const setFilterOpen = (on: boolean | ((o: boolean) => boolean)) => setPanel((p) => ((typeof on === "function" ? on(p === "filter") : on) ? "filter" : p === "filter" ? null : p));
 	const [focusNew, setFocusNew] = useState(false);
@@ -397,6 +407,24 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					/>
 				</FloatingPanel>
 				)}
+				<FloatingPanel id="ts-format-panel" label="Format" icon="paintbrush" count={state.def.highlight.filter((r) => !r.off).length} open={panel === "format"} onToggle={(on) => setPanel(on ? "format" : null)}>
+					<FormatPanel
+						def={state.def}
+						counts={result.highlightCounts}
+						known={result.known}
+						columns={result.columns}
+						onDef={state.change}
+						onEdit={(index) => {
+							setPanel(null);
+							setRuleEdit({ index, rule: state.def.highlight[index] });
+						}}
+						onAdd={(kind: HighlightKind) => {
+							setPanel(null);
+							const target = kind === "highlight" ? undefined : result.columns.find((c) => !c.invalid && (c.kind === "number" || c.kind === "date"))?.id;
+							setRuleEdit({ index: null, rule: newHighlightRule(kind, target) });
+						}}
+					/>
+				</FloatingPanel>
 				<FloatingPanel id="ts-view-options" label="View" icon="sliders-horizontal" open={panel === "view"} onToggle={(on) => setPanel(on ? "view" : null)}>
 					{layout === "board" && shownDef ? (
 						<BoardOptions def={state.def} shown={shownDef} columns={filterColumns} data={data} onDef={state.change} />
@@ -502,6 +530,8 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 				newType={newTypes.length === 1 ? newTypes[0] : undefined}
 				gridEdit={gridEdit}
 				onOpen={setOpened}
+				highlight={runDef?.highlight}
+				onFormat={(col) => setRuleEdit({ index: null, rule: newHighlightRule("highlight", col.id, { mode: "all", items: [blankCondition(col)] }) })}
 				selected={selected}
 				onSelect={setSelected}
 				prefill={newTypes.length === 1 ? prefillFor(newTypes[0]) : undefined}
@@ -518,6 +548,23 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 				/>
 			)}
 			{tabMenu.menu}
+			{ruleEdit && (
+				<RuleDialog
+					rule={ruleEdit.rule}
+					isNew={ruleEdit.index === null}
+					count={result.highlightCounts[ruleEdit.index ?? (previewRules?.length ?? 1) - 1] ?? 0}
+					columns={filterColumns}
+					shown={result.columns}
+					typeKeys={typeKeys}
+					data={data}
+					onChange={(rule) => setRuleEdit({ ...ruleEdit, rule })}
+					onSave={() => {
+						if (previewRules) state.change({ ...state.def, highlight: previewRules });
+						setRuleEdit(null);
+					}}
+					onClose={() => setRuleEdit(null)}
+				/>
+			)}
 			{opened && <RecordDialog id={opened} data={data} onClose={closeOpened} />}
 			{creating && (
 				<CreateDialog
@@ -586,7 +633,16 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 /** A toolbar button with a panel floating under it; a click elsewhere or Escape closes it. */
 function FloatingPanel({ id, label, icon, count = 0, open, onToggle, children }: { id: string; label: string; icon: string; count?: number; open: boolean; onToggle: (open: boolean) => void; children: ReactNode }) {
 	const ref = useRef<HTMLDivElement>(null);
+	const panelRef = useRef<HTMLElement>(null);
 	useDismiss(ref, () => open && onToggle(false));
+	// It opens under its button, leftwards instead when it would run off the window's right edge.
+	const [toLeft, setToLeft] = useState(false);
+	useLayoutEffect(() => {
+		if (!open) return setToLeft(false);
+		const wrap = ref.current?.getBoundingClientRect();
+		const panel = panelRef.current;
+		if (wrap && panel) setToLeft(wrap.left + panel.offsetWidth > window.innerWidth - 8);
+	}, [open]);
 	return (
 		<div className="ts-menu-wrap" ref={ref}>
 			<button type="button" className={`ts-btn${open ? " is-active" : ""}`} aria-expanded={open} aria-controls={id} onClick={() => onToggle(!open)}>
@@ -595,7 +651,7 @@ function FloatingPanel({ id, label, icon, count = 0, open, onToggle, children }:
 				{count > 0 && <span className="ts-btn-count">{count}</span>}
 			</button>
 			{open && (
-				<section id={id} className="ts-columns-panel" aria-label={label}>
+				<section id={id} ref={panelRef} className={`ts-columns-panel${toLeft ? " is-end" : ""}`} aria-label={label}>
 					{children}
 				</section>
 			)}

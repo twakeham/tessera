@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { cellFilter } from "@tessera/core/viewFilters";
 import { columnWidths, defaultColumnWidth, fillsWindow, freezeUpTo, hideColumn, moveColumn, toggleIn } from "@tessera/core/viewColumns";
 import { summarize, summaryOptions } from "@tessera/core/summary";
-import { cellOf, cycleSort, formatKind, frozenCount, NAME_COLUMN, WRAP_LINES_DEFAULT, type Condition, type FilterGroup, type ResolvedColumn, type ResultGroup, type ResultRow, type ViewDef, type ViewResult } from "@tessera/core/views";
+import { cellOf, cycleSort, formatKind, frozenCount, NAME_COLUMN, WRAP_LINES_DEFAULT, type Condition, type HighlightRule, type FilterGroup, type ResolvedColumn, type ResultGroup, type ResultRow, type ViewDef, type ViewResult } from "@tessera/core/views";
 import type { FieldProblem } from "@tessera/core/form";
 import type { EntityTypeDef } from "@tessera/core/types";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
@@ -12,6 +12,7 @@ import { Menu } from "../Menu";
 import { usePopupMenu, type PopupItem } from "../PopupMenu";
 import { FormatDialog } from "../views/FormatDialog";
 import { CellEditor } from "./CellEditor";
+import { cellLook } from "../../lib/highlight";
 import { CellView, editTarget } from "./CellView";
 
 const COLUMN_DRAG = "application/x-tessera-table-column";
@@ -92,6 +93,8 @@ export function RecordTable({
 	onFilter,
 	onFilterBy,
 	onEditColumn,
+	onFormat,
+	highlight,
 	onTouched,
 	newType,
 	prefill,
@@ -111,6 +114,10 @@ export function RecordTable({
 	onFilterBy?: (col: ResolvedColumn) => void;
 	/** change one of the view's own (formula or roll-up) columns */
 	onEditColumn?: (id: string) => void;
+	/** "Format cells when…": start a formatting rule on the column */
+	onFormat?: (col: ResolvedColumn) => void;
+	/** the formatting rules the view was run with (a rule being edited shows before it's saved); else the view's */
+	highlight?: HighlightRule[];
 	/** a record was made or changed here */
 	onTouched?: (id: string) => void;
 	newType?: EntityTypeDef;
@@ -124,6 +131,7 @@ export function RecordTable({
 	onSelect?: (next: Set<string>) => void;
 }) {
 	const [editing, setEditing] = useState<{ row: string; col: string } | null>(null);
+	const rules = highlight ?? def.highlight;
 	useEffect(() => {
 		if (!gridEdit) setEditing(null);
 	}, [gridEdit]);
@@ -284,6 +292,7 @@ export function RecordTable({
 		items.push({ label: "Summary…", icon: "sigma", onSelect: () => summaryMenu(col, at) });
 		items.push("separator");
 		if (formatKind(col)) items.push({ label: "Format…", icon: "hash", onSelect: () => setFormatting(col) });
+		if (onFormat && !col.invalid) items.push({ label: "Format cells when…", icon: "paintbrush", onSelect: () => onFormat(col) });
 		items.push({ label: wrapped ? "Don't wrap text" : "Wrap text", icon: wrapped ? "arrow-right-to-line" : "wrap-text", onSelect: () => onDef({ ...def, wrap: toggleIn(def.wrap, col.id, !wrapped) }) });
 		// Name is frozen unless unfrozen here (which unfreezes every column); others freeze everything up to them.
 		if (name) items.push(frozen > 0 ? { label: frozen > 1 ? "Unfreeze all" : "Unfreeze", icon: "lock-open", onSelect: () => onDef(freezeUpTo(def, false)) } : { label: "Freeze", icon: "lock", onSelect: () => onDef(freezeUpTo(def, null)) });
@@ -384,11 +393,12 @@ export function RecordTable({
 					const open = () => editable && setEditing({ row: row.path, col: col.id });
 					const fz = frozenAt(ci);
 					const wrapped = def.wrap.includes(col.id);
+					const look = isEditing ? null : cellLook(def, rules, r, col.id);
 					return (
 						<td
 							key={col.id}
 							data-col={col.id}
-							style={{ ...cellWidth(col.id), ...fz.style, ...(ci === 0 && !isOutside && !isEditing ? rowIndent : undefined) }}
+							style={{ ...cellWidth(col.id), ...fz.style, ...(ci === 0 && !isOutside && !isEditing ? rowIndent : undefined), ...look?.style }}
 							className={[fz.className, col.id === "name" ? "is-name" : "", col.kind === "number" ? "is-number" : "", editable ? "is-editable" : "", isEditing ? "is-editing" : "", issues.some((p) => p.severity === "error") ? "has-error" : issues.length ? "has-warning" : ""].filter(Boolean).join(" ")}
 							tabIndex={editable && !isEditing ? 0 : undefined}
 							aria-label={editable && !isEditing ? `${col.label}: ${cells[col.id]?.text || "empty"}` : undefined}
@@ -404,7 +414,9 @@ export function RecordTable({
 							{isEditing && target ? (
 								<CellEditor target={target} row={row} data={data} label={col.label} onWrite={(key, v) => write(row.path, key, v)} onClose={() => setEditing(null)} />
 							) : (
-								<div className={`ts-cell-body${wrapped ? " is-wrap" : ""}`} style={wrapped && wrapLines ? ({ "--ts-wrap-lines": wrapLines } as CSSProperties) : undefined}>
+								<div className={`ts-cell-body${wrapped ? " is-wrap" : ""}${look?.barOnly ? " is-bar-only" : ""}${look?.icon ? " has-icon" : ""}`} style={wrapped && wrapLines ? ({ "--ts-wrap-lines": wrapLines } as CSSProperties) : undefined}>
+									{look?.bar && <span className="ts-cell-bar" style={look.bar} aria-hidden />}
+									{look?.icon && <Icon name={look.icon.name} size={14} color={look.icon.color} className="ts-cell-icon" />}
 									{nameLink ? (
 										<Link
 											to="/a/$app/r/$id"

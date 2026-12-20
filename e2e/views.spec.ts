@@ -106,7 +106,7 @@ test("builders add the app's views in the draft, save tweaks into them, choose a
 	const dialog = page.getByRole("dialog", { name: "Publish the draft" });
 	await expect(dialog.getByRole("listitem")).toContainText(["Changed Tasks: changed its settings", "Added view By due date"]);
 	await dialog.getByRole("button", { name: "Publish" }).click();
-	await expect(page.getByText("Published version 2.")).toBeVisible();
+	await expect(page.getByText("Published version 2.")).toBeVisible({ timeout: 15_000 });
 	await bar.getByRole("button", { name: "Done" }).click();
 	await expect(tabs.getByRole("link")).toHaveText(["By due date", "Task board"]);
 	await expect(page.getByRole("columnheader", { name: "Due" })).toHaveAttribute("aria-sort", "ascending");

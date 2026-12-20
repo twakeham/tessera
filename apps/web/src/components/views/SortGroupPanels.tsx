@@ -33,7 +33,7 @@ function ColumnSelect({ label, value, columns, taken, onChange }: { label: strin
 }
 
 /** Rows that can be dragged into a new order (or moved with Alt+↑/↓ on their grip). */
-function Levels({ count, name, onMove, children }: { count: number; name: (i: number) => string; onMove: (from: number, to: number) => void; children: (i: number) => ReactNode }) {
+export function Levels({ count, name, onMove, children }: { count: number; name: (i: number) => string; onMove: (from: number, to: number) => void; children: (i: number) => ReactNode }) {
 	const [over, setOver] = useState<number | null>(null);
 	return (
 		<ol className="ts-levels">

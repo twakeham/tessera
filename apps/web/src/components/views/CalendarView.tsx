@@ -34,6 +34,7 @@ import {
 	type Segment,
 } from "@tessera/core/calendarView";
 import { choiceColor, statusPaint } from "@tessera/core/colors";
+import { rowHighlightColor } from "@tessera/core/highlights";
 import type { EntityTypeDef } from "@tessera/core/types";
 import { sourceTypes, type CalendarDef, type CalendarLayout, type ResolvedColumn, type ResultRow, type ViewDef, type ViewResult } from "@tessera/core/views";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
@@ -245,8 +246,9 @@ export function CalendarView({
 			}
 		},
 	});
+	// An entry's edge: a row highlight's colour (conditional formatting), else the Colour by.
 	const tone = (r: ResultRow) => {
-		const c = colourOf(r);
+		const c = rowHighlightColor(def, r) ?? colourOf(r);
 		return c ? ` ts-c-${c}` : "";
 	};
 

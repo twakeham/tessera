@@ -5142,3 +5142,168 @@ select.ts-input.ts-ld-sample {
 	display: inline-flex;
 }
 
+/* Conditional formatting: data bars behind a cell's value, icons before it; highlighted board cards. */
+.ts-cell-body.has-icon {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+
+.ts-cell-icon {
+	flex: none;
+}
+
+.ts-cell-bar {
+	position: absolute;
+	top: 5px;
+	bottom: 5px;
+	border-radius: 3px;
+	pointer-events: none;
+}
+
+
+.ts-cell-body > :not(.ts-cell-bar) {
+	position: relative;
+}
+
+.ts-cell-body.is-bar-only > :not(.ts-cell-bar) {
+	visibility: hidden;
+}
+
+.ts-card.has-hl {
+	border-left: 3px solid var(--ts-hl);
+}
+
+/* A floating panel near the window's right edge opens leftwards from its button. */
+.ts-columns-panel.is-end {
+	right: 0;
+	left: auto;
+}
+
+/* The Format panel's rules (a wider panel than the others), and the rule dialog */
+.ts-columns-panel#ts-format-panel {
+	width: min(480px, calc(100vw - 232px - 2 * var(--size-4-6)));
+}
+
+.ts-rule {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--size-4-2);
+	min-width: 0;
+	padding: 2px var(--size-4-1);
+	border: 0;
+	border-radius: var(--radius-s);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.ts-rule:hover {
+	background: var(--background-modifier-hover);
+}
+
+.ts-rule.is-off {
+	opacity: 0.5;
+}
+
+.ts-rule-swatch {
+	flex: none;
+	width: 14px;
+	height: 14px;
+	border-radius: 4px;
+}
+
+.ts-rule-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	font-size: var(--font-ui-small);
+}
+
+.ts-rule-text > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ts-rule-look {
+	font-weight: var(--font-medium);
+}
+
+.ts-rule-text > .ts-faint {
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-rule-count {
+	flex: none;
+	font-size: var(--font-ui-smaller);
+	white-space: nowrap;
+}
+
+.ts-format-note {
+	margin: 0;
+	font-size: var(--font-ui-smaller);
+}
+
+/* A sheet down the window's right side, over a light backdrop, so the table shows the rule as it's made. */
+.ts-dialog.ts-rule-dialog {
+	width: min(600px, calc(100vw - 32px));
+	max-height: calc(100vh - 32px);
+	margin: 16px 16px 16px auto;
+}
+
+.ts-dialog.ts-rule-dialog::backdrop {
+	background: rgba(0, 0, 0, 0.12);
+}
+
+.ts-swatches {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-1);
+}
+
+.ts-swatch {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 2px solid transparent;
+	border-radius: 50%;
+	box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+	cursor: pointer;
+}
+
+.ts-swatch[aria-checked="true"] {
+	border-color: var(--text-normal);
+}
+
+.ts-swatch.is-none {
+	background: var(--background-primary);
+	color: var(--text-faint);
+	box-shadow: inset 0 0 0 1px var(--background-modifier-border);
+}
+
+.ts-text-styles {
+	margin-top: var(--size-4-2);
+}
+
+.ts-text-styles button {
+	display: inline-flex;
+	align-items: center;
+}
+
+.ts-bound {
+	display: inline-flex;
+	gap: var(--size-4-1);
+	margin-top: var(--size-4-1);
+}
+
+.ts-input.ts-bound-value {
+	width: 170px;
+}
+

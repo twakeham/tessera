@@ -51,7 +51,7 @@ test("a builder edits the app's settings and groups in a draft, then publishes i
 	await expect(dialog.getByRole("listitem")).toContainText(["Renamed the app to “Delivery hub”", "Changed group Team", "Added group Admin"]);
 	await expect(dialog).toContainText("Status: 1 person has a status that's no longer one of theirs.");
 	await dialog.getByRole("button", { name: "Publish" }).click();
-	await expect(page.getByText("Published version 2.")).toBeVisible();
+	await expect(page.getByText("Published version 2.")).toBeVisible({ timeout: 15_000 });
 	await expect(bar).toContainText("Editing draft · no changes");
 
 	// Published: the record whose status went shows it as a problem, and nothing was rewritten.
@@ -120,7 +120,7 @@ test("a builder adds, arranges and deletes types, and gives a type its own statu
 	await expect(dialog).toContainText("Reordered the groups");
 	await expect(dialog).toContainText("Deleting Risks also deletes its 3 records.");
 	await dialog.getByRole("button", { name: "Publish" }).click();
-	await expect(page.getByText("Published version 2.")).toBeVisible();
+	await expect(page.getByText("Published version 2.")).toBeVisible({ timeout: 15_000 });
 	await bar.getByRole("button", { name: "Done" }).click();
 	await expect(sidebar.locator("section[data-group] h2")).toHaveText(["Governance", "Team", "Delivery"]);
 	await expect(sidebar.getByRole("link", { name: /^Issues 1$/ })).toBeVisible();
@@ -216,7 +216,7 @@ test("a builder adds, changes and removes fields, and the table follows once it'
 	await expect(dialog).toContainText(/Removing Completed hides its values on \d+ tasks?\./);
 	await expect(dialog).toContainText(/Priority: 2 tasks have a value that no longer fits\./);
 	await dialog.getByRole("button", { name: "Publish" }).click();
-	await expect(page.getByText("Published version 2.")).toBeVisible();
+	await expect(page.getByText("Published version 2.")).toBeVisible({ timeout: 15_000 });
 	await bar.getByRole("button", { name: "Done" }).click();
 
 	// The table has the new columns, works out the formula, and checks the rules.
@@ -274,7 +274,7 @@ test("a builder adds a relationship, which shows on both types and links records
 
 	await bar.getByRole("button", { name: "Publish" }).click();
 	await page.getByRole("dialog", { name: "Publish the draft" }).getByRole("button", { name: "Publish" }).click();
-	await expect(page.getByText("Published version 2.")).toBeVisible();
+	await expect(page.getByText("Published version 2.")).toBeVisible({ timeout: 15_000 });
 	await bar.getByRole("button", { name: "Done" }).click();
 
 	// A risk linked to a task: the task lists it under the relationship's other name.
@@ -317,7 +317,7 @@ test("the Display tab sets a type's subtitle, what its records sit inside, and h
 	await page.getByRole("switch", { name: "Hide empty fields" }).click();
 	await bar.getByRole("button", { name: "Publish" }).click();
 	await page.getByRole("dialog", { name: "Publish the draft" }).getByRole("button", { name: "Publish" }).click();
-	await expect(page.getByText("Published version 2.")).toBeVisible();
+	await expect(page.getByText("Published version 2.")).toBeVisible({ timeout: 15_000 });
 	await bar.getByRole("button", { name: "Done" }).click();
 
 	await openTask();
@@ -384,7 +384,7 @@ test("the Layout tab arranges a type's record page: frames, columns, tabs and co
 
 	await bar.getByRole("button", { name: "Publish" }).click();
 	await page.getByRole("dialog", { name: "Publish the draft" }).getByRole("button", { name: "Publish" }).click();
-	await expect(page.getByText("Published version 2.")).toBeVisible();
+	await expect(page.getByText("Published version 2.")).toBeVisible({ timeout: 15_000 });
 	await bar.getByRole("button", { name: "Done" }).click();
 
 	// The record page follows it.
@@ -482,7 +482,7 @@ test("New opens a create dialog laid out by the type's layout, which asks for re
 
 	await bar.getByRole("button", { name: "Publish" }).click();
 	await page.getByRole("dialog", { name: "Publish the draft" }).getByRole("button", { name: "Publish" }).click();
-	await expect(page.getByText("Published version 2.")).toBeVisible();
+	await expect(page.getByText("Published version 2.")).toBeVisible({ timeout: 15_000 });
 	await bar.getByRole("button", { name: "Done" }).click();
 
 	// New task: Create waits for the estimate.

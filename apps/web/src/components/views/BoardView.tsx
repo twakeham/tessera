@@ -6,9 +6,11 @@
 import { BUCKET_NONE, BUCKET_PAGE, bucketColumn, bucketKeyOf, bucketsOf, bucketStep, boardOf, cardFieldIds, cardWidth, moveBucketOrder, orderRows, type Bucket } from "@tessera/core/board";
 import { canMoveCard, valueOfKey, withCardMoved, writeKeyOf } from "@tessera/core/boardMoves";
 import { choiceColor, statusColorAmong } from "@tessera/core/colors";
+import { rowHighlightColor } from "@tessera/core/highlights";
 import { sourceTypes, type BoardDef, type ResolvedColumn, type ResultGroup, type ResultRow, type ViewDef, type ViewResult } from "@tessera/core/views";
 import type { EntityTypeDef } from "@tessera/core/types";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { paint } from "../../lib/highlight";
 import { changeOf, useRecordActions, type AppData, type NewValues, type RecordChanges } from "../../lib/records";
 import { Icon } from "../Icon";
 import { Modal } from "../Modal";
@@ -321,11 +323,14 @@ export function BoardView({
 	const width = cardWidth(def);
 	const card = (r: ResultRow, key: string, lane: string) => {
 		const dragging = drag?.id === r.row.path;
+		// A row highlight (conditional formatting) edges the card in its colour.
+		const hl = rowHighlightColor(def, r);
 		return (
 			<article
 				key={r.row.path}
 				data-card={r.row.path}
-				className={`ts-card${dragging ? " is-dragging" : ""}${outsideIds.has(r.row.path) ? " is-outside" : ""}`}
+				className={`ts-card${dragging ? " is-dragging" : ""}${outsideIds.has(r.row.path) ? " is-outside" : ""}${hl ? " has-hl" : ""}`}
+				style={hl ? ({ "--ts-hl": paint(hl) } as CSSProperties) : undefined}
 				aria-label={r.row.name}
 				tabIndex={0}
 				onPointerDown={(e) => startDrag(e, r, key, lane)}
