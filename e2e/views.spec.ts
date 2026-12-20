@@ -113,6 +113,7 @@ test("builders add the app's views in the draft, save tweaks into them, choose a
 
 	// Deleting one is a change to the draft, with Undo.
 	await page.getByRole("button", { name: "Edit app" }).click();
+	await expect(bar).toContainText("Editing draft");
 	await tabs.getByRole("link", { name: "Task board" }).click();
 	await page.getByRole("button", { name: "Task board view actions" }).click();
 	await page.getByRole("menuitem", { name: "Delete" }).click();

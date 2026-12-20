@@ -28,6 +28,8 @@ import { RecordTable } from "../table/RecordTable";
 import { useToast } from "../Toasts";
 import { useDismiss } from "../useDismiss";
 import { useSqueeze } from "../useSqueeze";
+import { exportFileName, rowsInOrder, textTable, toCsv, toHtml, toTsv, type TextTable } from "@tessera/core/exportTable";
+import { copiedText, copyTable, downloadCsv } from "../../lib/exportView";
 import { CalcColumnDialog } from "./CalcColumnDialog";
 import { BoardOptions } from "./BoardOptions";
 import { BoardView } from "./BoardView";
@@ -179,6 +181,23 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 		if (searchOpen) searchRef.current?.focus();
 	}, [searchOpen]);
 	const searchShut = squeeze >= 2 && !searchOpen && !search;
+	// Ctrl+C with rows ticked (and no text selected, not in a box) copies them for a spreadsheet.
+	const tickedTable = useRef<(() => TextTable) | null>(null);
+	useEffect(() => {
+		const onCopy = (e: ClipboardEvent) => {
+			const make = tickedTable.current;
+			const t = e.target as HTMLElement | null;
+			if (!make || !e.clipboardData || window.getSelection()?.toString()) return;
+			if (t?.closest?.("textarea, select, [contenteditable]") || (t instanceof HTMLInputElement && t.type !== "checkbox")) return;
+			const table = make();
+			e.preventDefault();
+			e.clipboardData.setData("text/plain", toTsv(table));
+			e.clipboardData.setData("text/html", toHtml(table));
+			toast.show({ message: copiedText(table.rows.length) });
+		};
+		document.addEventListener("copy", onCopy);
+		return () => document.removeEventListener("copy", onCopy);
+	}, [toast]);
 	// Squeezed right down with the search box open, New is just its +.
 	const newBare = squeeze >= 4 && !searchShut;
 
@@ -270,6 +289,26 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 		if (isDefault && type.defaultView === current.id) menu.push({ label: `Stop being ${plural.toLowerCase()}' default`, icon: "star-off", run: () => setDefault(false) });
 		else if (!isDefault) menu.push({ label: `Make it ${plural.toLowerCase()}' default`, icon: "star", run: () => setDefault(true) });
 	}
+	/**
+	 * The view as text, as a table shows it (whatever the layout): its columns, and its rows filtered, searched and
+	 * sorted, by group. `ids`: only those rows (ticked; records outside the filter too).
+	 */
+	const tableOf = (ids?: ReadonlySet<string>): TextTable => {
+		const run = layout === "table" ? result : runView({ ...(vdef ?? state.def), kind: "table" }, data.rows, data.ctx, search);
+		const rows = ids ? [...rowsInOrder(run), ...outside].filter((r) => ids.has(r.row.path)) : rowsInOrder(run);
+		return textTable(run.columns, rows);
+	};
+	const exportCsv = (ids?: ReadonlySet<string>) => downloadCsv(exportFileName(type ? [plural, current.name] : [current.name], new Date()), toCsv(tableOf(ids)));
+	const copyTicked = () => {
+		const t = tableOf(selected);
+		copyTable(t).then(
+			() => toast.show({ message: copiedText(t.rows.length) }),
+			() => toast.show({ message: "Couldn't copy: the browser didn't allow it.", tone: "error" }),
+		);
+	};
+	tickedTable.current = selected.size && layout === "table" ? () => tableOf(selected) : null;
+
+	menu.push({ label: "Export as CSV", icon: "download", run: () => exportCsv() });
 	if (ownable) menu.push({ label: "Delete", icon: "trash-2", danger: true, run: removeView });
 
 	const saves: Item[] = [];
@@ -545,6 +584,14 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					<span>
 						<strong>{selected.size}</strong> selected
 					</span>
+					<button type="button" className="ts-btn is-small" title="Copy for a spreadsheet (Ctrl+C)" onClick={copyTicked}>
+						<Icon name="copy" size={14} />
+						Copy
+					</button>
+					<button type="button" className="ts-btn is-small" title="Download as a CSV file" onClick={() => exportCsv(selected)}>
+						<Icon name="download" size={14} />
+						Export
+					</button>
 					<button type="button" className="ts-btn is-small" onClick={() => setSelected(new Set())}>
 						Clear
 					</button>

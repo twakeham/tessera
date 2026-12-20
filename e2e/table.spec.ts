@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { cellOf, editInGrid, freshApp, rowOf, watchErrors } from "./helpers";
 
@@ -242,5 +243,42 @@ test("a big table draws only the rows in sight; scrolled to the end, its last ro
 	// Ticking everything ticks every row, drawn or not.
 	await page.getByRole("checkbox", { name: "Select all rows" }).check();
 	await expect(page.locator(".ts-selection-bar")).toContainText("1011 selected");
+	expect(errors).toEqual([]);
+});
+test("a view exports as CSV; ticked rows copy for a spreadsheet, or export on their own", async ({ page, context }) => {
+	const errors = watchErrors(page);
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	await freshApp(page, "Project delivery", "Tasks");
+	const linesOf = async (d: import("@playwright/test").Download) => {
+		const csv = await readFile(await d.path(), "utf8");
+		expect(csv.charCodeAt(0)).toBe(0xfeff);
+		return csv.slice(1).trimEnd().split("\r\n");
+	};
+
+	// The whole view, from its tab's menu: its columns, and its rows as shown.
+	await page.getByRole("button", { name: "All tasks view actions" }).click();
+	const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Export as CSV" }).click()]);
+	expect(file.suggestedFilename()).toMatch(/^Tasks - All tasks \d{4}-\d\d-\d\d\.csv$/);
+	const lines = await linesOf(file);
+	expect(lines[0]).toMatch(/^Name,Status,Project,/);
+	expect(lines).toHaveLength(12);
+	expect(lines[1]).toMatch(/^Accessibility review,/);
+	expect(lines.find((l) => l.startsWith("Write the launch FAQ,"))).toContain("Write the launch FAQ,todo,Customer Portal,");
+
+	// Ticked rows copy as tab-separated text with a header, in table order.
+	await rowOf(page, "Write the launch FAQ").getByRole("checkbox").check();
+	await rowOf(page, "Accessibility review").getByRole("checkbox").check();
+	await page.getByRole("button", { name: "Copy", exact: true }).click();
+	await expect(page.locator(".ts-toast", { hasText: "Copied 2 rows." })).toBeVisible();
+	const copied = (await page.evaluate(() => navigator.clipboard.readText())).split("\n");
+	expect(copied[0].split("\t").slice(0, 2)).toEqual(["Name", "Status"]);
+	expect(copied.slice(1).map((r) => r.split("\t")[0])).toEqual(["Accessibility review", "Write the launch FAQ"]);
+	// So does Ctrl+C.
+	await page.evaluate(() => navigator.clipboard.writeText(""));
+	await page.keyboard.press("Control+c");
+	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("Write the launch FAQ");
+	// And they export on their own.
+	const [part] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export", exact: true }).click()]);
+	expect(await linesOf(part)).toHaveLength(3);
 	expect(errors).toEqual([]);
 });
