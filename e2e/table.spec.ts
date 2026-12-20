@@ -12,6 +12,12 @@ test("cells are edited in place, checked, and saved", async ({ page }) => {
 	await expect(page.getByRole("dialog", { name: "Write the launch FAQ" })).toBeVisible();
 	await page.keyboard.press("Escape");
 	await expect(page.getByRole("dialog")).toHaveCount(0);
+	// So does a linked record in a cell.
+	const project = cellOf(page, "Write the launch FAQ", "project").getByRole("link", { name: "Customer Portal" });
+	await project.click();
+	await expect(page.getByRole("dialog", { name: "Customer Portal" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("dialog")).toHaveCount(0);
 	// With it on, a number: what can't be read is shown and not saved; what can is.
 	await editInGrid(page);
 	await cellOf(page, "Write the launch FAQ", "estimate").click();
@@ -35,6 +41,15 @@ test("cells are edited in place, checked, and saved", async ({ page }) => {
 	await picker.getByRole("option", { name: "Tom Becker" }).click();
 	await expect(picker).toBeHidden();
 	await expect(cellOf(page, "Write the launch FAQ", "assignee")).toHaveText("Tom Becker");
+
+	// While cells edit, a linked record opens with Ctrl (a plain click edits the links).
+	await project.click({ modifiers: ["Control"] });
+	await expect(page.getByRole("dialog", { name: "Customer Portal" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+	await project.click();
+	await expect(page.getByRole("dialog", { name: "Project" })).toBeVisible();
+	await page.keyboard.press("Escape");
 
 	// The name.
 	await cellOf(page, "Write the launch FAQ", "name").click();

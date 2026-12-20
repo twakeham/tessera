@@ -33,7 +33,7 @@ export async function editInGrid(page: Page) {
 
 /** Opens a record on its own page from a table: its name opens the record dialog, then "Open as a page". */
 export async function openRecordPage(page: Page, name: string) {
-	await rowOf(page, name).getByRole("link", { name, exact: true }).click();
+	await cellOf(page, name, "name").getByRole("link", { name, exact: true }).click();
 	await page.getByRole("dialog", { name }).getByRole("button", { name: "Open as a page" }).click();
 	await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 }

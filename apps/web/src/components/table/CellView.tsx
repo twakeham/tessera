@@ -27,9 +27,11 @@ export function Pill({ text, color, title }: { text: string; color?: string | nu
 
 /**
  * A link to another record: its type's icon and its name (and the link's label). With `open`, it's a link to the
- * record's page; in values that edit when clicked (table cells, form slots) it's not.
+ * record's page; in values that edit when clicked (form slots) it's not. With `onOpen` (table cells), a click opens
+ * the record there (`modifier`: only with Ctrl or Cmd, as a plain click edits the cell); Ctrl or the middle button
+ * otherwise follow the link to its page.
  */
-export function RecordChip({ link, ctx, open }: { link: LinkValue; ctx: ViewContext; open?: boolean }) {
+export function RecordChip({ link, ctx, open, onOpen, modifier }: { link: LinkValue; ctx: ViewContext; open?: boolean; onOpen?: (id: string) => void; modifier?: boolean }) {
 	const target = link.path ? ctx.row(link.path) : undefined;
 	const { app } = useParams({ strict: false });
 	const body = (
@@ -40,16 +42,40 @@ export function RecordChip({ link, ctx, open }: { link: LinkValue; ctx: ViewCont
 		</>
 	);
 	if (!target) return <span className="ts-chip is-missing" title="This record no longer exists.">{body}</span>;
-	if (!open || !app) return <span className="ts-chip">{body}</span>;
+	if ((!open && !onOpen) || !app) return <span className="ts-chip">{body}</span>;
 	return (
-		<Link to="/a/$app/r/$id" params={{ app, id: target.path }} className="ts-chip is-link">
+		<Link
+			to="/a/$app/r/$id"
+			params={{ app, id: target.path }}
+			className="ts-chip is-link"
+			title={onOpen && modifier ? `Ctrl+click to open ${link.name}` : undefined}
+			onClick={(e) => {
+				if (!onOpen) return;
+				const mod = e.ctrlKey || e.metaKey;
+				if (modifier) {
+					// A plain click edits the cell (it goes on to it); Ctrl or Cmd opens the record.
+					e.preventDefault();
+					if (!mod) return;
+					e.stopPropagation();
+					onOpen(target.path);
+					return;
+				}
+				e.stopPropagation();
+				if (mod || e.shiftKey || e.altKey || e.button !== 0) return;
+				e.preventDefault();
+				onOpen(target.path);
+			}}
+		>
 			{body}
 		</Link>
 	);
 }
 
-/** A cell's value as the table shows it. A checkbox can be ticked in place (`onToggle`). */
-export function CellView({ col, cell, row, ctx, onToggle }: { col: ResolvedColumn; cell: Cell | undefined; row: ViewRow; ctx: ViewContext; onToggle?: (on: boolean) => void }) {
+/**
+ * A cell's value as the table shows it. A checkbox can be ticked in place (`onToggle`); linked records open with
+ * `onOpen` (see RecordChip; `openWithModifier` while cells edit when clicked).
+ */
+export function CellView({ col, cell, row, ctx, onToggle, onOpen, openWithModifier }: { col: ResolvedColumn; cell: Cell | undefined; row: ViewRow; ctx: ViewContext; onToggle?: (on: boolean) => void; onOpen?: (id: string) => void; openWithModifier?: boolean }) {
 	if (col.invalid) return <span className="ts-faint" title={col.invalid}>—</span>;
 	if (!cell) return null;
 	if (cell.error)
@@ -67,7 +93,7 @@ export function CellView({ col, cell, row, ctx, onToggle }: { col: ResolvedColum
 		return (
 			<span className="ts-chips">
 				{links.map((l, i) => (
-					<RecordChip key={`${l.path ?? l.linktext}:${i}`} link={l} ctx={ctx} />
+					<RecordChip key={`${l.path ?? l.linktext}:${i}`} link={l} ctx={ctx} onOpen={onOpen} modifier={openWithModifier} />
 				))}
 			</span>
 		);

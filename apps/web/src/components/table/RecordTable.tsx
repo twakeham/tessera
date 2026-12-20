@@ -420,7 +420,7 @@ export function RecordTable({
 											<CellView col={col} cell={cells[col.id]} row={row} ctx={data.ctx} />
 										</Link>
 									) : (
-										<CellView col={col} cell={cells[col.id]} row={row} ctx={data.ctx} onToggle={toggle} />
+										<CellView col={col} cell={cells[col.id]} row={row} ctx={data.ctx} onToggle={toggle} onOpen={onOpen} openWithModifier={gridEdit} />
 									)}
 								</div>
 							)}
