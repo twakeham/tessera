@@ -229,3 +229,4 @@ To settle before or while building the area concerned:
 
 9. **Tables, more** (between the calendar and the Gantt chart):
    - **Edit in grid** ✅: a switch at the right of a table's heading. Off (as each view opens, and not remembered), cells are read-only and a record's name is a link that opens it in the record dialog (Ctrl or the middle button: its page). On, cells edit in place as before. The "Add … by name" row works either way.
+   - **Ticking rows** ✅: a checkbox at the start of each row, frozen at the left, whatever the switch: one at a time, a range with Shift, a group from its heading, or every shown row from the header (a dash when only some are). A bar in place of Save and New says how many are ticked, with Clear; actions on them (workflows) come later. Rows the view stops showing are unticked; another view, layout or a reload clears it, as does Escape.

@@ -111,6 +111,26 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 		return missing.length ? runView({ ...runDef, filters: { mode: "all", items: [] }, group: [], only: missing }, data.rows, data.ctx, search).rows : [];
 	}, [result, runDef, data, kept, search]);
 	const filterColumns = useMemo(() => (vdef ? viewFilterColumns(vdef, lookup) : []), [vdef, lookup]);
+
+	// Rows ticked in the table (for actions on several at once). Cleared on another view or layout; rows the view
+	// no longer shows drop out; Escape clears it.
+	const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+	useEffect(() => setSelected(new Set()), [current?.id, layout]);
+	const shownIds = useMemo(() => new Set([...(result?.rows ?? []), ...outside].map((r) => r.row.path)), [result, outside]);
+	useEffect(() => {
+		if ([...selected].some((id) => !shownIds.has(id))) setSelected(new Set([...selected].filter((id) => shownIds.has(id))));
+	}, [selected, shownIds]);
+	useEffect(() => {
+		if (!selected.size) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key !== "Escape" || e.defaultPrevented) return;
+			const t = e.target as HTMLElement | null;
+			if (t?.closest?.('input:not([type="checkbox"]), select, textarea, dialog, [role="menu"], .ts-popover, .ts-columns-panel, .ts-filter-panel')) return;
+			setSelected(new Set());
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [selected.size]);
 	const [panel, setPanel] = useState<"filter" | "columns" | "sort" | "group" | "view" | null>(null);
 	const filterOpen = panel === "filter";
 	const setFilterOpen = (on: boolean | ((o: boolean) => boolean)) => setPanel((p) => ((typeof on === "function" ? on(p === "filter") : on) ? "filter" : p === "filter" ? null : p));
@@ -399,6 +419,16 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 						</button>
 					</span>
 				)}
+				{selected.size > 0 && layout === "table" ? (
+				<div className="ts-type-tools ts-selection-bar" role="status">
+					<span>
+						<strong>{selected.size}</strong> selected
+					</span>
+					<button type="button" className="ts-btn is-small" onClick={() => setSelected(new Set())}>
+						Clear
+					</button>
+				</div>
+				) : (
 				<div className="ts-type-tools">
 					{saves.length > 0 && (
 						<Menu label="Save view" className="ts-btn" align="end" button={<>Save <Icon name="chevron-down" size={14} /></>}>
@@ -416,6 +446,7 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 						</Menu>
 					) : null}
 				</div>
+				)}
 			</div>
 			{layout === "gantt" && (
 				<p className="ts-view-note">
@@ -471,6 +502,8 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 				newType={newTypes.length === 1 ? newTypes[0] : undefined}
 				gridEdit={gridEdit}
 				onOpen={setOpened}
+				selected={selected}
+				onSelect={setSelected}
 				prefill={newTypes.length === 1 ? prefillFor(newTypes[0]) : undefined}
 			/>
 			)}

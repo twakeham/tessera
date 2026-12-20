@@ -18,6 +18,12 @@ const COLUMN_DRAG = "application/x-tessera-table-column";
 
 /** The ⋯ column's width (px). */
 const ACTIONS_W = 36;
+/** The checkbox column's width. */
+const SELECT_W = 32;
+/** Sets a checkbox's "some, not all" state (only settable from script). */
+const mixed = (on: boolean) => (el: HTMLInputElement | null) => {
+	if (el) el.indeterminate = on;
+};
 
 /**
  * A header's right edge: drag (or ←/→) to resize, double-click to fit the content. `onResize` follows the drag
@@ -72,7 +78,11 @@ function ResizeHandle({ label, onResize, onDone, onFit }: { label: string; onRes
  * page is left. Clicking a header sorts (Shift adds a level) through `onDef`; its menu and a cell's (right-click) add
  * conditions through `onFilter`. `newType`: the type the last row adds records of by name, with `prefill`'s values.
  * Cells are edited in place only with `gridEdit`; otherwise they're read-only and a record's name opens it (`onOpen`).
+ * Rows are ticked in the first column (`selected`, `onSelect`): one at a time, a range with Shift, a group from its
+ * heading, or everything shown from the header.
  */
+const NO_ROWS: ReadonlySet<string> = new Set();
+
 export function RecordTable({
 	def,
 	result,
@@ -87,6 +97,8 @@ export function RecordTable({
 	prefill,
 	gridEdit = true,
 	onOpen,
+	selected = NO_ROWS,
+	onSelect,
 }: {
 	def: ViewDef;
 	result: ViewResult;
@@ -107,6 +119,9 @@ export function RecordTable({
 	gridEdit?: boolean;
 	/** open a record (its name, clicked, when cells don't edit) */
 	onOpen?: (id: string) => void;
+	/** the rows ticked */
+	selected?: ReadonlySet<string>;
+	onSelect?: (next: Set<string>) => void;
 }) {
 	const [editing, setEditing] = useState<{ row: string; col: string } | null>(null);
 	useEffect(() => {
@@ -177,9 +192,9 @@ export function RecordTable({
 	const [resizing, setResizing] = useState<{ id: string; w: number } | null>(null);
 	const widths = useMemo(() => {
 		const d = resizing ? { ...def, widths: { ...def.widths, [resizing.id]: resizing.w } } : def;
-		return columnWidths(d, result.columns, available, ACTIONS_W);
+		return columnWidths(d, result.columns, available, ACTIONS_W + SELECT_W);
 	}, [def, result.columns, available, resizing]);
-	const tableWidth = result.columns.reduce((n, c) => n + (widths[c.id] ?? 0), 0) + ACTIONS_W;
+	const tableWidth = result.columns.reduce((n, c) => n + (widths[c.id] ?? 0), 0) + ACTIONS_W + SELECT_W;
 	const setWidth = (id: string, w: number) => onDef({ ...def, widths: { ...def.widths, [id]: Math.max(60, Math.round(w)) } });
 	const cellWidth = (id: string) => ({ "--ts-w": `${widths[id]}px` }) as CSSProperties;
 	/** One column just wide enough for its widest value (and its heading), up to 600px. */
@@ -203,11 +218,12 @@ export function RecordTable({
 	// Frozen columns (Name always) stay put when scrolling sideways: each sticks where the ones before it end.
 	const frozen = Math.max(1, frozenCount(def, result.columns));
 	const headRow = useRef<HTMLTableRowElement>(null);
-	const [lefts, setLefts] = useState<number[]>([0]);
+	const [lefts, setLefts] = useState<number[]>([SELECT_W]);
 	useLayoutEffect(() => {
 		const cells = [...(headRow.current?.children ?? [])] as HTMLElement[];
-		const next = [0];
-		for (let i = 1; i < frozen; i++) next.push(next[i - 1] + (cells[i - 1]?.getBoundingClientRect().width ?? 0));
+		// After the checkbox column (the head row's first cell), which always stays put.
+		const next = [SELECT_W];
+		for (let i = 1; i < frozen; i++) next.push(next[i - 1] + (cells[i]?.getBoundingClientRect().width ?? 0));
 		setLefts((old) => (old.length === next.length && old.every((x, i) => x === next[i]) ? old : next));
 	});
 	const frozenAt = (i: number): { className: string; style?: CSSProperties } =>
@@ -304,10 +320,54 @@ export function RecordTable({
 		);
 	};
 
+	// Ticking rows: the rows in the order shown, to tick a range from the last one clicked (Shift).
+	const shownOrder = useMemo(() => [...items.flatMap((it) => (it.kind === "row" ? [it.r.row.path] : [])), ...outside.map((r) => r.row.path)], [items, outside]);
+	const allShown = useMemo(() => [...result.rows, ...outside].map((r) => r.row.path), [result, outside]);
+	const anchor = useRef<string | null>(null);
+	const tickAll = (ids: string[], on: boolean) => {
+		const next = new Set(selected);
+		for (const id of ids) {
+			if (on) next.add(id);
+			else next.delete(id);
+		}
+		onSelect?.(next);
+	};
+	const tickRow = (id: string, on: boolean, range: boolean) => {
+		const a = range && anchor.current ? shownOrder.indexOf(anchor.current) : -1;
+		const b = shownOrder.indexOf(id);
+		anchor.current = id;
+		if (a < 0 || b < 0) return tickAll([id], on);
+		tickAll(shownOrder.slice(Math.min(a, b), Math.max(a, b) + 1), on);
+	};
+	const ticked = (ids: string[]) => {
+		const n = ids.filter((id) => selected.has(id)).length;
+		return { all: ids.length > 0 && n === ids.length, some: n > 0 && n < ids.length };
+	};
+	const groupBox = (g: ResultGroup) => {
+		const ids = g.rows.map((r) => r.row.path);
+		const t = ticked(ids);
+		return (
+			<td className="ts-select-cell">
+				<input type="checkbox" className="ts-check" aria-label={`Select ${g.label || "(none)"}`} checked={t.all} ref={mixed(t.some)} onChange={(e) => tickAll(ids, e.target.checked)} />
+			</td>
+		);
+	};
+
 	const renderRow = (r: ResultRow, isOutside = false) => {
 		const { row, cells } = r;
+		const on = selected.has(row.path);
 		return (
-			<tr key={row.path} data-id={row.path} className={isOutside ? "is-outside" : undefined}>
+			<tr key={row.path} data-id={row.path} className={[isOutside ? "is-outside" : "", on ? "is-selected" : ""].filter(Boolean).join(" ") || undefined}>
+				<td className="ts-select-cell">
+					<input
+						type="checkbox"
+						className="ts-check"
+						aria-label={`Select ${row.name}`}
+						checked={on}
+						onChange={() => undefined}
+						onClick={(e) => tickRow(row.path, e.currentTarget.checked, e.shiftKey)}
+					/>
+				</td>
 				{result.columns.map((col, ci) => {
 					const field = editTarget(col, row);
 					const target = gridEdit ? field : null;
@@ -395,11 +455,13 @@ export function RecordTable({
 		);
 	};
 
-	const width = result.columns.length + 1;
+	const width = result.columns.length + 2;
+	const head = ticked(allShown);
 	return (
 		<div className="ts-table-wrap" ref={wrapRef}>
 			<table className={`ts-table${def.density ? ` is-${def.density}` : ""}`} style={{ width: tableWidth }}>
 				<colgroup>
+					<col style={{ width: SELECT_W }} />
 					{result.columns.map((col) => (
 						<col key={col.id} style={{ width: widths[col.id] }} />
 					))}
@@ -407,6 +469,17 @@ export function RecordTable({
 				</colgroup>
 				<thead>
 					<tr ref={headRow}>
+						<th className="ts-select-cell" scope="col">
+							<input
+								type="checkbox"
+								className="ts-check"
+								aria-label="Select all rows"
+								checked={head.all}
+								ref={mixed(head.some)}
+								disabled={allShown.length === 0}
+								onChange={(e) => tickAll(allShown, e.target.checked)}
+							/>
+						</th>
 						{result.columns.map((col, ci) => {
 							const dir = sortOf(col.id);
 							const fz = frozenAt(ci);
@@ -500,6 +573,7 @@ export function RecordTable({
 						const indent = { paddingLeft: `calc(var(--size-4-2) + ${g.level * 16}px)` };
 						return (
 							<tr key={`g:${g.key}`} className="ts-group-row" data-level={g.level}>
+								{groupBox(g)}
 								{headSummaries ? (
 									<>
 										<th scope="rowgroup" className={frozenAt(0).className} style={{ ...frozenAt(0).style, ...indent }}>
@@ -516,7 +590,7 @@ export function RecordTable({
 										<td />
 									</>
 								) : (
-									<th scope="rowgroup" colSpan={width} style={indent}>
+									<th scope="rowgroup" colSpan={width - 1} style={indent}>
 										{heading}
 									</th>
 								)}
@@ -538,6 +612,7 @@ export function RecordTable({
 				<tfoot>
 					{result.rows.length > 0 && (
 						<tr className="ts-summary-row">
+							<td className="ts-select-cell" />
 							{result.columns.map((col, ci) => {
 								const fz = frozenAt(ci);
 								const text = summaryOf(result.rows, col);
@@ -619,6 +694,7 @@ function NewRow({ type, columns, onCreate, onDone }: { type: EntityTypeDef; colu
 	};
 	return (
 		<tr className="ts-new-row">
+			<td className="ts-select-cell" />
 			<td className="is-name is-editing">
 				<input
 					className="ts-cell-input"

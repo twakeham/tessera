@@ -5043,3 +5043,43 @@ select.ts-input.ts-ld-sample {
 	text-decoration: underline;
 }
 
+/* Ticking rows: a checkbox column that stays put at the left, and the count of ticked rows in the toolbar. */
+.ts-table th.ts-select-cell,
+.ts-table td.ts-select-cell {
+	position: sticky;
+	left: 0;
+	z-index: 1;
+	width: 32px;
+	padding: 0;
+	text-align: center;
+	vertical-align: middle;
+}
+
+.ts-table th.ts-select-cell {
+	z-index: 3;
+}
+
+.ts-table .ts-group-row td.ts-select-cell {
+	padding: 0;
+}
+
+.ts-select-cell .ts-check {
+	margin: 0;
+	vertical-align: middle;
+	cursor: pointer;
+}
+
+.ts-table tbody tr.is-selected td {
+	background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary));
+}
+
+.ts-selection-bar {
+	gap: var(--size-4-3);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.ts-selection-bar strong {
+	color: var(--text-normal);
+}
+

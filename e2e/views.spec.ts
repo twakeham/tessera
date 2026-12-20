@@ -394,8 +394,8 @@ test("columns keep their widths unless the view fills the window; the actions co
 
 	const table = page.locator(".ts-table");
 	const tableWidth = async () => Math.round((await table.boundingBox())!.width);
-	// Fixed: just the columns' widths (Name 240, Status 140, Owner 200, Priority 140) and the actions column's 36.
-	await expect.poll(tableWidth).toBe(240 + 140 + 200 + 140 + 36);
+	// Fixed: just the columns' widths (Name 240, Status 140, Owner 200, Priority 140), the checkboxes' 32 and the actions column's 36.
+	await expect.poll(tableWidth).toBe(32 + 240 + 140 + 200 + 140 + 36);
 	expect(Math.round((await page.locator(".ts-th-actions").boundingBox())!.width)).toBe(36);
 
 	// Filling the window: the columns stretch to the page's width, and back.
@@ -408,7 +408,7 @@ test("columns keep their widths unless the view fills the window; the actions co
 	expect(Math.round((await page.locator(".ts-th-actions").boundingBox())!.width)).toBe(36);
 	await options.getByRole("radio", { name: /Fixed/ }).click();
 	await expect(options.getByRole("radio", { name: /Fixed/ })).toBeChecked();
-	await expect.poll(tableWidth).toBe(240 + 140 + 200 + 140 + 36);
+	await expect.poll(tableWidth).toBe(32 + 240 + 140 + 200 + 140 + 36);
 	await page.keyboard.press("Escape");
 
 	// One column filling the spare width: only it stretches.
@@ -416,13 +416,13 @@ test("columns keep their widths unless the view fills the window; the actions co
 	await page.getByRole("menuitem", { name: "Fill spare width" }).click();
 	await expect.poll(tableWidth).toBe(Math.floor(room));
 	const widths = await page.locator(".ts-table thead th[data-col]").evaluateAll((ths) => Object.fromEntries(ths.map((t) => [t.getAttribute("data-col"), Math.round(t.getBoundingClientRect().width)])));
-	expect(widths).toEqual({ name: 240, status: 140, owner: Math.floor(room) - 240 - 140 - 140 - 36, priority: 140 });
+	expect(widths).toEqual({ name: 240, status: 140, owner: Math.floor(room) - 32 - 240 - 140 - 140 - 36, priority: 140 });
 	await page.getByRole("button", { name: "View", exact: true }).click();
 	await expect(options).toContainText("Filling spare width: Owner");
 	await page.keyboard.press("Escape");
 	await page.getByRole("button", { name: "Owner column menu" }).click();
 	await page.getByRole("menuitem", { name: "Stop filling spare width" }).click();
-	await expect.poll(tableWidth).toBe(240 + 140 + 200 + 140 + 36);
+	await expect.poll(tableWidth).toBe(32 + 240 + 140 + 200 + 140 + 36);
 	expect(errors).toEqual([]);
 });
 

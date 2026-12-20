@@ -85,3 +85,45 @@ test("columns sort, search narrows, and records are added and deleted with undo"
 	await expect(cellOf(page, "Go-live review", "project")).toHaveText("Customer Portal");
 	expect(errors).toEqual([]);
 });
+
+test("rows are ticked one at a time, as a range with Shift, by group or all at once", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Tasks");
+	const box = (name: string) => rowOf(page, name).getByRole("checkbox", { name: `Select ${name}` });
+	const bar = page.locator(".ts-selection-bar");
+	const count = bar.locator("strong");
+	const names = await page.locator('.ts-table tbody td[data-col="name"]').allInnerTexts();
+
+	await box(names[0]).click();
+	await expect(count).toHaveText("1");
+	await box(names[3]).click({ modifiers: ["Shift"] });
+	await expect(count).toHaveText("4");
+	await expect(rowOf(page, names[2])).toHaveClass(/is-selected/);
+	// The bar takes the place of Save and New.
+	await expect(page.getByRole("button", { name: /^New task/ })).toHaveCount(0);
+
+	// Rows the view stops showing are unticked.
+	await page.getByRole("searchbox", { name: "Search tasks" }).fill(names[0]);
+	await expect(count).toHaveText("1");
+	await page.getByRole("searchbox", { name: "Search tasks" }).fill("");
+
+	// Everything shown, then nothing.
+	const all = page.getByRole("checkbox", { name: "Select all rows" });
+	await all.click();
+	await expect(count).toHaveText(String(names.length));
+	await all.click();
+	await expect(bar).toHaveCount(0);
+
+	// A group's rows, from its heading; Escape clears.
+	await page.getByRole("button", { name: /^Group/ }).click();
+	await page.getByRole("region", { name: "Group" }).getByRole("button", { name: "Add a group level" }).click();
+	await page.getByRole("region", { name: "Group" }).getByRole("combobox", { name: "Group level 1: column" }).selectOption({ label: "Status" });
+	await page.keyboard.press("Escape");
+	const done = (await page.locator(".ts-group-row", { has: page.getByRole("checkbox", { name: "Select done" }) }).locator(".ts-group-count").innerText()).trim();
+	await page.getByRole("checkbox", { name: "Select done" }).click();
+	await expect(count).toHaveText(done);
+	await page.keyboard.press("Escape");
+	await expect(bar).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
