@@ -262,6 +262,16 @@ test("columns are shown, hidden, moved, resized, frozen, wrapped and formatted, 
 	await expect(th("name")).not.toHaveClass(/is-frozen/);
 	await menu("Name", "Freeze");
 	await expect(th("name")).toHaveClass(/is-frozen-last/);
+	// The View panel's Unfreeze, which is disabled once nothing is frozen.
+	await page.getByRole("button", { name: "View", exact: true }).click();
+	const viewPanel = page.getByRole("region", { name: "View", exact: true });
+	await viewPanel.getByRole("button", { name: "Unfreeze" }).click();
+	await expect(th("name")).not.toHaveClass(/is-frozen/);
+	await expect(viewPanel.getByRole("button", { name: "Unfreeze" })).toBeDisabled();
+	await expect(viewPanel).toContainText("Nothing is frozen.");
+	await page.keyboard.press("Escape");
+	await menu("Name", "Freeze");
+	await expect(th("name")).toHaveClass(/is-frozen-last/);
 	await menu("Status", "Freeze up to here");
 	await expect(th("status")).toHaveClass(/is-frozen-last/);
 	await menu("Name", "Wrap text");

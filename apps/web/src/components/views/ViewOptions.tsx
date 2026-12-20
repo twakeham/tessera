@@ -1,4 +1,4 @@
-/** The View panel: how the view's table looks (column widths, row height, wrapped lines, group headings). */
+/** The View panel: how the view's table looks (column widths, frozen columns, row height, wrapped lines, group headings). */
 import { FILL_ALL, fillsWindow } from "@tessera/core/viewColumns";
 import { WRAP_LINES_DEFAULT, type ViewDef } from "@tessera/core/views";
 import { useId, type ReactNode } from "react";
@@ -46,6 +46,14 @@ export function ViewOptions({ def, labelOf, onDef }: { def: ViewDef; /** a colum
 				</label>
 				<button type="button" className="ts-btn is-small" disabled={!Object.keys(def.widths).length} onClick={() => onDef({ ...def, widths: {} })}>
 					<Icon name="rotate-ccw" size={14} /> Reset all widths
+				</button>
+			</OptionGroup>
+			<OptionGroup title="Frozen columns">
+				<p className="ts-view-option-note is-flush ts-faint">
+					{def.freeze === false ? "Nothing is frozen." : def.freeze && labelOf(def.freeze) ? `Name to ${labelOf(def.freeze)} stay put when scrolling sideways.` : "Name stays put when scrolling sideways."}
+				</p>
+				<button type="button" className="ts-btn is-small" disabled={def.freeze === false} onClick={() => onDef({ ...def, freeze: false })}>
+					<Icon name="lock-open" size={14} /> Unfreeze
 				</button>
 			</OptionGroup>
 			<OptionGroup title="Row height">
