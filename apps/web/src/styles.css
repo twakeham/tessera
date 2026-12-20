@@ -812,6 +812,12 @@ textarea.ts-cell-input {
 	resize: vertical;
 }
 
+/* In the table, an editor fills its cell (columns have set widths, so it mustn't push past them). */
+.ts-table td .ts-cell-input {
+	min-width: 0;
+	max-width: 100%;
+}
+
 .ts-cell-input[aria-invalid="true"] {
 	border-color: var(--text-error);
 }
