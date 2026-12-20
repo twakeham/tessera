@@ -4,7 +4,11 @@ import { choiceText, choiceTitle } from "@tessera/core/choiceValues";
 import { choiceColor, statusPaint } from "@tessera/core/colors";
 import { isCalculated, type FieldDef } from "@tessera/core/types";
 import type { Cell, LinkValue, ResolvedColumn, ViewContext, ViewRow } from "@tessera/core/views";
+import type { CSSProperties } from "react";
 import { Icon } from "../Icon";
+
+/** A link chip's colours come from its record's type (tinted fill and outline); none: grey. */
+export const chipStyle = (color: string | undefined | null): CSSProperties | undefined => (color ? ({ "--ts-chip": color } as CSSProperties) : undefined);
 
 /** The value a cell edits on its row (null when it can't be edited there): name, status, tags or a stored field. */
 export function editTarget(col: ResolvedColumn, row: ViewRow): { key: string; field?: FieldDef } | null {
@@ -42,12 +46,18 @@ export function RecordChip({ link, ctx, open, onOpen, modifier }: { link: LinkVa
 		</>
 	);
 	if (!target) return <span className="ts-chip is-missing" title="This record no longer exists.">{body}</span>;
-	if ((!open && !onOpen) || !app) return <span className="ts-chip">{body}</span>;
+	if ((!open && !onOpen) || !app)
+		return (
+			<span className="ts-chip" style={chipStyle(target.type.color)}>
+				{body}
+			</span>
+		);
 	return (
 		<Link
 			to="/a/$app/r/$id"
 			params={{ app, id: target.path }}
 			className="ts-chip is-link"
+			style={chipStyle(target.type.color)}
 			title={onOpen && modifier ? `Ctrl+click to open ${link.name}` : undefined}
 			onClick={(e) => {
 				if (!onOpen) return;

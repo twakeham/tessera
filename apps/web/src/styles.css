@@ -907,15 +907,17 @@ textarea.ts-cell-input {
 	gap: var(--size-4-1);
 }
 
+/* A link to a record: a pill tinted with its type's colour (--ts-chip), grey when the type has none. */
 .ts-chip {
+	--ts-chip: var(--text-faint);
 	display: inline-flex;
 	align-items: center;
 	gap: var(--size-2-2);
 	max-width: 100%;
-	padding: 0 6px;
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--radius-s);
-	background: var(--background-primary);
+	padding: 0 8px 0 6px;
+	border: 1px solid color-mix(in srgb, var(--ts-chip) 45%, transparent);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--ts-chip) 14%, transparent);
 	font-size: var(--font-ui-smaller);
 	font-weight: var(--font-normal);
 	line-height: 1.7;
@@ -925,6 +927,7 @@ textarea.ts-cell-input {
 .ts-chip.is-missing {
 	border-style: dashed;
 	color: var(--text-faint);
+	text-decoration: line-through;
 }
 
 .ts-chip-name {
@@ -1087,8 +1090,8 @@ textarea.ts-cell-input {
 }
 
 .ts-chip.is-link:hover {
-	border-color: var(--background-modifier-border-hover);
-	background: var(--background-modifier-hover);
+	border-color: color-mix(in srgb, var(--ts-chip) 75%, transparent);
+	background: color-mix(in srgb, var(--ts-chip) 24%, transparent);
 }
 
 /* A record's page */

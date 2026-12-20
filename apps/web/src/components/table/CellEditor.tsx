@@ -9,6 +9,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "reac
 import type { AppData } from "../../lib/records";
 import { Icon } from "../Icon";
 import { useDismiss } from "../useDismiss";
+import { chipStyle } from "./CellView";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -311,7 +312,7 @@ function RelationPicker({ label, field, row, data, value, onChange, onClose }: {
 					{linked.map((l) => {
 						const target = data.byId.get(l.id);
 						return (
-							<span key={`${l.id}:${l.label ?? ""}`} className={`ts-chip${target ? "" : " is-missing"}`}>
+							<span key={`${l.id}:${l.label ?? ""}`} className={`ts-chip${target ? "" : " is-missing"}`} style={chipStyle(target?.type.color)}>
 								{target && <Icon name={target.type.icon} size={13} color={target.type.color} />}
 								<span className="ts-chip-name">{target?.name ?? l.id}</span>
 								{l.label && <span className="ts-chip-label">{l.label}</span>}
