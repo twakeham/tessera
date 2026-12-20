@@ -506,7 +506,7 @@ export function renameViewKeys(def: ViewDef, keys: Map<string, string>): ViewDef
 		group: def.group.map(grp),
 		filters: renameFilter(def.filters, keys),
 		highlight: def.highlight.map((r) => ({ ...r, target: id(r.target), when: renameFilter(r.when, keys) })),
-		...(def.freeze ? { freeze: id(def.freeze) } : {}),
+		...(def.freeze ? { freeze: id(def.freeze) } : def.freeze === false ? { freeze: false as const } : {}),
 	};
 	if (def.board)
 		out.board = {

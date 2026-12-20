@@ -170,8 +170,9 @@ export interface ViewDef {
 	widths: Record<string, number>;
 	/** columns that grow to fill spare width (their `widths` entry is the minimum) */
 	fill: string[];
-	/** the last frozen column: it and every column to its left stay visible when scrolling sideways */
-	freeze?: string;
+	/** the last frozen column: it and every column to its left stay visible when scrolling sideways; unset: Name
+	 * alone; false: none (written `freeze: none`) */
+	freeze?: string | false;
 	/** row height: compact or comfortable (normal when unset) */
 	density?: "compact" | "comfortable";
 	/** columns whose text wraps (rows grow to fit) */
@@ -468,7 +469,7 @@ export function parseView(raw: unknown): { def: ViewDef | null; errors: string[]
 	const widths: Record<string, number> = {};
 	if (isObj(raw.widths)) for (const [k, v] of Object.entries(raw.widths)) if (typeof v === "number" && v > 0) widths[k] = Math.round(v);
 	const fill = [...new Set(asArray(raw.fill).filter((v): v is string => typeof v === "string" && !!v.trim()).map((v) => v.trim()))];
-	const freeze = typeof raw.freeze === "string" && raw.freeze.trim() ? { freeze: raw.freeze.trim() } : {};
+	const freeze = raw.freeze === false || raw.freeze === "none" ? { freeze: false as const } : typeof raw.freeze === "string" && raw.freeze.trim() ? { freeze: raw.freeze.trim() } : {};
 	const density = raw.density === "compact" || raw.density === "comfortable" ? { density: raw.density as "compact" | "comfortable" } : {};
 	if (raw.density !== undefined && raw.density !== "normal" && !density.density) errors.push(`Unknown density "${String(raw.density)}". Use compact, normal or comfortable.`);
 	const wrap = [...new Set(asArray(raw.wrap).filter((v): v is string => typeof v === "string" && !!v.trim()).map((v) => v.trim()))];
@@ -808,7 +809,8 @@ export function serializeView(def: ViewDef): Record<string, unknown> {
 	if (Object.keys(widths).length) out.widths = widths;
 	const fill = (def.fill ?? []).filter((id) => def.columns.some((c) => c.id === id));
 	if (fill.length) out.fill = fill.length === 1 ? fill[0] : fill;
-	if (def.freeze && def.columns.some((c) => c.id === def.freeze)) out.freeze = def.freeze;
+	if (def.freeze === false) out.freeze = "none";
+	else if (def.freeze && def.columns.some((c) => c.id === def.freeze)) out.freeze = def.freeze;
 	if (def.density) out.density = def.density;
 	const wrap = (def.wrap ?? []).filter((id) => def.columns.some((c) => c.id === id));
 	if (wrap.length) out.wrap = wrap;
@@ -850,17 +852,19 @@ export function serializeView(def: ViewDef): Record<string, unknown> {
 }
 
 /**
- * How many of the shown columns are frozen (0: none). The frozen column may be hidden (grouped): then the
- * freeze stops at the last shown column before it in the definition.
+ * How many of the shown columns are frozen: Name alone unless the view says (false: none). The frozen column may
+ * be hidden (grouped): then the freeze stops at the last shown column before it in the definition.
  */
 export function frozenCount(def: ViewDef, shown: { id: string }[]): number {
-	if (!def.freeze) return 0;
+	if (def.freeze === false) return 0;
+	const atLeastName = shown[0]?.id === NAME_COLUMN.id ? 1 : 0;
+	if (!def.freeze) return atLeastName;
 	const at = def.columns.findIndex((c) => c.id === def.freeze);
-	if (at < 0) return 0;
+	if (at < 0) return atLeastName;
 	const upTo = new Set(def.columns.slice(0, at + 1).map((c) => c.id));
 	let n = 0;
 	while (n < shown.length && upTo.has(shown[n].id)) n++;
-	return n;
+	return Math.max(n, atLeastName);
 }
 
 /**

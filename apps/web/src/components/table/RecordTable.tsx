@@ -216,7 +216,7 @@ export function RecordTable({
 		setWidth(col.id, Math.min(600, Math.ceil(Math.max(content + 26, head + 60))));
 	};
 	// Frozen columns (Name always) stay put when scrolling sideways: each sticks where the ones before it end.
-	const frozen = Math.max(1, frozenCount(def, result.columns));
+	const frozen = frozenCount(def, result.columns);
 	const headRow = useRef<HTMLTableRowElement>(null);
 	const [lefts, setLefts] = useState<number[]>([SELECT_W]);
 	useLayoutEffect(() => {
@@ -285,7 +285,9 @@ export function RecordTable({
 		items.push("separator");
 		if (formatKind(col)) items.push({ label: "Format…", icon: "hash", onSelect: () => setFormatting(col) });
 		items.push({ label: wrapped ? "Don't wrap text" : "Wrap text", icon: wrapped ? "arrow-right-to-line" : "wrap-text", onSelect: () => onDef({ ...def, wrap: toggleIn(def.wrap, col.id, !wrapped) }) });
-		if (!name) items.push(frozenHere ? { label: "Unfreeze", icon: "lock-open", onSelect: () => onDef(freezeUpTo(def, result.columns[i - 1]?.id ?? null)) } : { label: "Freeze up to here", icon: "lock", onSelect: () => onDef(freezeUpTo(def, col.id)) });
+		// Name is frozen unless unfrozen here (which unfreezes every column); others freeze everything up to them.
+		if (name) items.push(frozen > 0 ? { label: frozen > 1 ? "Unfreeze all" : "Unfreeze", icon: "lock-open", onSelect: () => onDef(freezeUpTo(def, false)) } : { label: "Freeze", icon: "lock", onSelect: () => onDef(freezeUpTo(def, null)) });
+		else items.push(frozenHere ? { label: "Unfreeze", icon: "lock-open", onSelect: () => onDef(freezeUpTo(def, result.columns[i - 1]?.id ?? null)) } : { label: "Freeze up to here", icon: "lock", onSelect: () => onDef(freezeUpTo(def, col.id)) });
 		items.push({ label: "Size to fit", icon: "move-horizontal", onSelect: () => fitColumn(col) });
 		if (!fillsWindow(def)) {
 			const fills = def.fill.includes(col.id);
@@ -643,6 +645,7 @@ export function RecordTable({
 						(adding ? (
 							<NewRow
 								type={newType}
+								frozenName={frozen > 0}
 								columns={result.columns.length}
 								onCreate={async (name) => {
 									const rec = await actions.create(newType.key, name, prefill);
@@ -683,7 +686,7 @@ export function RecordTable({
 }
 
 /** The row for a quick new record: type its name and press Enter for another (Escape, or leaving it empty, stops). */
-function NewRow({ type, columns, onCreate, onDone }: { type: EntityTypeDef; columns: number; onCreate: (name: string) => Promise<unknown>; onDone: () => void }) {
+function NewRow({ type, columns, frozenName, onCreate, onDone }: { type: EntityTypeDef; columns: number; frozenName: boolean; onCreate: (name: string) => Promise<unknown>; onDone: () => void }) {
 	const [name, setName] = useState("");
 	const [busy, setBusy] = useState(false);
 	const submit = async () => {
@@ -699,7 +702,7 @@ function NewRow({ type, columns, onCreate, onDone }: { type: EntityTypeDef; colu
 	return (
 		<tr className="ts-new-row">
 			<td className="ts-select-cell" />
-			<td className="is-name is-editing is-frozen" style={{ left: SELECT_W }}>
+			<td className={`is-name is-editing${frozenName ? " is-frozen" : ""}`} style={frozenName ? { left: SELECT_W } : undefined}>
 				<input
 					className="ts-cell-input"
 					aria-label={`New ${type.name.toLowerCase()}'s name`}

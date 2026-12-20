@@ -256,7 +256,12 @@ test("columns are shown, hidden, moved, resized, frozen, wrapped and formatted, 
 	await expect.poll(async () => (await widthsOf()).assignee).toBeLessThan(200);
 	expect({ ...(await widthsOf()), assignee: 0 }).toEqual({ ...start, assignee: 0 });
 
-	// The column menu: freeze, wrap, format.
+	// The column menu: freeze (Name is frozen unless unfrozen from its own menu), wrap, format.
+	await expect(th("name")).toHaveClass(/is-frozen-last/);
+	await menu("Name", "Unfreeze");
+	await expect(th("name")).not.toHaveClass(/is-frozen/);
+	await menu("Name", "Freeze");
+	await expect(th("name")).toHaveClass(/is-frozen-last/);
 	await menu("Status", "Freeze up to here");
 	await expect(th("status")).toHaveClass(/is-frozen-last/);
 	await menu("Name", "Wrap text");

@@ -35,10 +35,11 @@ export function showColumn(def: ViewDef, col: ColumnDef): ViewDef {
 	return def.columns.some((c) => c.id === col.id) ? def : { ...def, columns: [...def.columns, col] };
 }
 
-/** Freeze the columns up to `id` (null: none past Name). */
-export function freezeUpTo(def: ViewDef, id: string | null): ViewDef {
+/** Freeze the columns up to `id` (null: Name alone, as unset; false: none at all). */
+export function freezeUpTo(def: ViewDef, id: string | null | false): ViewDef {
 	const out = { ...def };
-	if (id && id !== NAME_COLUMN.id) out.freeze = id;
+	if (id === false) out.freeze = false;
+	else if (id && id !== NAME_COLUMN.id) out.freeze = id;
 	else delete out.freeze;
 	return out;
 }

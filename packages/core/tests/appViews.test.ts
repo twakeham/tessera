@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { deleteType, designChanges, designIssues, renameGroupKey, renameTypeKey, type AppDefinition, type AppDesign } from "../src/model/appDesign";
 import { applyTweaks, fitTweaks, freeViewName, readAppViews, tweaksBetween, typeViews, viewPlace, type AppView } from "../src/model/appViews";
 import type { EntityTypeDef, FieldDef, GroupDef } from "../src/model/types";
-import { columnWidths, FILL_ALL, hiddenColumns, hideColumn, moveColumn, ownColumnId, putColumn } from "../src/model/viewColumns";
+import { columnWidths, FILL_ALL, freezeUpTo, hiddenColumns, hideColumn, moveColumn, ownColumnId, putColumn } from "../src/model/viewColumns";
 import { columnFromId, emptyView, fieldColumn, NAME_COLUMN, type ViewDef } from "../src/model/views";
 
 const f = (key: string, label: string, kind: FieldDef["kind"], extra: Partial<FieldDef> = {}): FieldDef => ({ key, label, kind, ...extra });
@@ -126,6 +126,13 @@ describe("a view's columns", () => {
 		expect(d.freeze).toBe("due");
 		expect(hideColumn(d, "due")).not.toHaveProperty("freeze");
 		expect(hideColumn(base, "name")).toBe(base);
+	});
+
+	it("freeze up to a column, Name alone (unset), or nothing", () => {
+		expect(freezeUpTo(base, "due").freeze).toBe("due");
+		expect(freezeUpTo(base, null)).not.toHaveProperty("freeze");
+		expect(freezeUpTo(base, "name")).not.toHaveProperty("freeze");
+		expect(freezeUpTo(base, false).freeze).toBe(false);
 	});
 
 	it("list what else could be shown, under headings", () => {

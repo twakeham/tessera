@@ -438,8 +438,13 @@ describe("frozen columns", () => {
 		expect(frozenCount(def, ids("name", "status", "due", "team"))).toBe(3);
 		// the frozen column is grouped (hidden): stop at the last shown column before it
 		expect(frozenCount(def, ids("name", "status", "team"))).toBe(2);
-		expect(frozenCount(view({ columns: ["status"] }), ids("name", "status"))).toBe(0);
-		expect(frozenCount({ ...def, freeze: "gone" }, ids("name", "status"))).toBe(0);
+		// Name alone unless the view says otherwise; "none" freezes nothing.
+		expect(frozenCount(view({ columns: ["status"] }), ids("name", "status"))).toBe(1);
+		expect(frozenCount({ ...def, freeze: "gone" }, ids("name", "status"))).toBe(1);
+		const none = view({ columns: ["status"], freeze: "none" });
+		expect(none.freeze).toBe(false);
+		expect(serializeView(none).freeze).toBe("none");
+		expect(frozenCount(none, ids("name", "status"))).toBe(0);
 	});
 });
 
