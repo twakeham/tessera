@@ -353,6 +353,9 @@ export function RecordTable({
 		);
 	};
 
+	// Under groups, a row's first column steps in one level past its deepest heading, as the headings do.
+	const rowIndent: CSSProperties | undefined = result.groups && def.group.length ? { paddingLeft: `calc(var(--size-4-2) + ${def.group.length * 16}px)` } : undefined;
+
 	const renderRow = (r: ResultRow, isOutside = false) => {
 		const { row, cells } = r;
 		const on = selected.has(row.path);
@@ -383,7 +386,7 @@ export function RecordTable({
 						<td
 							key={col.id}
 							data-col={col.id}
-							style={{ ...cellWidth(col.id), ...fz.style }}
+							style={{ ...cellWidth(col.id), ...fz.style, ...(ci === 0 && !isOutside && !isEditing ? rowIndent : undefined) }}
 							className={[fz.className, col.id === "name" ? "is-name" : "", col.kind === "number" ? "is-number" : "", editable ? "is-editable" : "", isEditing ? "is-editing" : "", issues.some((p) => p.severity === "error") ? "has-error" : issues.length ? "has-warning" : ""].filter(Boolean).join(" ")}
 							tabIndex={editable && !isEditing ? 0 : undefined}
 							aria-label={editable && !isEditing ? `${col.label}: ${cells[col.id]?.text || "empty"}` : undefined}
