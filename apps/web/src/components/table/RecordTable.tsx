@@ -596,7 +596,14 @@ export function RecordTable({
 									</>
 								) : (
 									<th scope="rowgroup" colSpan={width - 1} style={indent}>
-										{heading}
+										{/* The heading spans the row: its title sticks where it starts (with Name frozen), as a frozen cell would. */}
+										{frozen > 0 ? (
+											<span className="ts-group-stick" style={{ left: `calc(${SELECT_W}px + var(--size-4-2) + ${g.level * 16}px)` }}>
+												{heading}
+											</span>
+										) : (
+											heading
+										)}
 									</th>
 								)}
 							</tr>

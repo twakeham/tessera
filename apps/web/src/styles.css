@@ -5135,3 +5135,10 @@ select.ts-input.ts-ld-sample {
 	left: 0;
 	width: max-content;
 }
+
+/* A group heading without summaries spans the row; its title sticks at the left while the table scrolls sideways. */
+.ts-group-stick {
+	position: sticky;
+	display: inline-flex;
+}
+

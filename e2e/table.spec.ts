@@ -142,6 +142,13 @@ test("rows are ticked one at a time, as a range with Shift, by group or all at o
 	await page.getByRole("region", { name: "Group" }).getByRole("button", { name: "Add a group level" }).click();
 	await page.getByRole("region", { name: "Group" }).getByRole("combobox", { name: "Group level 1: column" }).selectOption({ label: "Status" });
 	await page.keyboard.press("Escape");
+	// A group heading's title (no summaries: it spans the row) stays put when the table scrolls sideways.
+	const titleAt = async () => Math.round((await page.locator(".ts-group-row .ts-group-toggle").first().boundingBox())!.x);
+	const tx = await titleAt();
+	await page.locator(".ts-table-wrap").evaluate((el) => (el.scrollLeft = 200));
+	await expect.poll(() => page.locator(".ts-table-wrap").evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+	expect(await titleAt()).toBe(tx);
+	await page.locator(".ts-table-wrap").evaluate((el) => (el.scrollLeft = 0));
 	const done = (await page.locator(".ts-group-row", { has: page.getByRole("checkbox", { name: "Select done" }) }).locator(".ts-group-count").innerText()).trim();
 	await page.getByRole("checkbox", { name: "Select done" }).click();
 	await expect(count).toHaveText(done);
