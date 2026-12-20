@@ -226,8 +226,19 @@ export function RecordTable({
 		for (let i = 1; i < frozen; i++) next.push(next[i - 1] + (cells[i]?.getBoundingClientRect().width ?? 0));
 		setLefts((old) => (old.length === next.length && old.every((x, i) => x === next[i]) ? old : next));
 	});
+	// Sticking where they start (past the page's margin), not at the scrolling area's edge, so they don't move.
 	const frozenAt = (i: number): { className: string; style?: CSSProperties } =>
-		i < frozen ? { className: `is-frozen${i === frozen - 1 ? " is-frozen-last" : ""}`, style: { left: lefts[i] ?? 0 } } : { className: "" };
+		i < frozen ? { className: `is-frozen${i === frozen - 1 ? " is-frozen-last" : ""}`, style: { left: `calc(var(--ts-stick) + ${lefts[i] ?? 0}px)` } } : { className: "" };
+	// Scrolled sideways: the strip left of the stuck columns is covered, so cells don't show through it.
+	const [scrolledX, setScrolledX] = useState(false);
+	useEffect(() => {
+		const scroller = wrapRef.current?.closest(".ts-app-main");
+		if (!scroller) return;
+		const onScroll = () => setScrolledX(scroller.scrollLeft > 0);
+		onScroll();
+		scroller.addEventListener("scroll", onScroll, { passive: true });
+		return () => scroller.removeEventListener("scroll", onScroll);
+	}, []);
 	const wrapLines = def.wrapLines ?? WRAP_LINES_DEFAULT;
 
 	const [formatting, setFormatting] = useState<ResolvedColumn | null>(null);
@@ -461,7 +472,7 @@ export function RecordTable({
 	const width = result.columns.length + 2;
 	const head = ticked(allShown);
 	return (
-		<div className="ts-table-wrap" ref={wrapRef}>
+		<div className={`ts-table-wrap${scrolledX ? " is-scrolled-x" : ""}`} ref={wrapRef}>
 			<table className={`ts-table${def.density ? ` is-${def.density}` : ""}`} style={{ width: tableWidth }}>
 				<colgroup>
 					<col style={{ width: SELECT_W }} />
@@ -603,7 +614,8 @@ export function RecordTable({
 					{outside.length > 0 && (
 						<>
 							<tr className="ts-group-row is-outside">
-								<th scope="rowgroup" colSpan={width}>
+								<td className="ts-select-cell" />
+								<th scope="rowgroup" colSpan={width - 1}>
 									<Icon name="filter-x" size={13} /> Outside this view's filter
 									<span className="ts-group-count">shown until you leave the page</span>
 								</th>

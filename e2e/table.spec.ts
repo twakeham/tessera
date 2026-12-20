@@ -96,6 +96,13 @@ test("rows are ticked one at a time, as a range with Shift, by group or all at o
 
 	await box(names[0]).click();
 	await expect(count).toHaveText("1");
+	// The checkboxes stay put when the table scrolls sideways.
+	const boxAt = async () => Math.round((await page.getByRole("checkbox", { name: "Select all rows" }).boundingBox())!.x);
+	const x = await boxAt();
+	await page.locator(".ts-app-main").evaluate((el) => (el.scrollLeft = 200));
+	await expect.poll(() => page.locator(".ts-app-main").evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+	expect(await boxAt()).toBe(x);
+	await page.locator(".ts-app-main").evaluate((el) => (el.scrollLeft = 0));
 	await box(names[3]).click({ modifiers: ["Shift"] });
 	await expect(count).toHaveText("4");
 	await expect(rowOf(page, names[2])).toHaveClass(/is-selected/);

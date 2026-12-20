@@ -606,6 +606,8 @@ textarea {
 
 /* Every column has a width (set on its <col>); the table is as wide as its columns. */
 .ts-table {
+	/* Where the checkbox and frozen columns stick: where they start, past the page's margin and the table's border. */
+	--ts-stick: calc(var(--size-4-6) + 1px);
 	table-layout: fixed;
 	border-collapse: separate;
 	border-spacing: 0;
@@ -5047,7 +5049,7 @@ select.ts-input.ts-ld-sample {
 .ts-table th.ts-select-cell,
 .ts-table td.ts-select-cell {
 	position: sticky;
-	left: 0;
+	left: var(--ts-stick);
 	z-index: 1;
 	width: 32px;
 	padding: 0;
@@ -5057,6 +5059,13 @@ select.ts-input.ts-ld-sample {
 
 .ts-table th.ts-select-cell {
 	z-index: 3;
+}
+
+/* Scrolled sideways: the checkbox column draws the table's left edge, and covers the margin left of it. */
+.ts-table-wrap.is-scrolled-x .ts-select-cell {
+	box-shadow:
+		-1px 0 0 var(--background-modifier-border),
+		calc(-1 * var(--ts-stick)) 0 0 var(--background-primary);
 }
 
 /* Group rows get padding (on hover too); not their checkbox cell, which would shift. */
