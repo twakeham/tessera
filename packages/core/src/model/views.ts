@@ -252,6 +252,8 @@ export interface CalendarDef {
 	dates: Record<string, CalendarDates | null>;
 	/** month when unset */
 	layout?: "week" | "agenda";
+	/** the day weeks start on, 0 Sunday ? 6 Saturday (unset: Monday) */
+	weekStart?: number;
 	/** what colours each entry's edge: status (unset), a choice field's column id, or "none" */
 	colorBy?: string;
 	/** columns shown under each entry's name (unset: none in Month, the table's first few in Week and Agenda) */
@@ -593,7 +595,11 @@ function parseCalendar(raw: unknown, errors: string[]): CalendarDef {
 	}
 	if (raw.layout === "week" || raw.layout === "agenda") c.layout = raw.layout;
 	else if (raw.layout !== undefined && raw.layout !== "month") errors.push(`Unknown calendar layout "${String(raw.layout)}". Use month, week or agenda.`);
-	// The week start is a plugin setting now (Week starts on): an older block's own is dropped.
+	if (raw.weekStart !== undefined && raw.weekStart !== null) {
+		const day = typeof raw.weekStart === "number" ? raw.weekStart : WEEKDAY_NAMES.indexOf(String(raw.weekStart).trim().toLowerCase());
+		if (!Number.isInteger(day) || day < 0 || day > 6) errors.push(`Unknown week start "${String(raw.weekStart)}". Use a day, like monday or sunday.`);
+		else if (day !== WEEK_START_DEFAULT) c.weekStart = day;
+	}
 	if (typeof raw.colorBy === "string" && raw.colorBy.trim() && raw.colorBy.trim() !== "status") c.colorBy = raw.colorBy.trim();
 	if (raw.cardFields !== undefined) c.cardFields = strList(raw.cardFields);
 	if (raw.swimlanes !== undefined && raw.swimlanes !== null) {
@@ -614,6 +620,11 @@ function parseCalendar(raw: unknown, errors: string[]): CalendarDef {
 	}
 	return c;
 }
+
+/** Day names as views write a week start, 0 Sunday ? 6 Saturday. */
+export const WEEKDAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+/** Weeks start on Monday unless a view says otherwise. */
+export const WEEK_START_DEFAULT = 1;
 
 /** Each calendar layout's cards when the view doesn't say. */
 export const CARD_MODE_DEFAULT: Record<CalendarLayout, CardMode> = { month: "minimal", week: "extended", agenda: "extended" };
@@ -682,6 +693,7 @@ function serializeCalendar(c: CalendarDef | undefined): Record<string, unknown> 
 	const dates = Object.fromEntries(Object.entries(c.dates).map(([t, d]) => [t, d === null ? "none" : d.end ? { start: d.start, end: d.end } : d.start]));
 	if (Object.keys(dates).length) out.dates = dates;
 	if (c.layout) out.layout = c.layout;
+	if (c.weekStart !== undefined && c.weekStart !== WEEK_START_DEFAULT) out.weekStart = WEEKDAY_NAMES[c.weekStart];
 	if (c.colorBy) out.colorBy = c.colorBy;
 	if (c.cardFields) out.cardFields = c.cardFields;
 	if (c.swimlanes) out.swimlanes = c.swimlanes.date ? { by: c.swimlanes.by, date: c.swimlanes.date } : c.swimlanes.by;

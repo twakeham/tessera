@@ -19,6 +19,7 @@ import {
 	type ColumnDef,
 	type ResultRow,
 	type ViewDef,
+	WEEK_START_DEFAULT,
 } from "./views";
 
 /** Lucide icon for calendars (views, the layout toggle). */
@@ -37,6 +38,8 @@ export const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export const calendarOf = (def: ViewDef): CalendarDef => def.calendar ?? emptyCalendar();
 export const layoutOf = (def: ViewDef): CalendarLayout => calendarOf(def).layout ?? "month";
+/** The day weeks start on (0 Sunday ? 6 Saturday). */
+export const weekStartOf = (def: ViewDef): number => calendarOf(def).weekStart ?? WEEK_START_DEFAULT;
 
 // ---------------------------------------------------------------- days
 

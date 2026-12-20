@@ -1,12 +1,13 @@
 /** The View panel for a calendar: each type's dates, what colours entries, and what cards show. */
-import { calendarFieldIds, calendarOf, cardModeOf, dateFields, datesFor, layoutOf, withCardMode } from "@tessera/core/calendarView";
+import { calendarFieldIds, calendarOf, cardModeOf, dateFields, datesFor, layoutOf, weekStartOf, withCardMode } from "@tessera/core/calendarView";
 import type { FilterColumn } from "@tessera/core/viewFilters";
-import { sourceTypes, type CalendarDef, type CardMode, type ViewDef } from "@tessera/core/views";
+import { sourceTypes, WEEK_START_DEFAULT, type CalendarDef, type CardMode, type ViewDef } from "@tessera/core/views";
 import type { AppData } from "../../lib/records";
 import { Icon } from "../Icon";
 import { OptionGroup } from "./ViewOptions";
 
 const LAYOUT_NAMES = { month: "Month", week: "Week", agenda: "Agenda" } as const;
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MODES: { value: CardMode; label: string }[] = [
 	{ value: "minimal", label: "Name only" },
 	{ value: "extended", label: "With fields" },
@@ -150,6 +151,29 @@ export function CalendarOptions({ def, shown, columns, data, onDef }: { def: Vie
 				<label className="ts-check-row">
 					<input type="checkbox" checked={!!cal.cardSubtitle} onChange={(e) => setFlag("cardSubtitle", e.target.checked)} />
 					Subtitles
+				</label>
+			</OptionGroup>
+			<OptionGroup title="Weeks">
+				<label className="ts-inline">
+					Start on
+					<select
+						className="ts-input is-narrow"
+						aria-label="Weeks start on"
+						value={weekStartOf(def)}
+						onChange={(e) =>
+							set((c) => {
+								const day = Number(e.target.value);
+								const { weekStart: _, ...rest } = c;
+								return day === WEEK_START_DEFAULT ? rest : { ...rest, weekStart: day };
+							})
+						}
+					>
+						{DAYS.map((d, i) => (
+							<option key={d} value={i}>
+								{d}
+							</option>
+						))}
+					</select>
 				</label>
 				<p className="ts-view-option-note is-flush ts-faint">Group the view to split Week into swimlanes.</p>
 			</OptionGroup>

@@ -76,6 +76,15 @@ test("the calendar: records are added on a day, dragged to another, resized, and
 	await page.keyboard.press("Escape");
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 
+	// Weeks can start on another day.
+	const head = page.locator(".ts-cal-head > span");
+	await expect(head.first()).toHaveText("Mon");
+	await page.getByRole("button", { name: "View", exact: true }).click();
+	await page.getByRole("region", { name: "View", exact: true }).getByRole("combobox", { name: "Weeks start on" }).selectOption({ label: "Sunday" });
+	await page.keyboard.press("Escape");
+	await expect(head.first()).toHaveText("Sun");
+	await expect(head.last()).toHaveText("Sat");
+
 	// Week and Agenda show it too, with its fields.
 	await page.getByRole("radio", { name: "Week" }).click();
 	await page.getByRole("button", { name: "Today" }).click();

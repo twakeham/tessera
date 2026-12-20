@@ -28,6 +28,7 @@ import {
 	weekdayOf,
 	weekOverflow,
 	weekSegments,
+	weekStartOf,
 	writeDay,
 	type CalEntry,
 	type Segment,
@@ -42,8 +43,6 @@ import { usePopupMenu } from "../PopupMenu";
 import { RecordDialog } from "../record/RecordDialog";
 import { CellView } from "../table/CellView";
 
-/** Weeks start on Monday. */
-const WEEK_START = 1;
 const LAYOUTS: { value: CalendarLayout; label: string }[] = [
 	{ value: "month", label: "Month" },
 	{ value: "week", label: "Week" },
@@ -96,6 +95,7 @@ export function CalendarView({
 }) {
 	const cal = calendarOf(def);
 	const layout = layoutOf(def);
+	const weekStart = weekStartOf(def);
 	const today = data.ctx.today;
 	const [anchor, setAnchor] = useState(today);
 	const [trayOpen, setTrayOpen] = useState(false);
@@ -315,18 +315,18 @@ export function CalendarView({
 		);
 	};
 
-	const weekdayNames = Array.from({ length: 7 }, (_, i) => WEEKDAY_SHORT[(WEEK_START + i) % 7]);
+	const weekdayNames = Array.from({ length: 7 }, (_, i) => WEEKDAY_SHORT[(weekStart + i) % 7]);
 	let body: ReactNode;
 	if (layout === "month") {
 		const month = partsOfDay(anchor).month;
 		body = (
-			<div className="ts-cal-grid is-month" role="group" aria-label={periodTitle("month", anchor, WEEK_START)}>
+			<div className="ts-cal-grid is-month" role="group" aria-label={periodTitle("month", anchor, weekStart)}>
 				<div className="ts-cal-head">
 					{weekdayNames.map((n) => (
 						<span key={n}>{n}</span>
 					))}
 				</div>
-				{monthWeeks(anchor, WEEK_START).map((w) =>
+				{monthWeeks(anchor, weekStart).map((w) =>
 					weekRow(String(w[0]), w, entries, {
 						limit: MONTH_LANES,
 						month,
@@ -339,13 +339,13 @@ export function CalendarView({
 			</div>
 		);
 	} else if (layout === "week") {
-		const days = weekDays(anchor, WEEK_START);
+		const days = weekDays(anchor, weekStart);
 		const lanes: { key: string; label: string; paths: Set<string> | null }[] = result.groups
 			? [...result.groups.map((g) => ({ key: `g:${g.key}`, label: g.label || "(none)", paths: new Set(g.rows.map((r) => r.row.path)) })), ...(outside.length ? [{ key: "outside", label: "Outside this view's filter", paths: outsideIds }] : [])]
 			: [{ key: "", label: "", paths: null }];
 		const lane = result.groups ? (def.calendar?.swimlanes && result.known.get(def.calendar.swimlanes.by)?.label) : null;
 		body = (
-			<div className="ts-cal-grid is-week" role="group" aria-label={periodTitle("week", anchor, WEEK_START)}>
+			<div className="ts-cal-grid is-week" role="group" aria-label={periodTitle("week", anchor, weekStart)}>
 				<div className="ts-cal-head">
 					{days.map((day, i) => (
 						<span key={day} className={day === today ? "is-today" : undefined}>
@@ -369,7 +369,7 @@ export function CalendarView({
 	} else {
 		const list = agendaDays(entries, anchor, today);
 		body = (
-			<div className="ts-cal-agenda" role="group" aria-label={periodTitle("agenda", anchor, WEEK_START)}>
+			<div className="ts-cal-agenda" role="group" aria-label={periodTitle("agenda", anchor, weekStart)}>
 				{list.length === 0 && <p className="ts-muted">Nothing in these 30 days.</p>}
 				{list.map(({ day, entries: on }) => (
 					<section key={day} className={`ts-cal-agenda-day${day === today ? " is-today" : ""}`} aria-label={longDate(day)}>
@@ -413,7 +413,7 @@ export function CalendarView({
 					<Icon name="chevron-right" />
 				</button>
 				<h2 className="ts-cal-title" aria-live="polite">
-					{periodTitle(layout, anchor, WEEK_START)}
+					{periodTitle(layout, anchor, weekStart)}
 				</h2>
 				<div className="ts-segmented ts-cal-layouts" role="radiogroup" aria-label="Calendar layout">
 					{LAYOUTS.map((l) => (
