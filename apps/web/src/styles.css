@@ -4173,14 +4173,21 @@ select.ts-input.ts-ld-sample {
 	white-space: nowrap;
 }
 
+/* As tall as a row (its padding follows the row height setting), with lines above and below. */
 .ts-table .ts-summary-row td {
-	padding: var(--size-4-1) var(--size-4-3);
+	padding-right: var(--size-4-3);
+	padding-left: var(--size-4-3);
 	border-top: 1px solid var(--background-modifier-border);
-	border-bottom: 0;
+	border-bottom: 1px solid var(--background-modifier-border);
 	background: var(--background-secondary);
+	vertical-align: middle;
 }
 
 .ts-summary-btn {
+	display: inline-flex;
+	align-items: center;
+	/* A chip's height, less the row's second border line: the row ends up as tall as one with chips. */
+	min-height: 21.4px;
 	padding: 0;
 	border: 0;
 	background: none;
