@@ -576,3 +576,59 @@ test("the board's buckets have limits, collapse and hide, add cards with their v
 	await expect(bucket("todo").locator(".ts-bucket-count")).toContainText("/ 1");
 	expect(errors).toEqual([]);
 });
+
+test("the toolbar squeezes onto one line as the window narrows: words go, then search, then a ⋯ menu", async ({ page }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Tasks");
+	const bar = page.locator(".ts-view-bar");
+	/** One line, nothing past its end. */
+	const fits = async () => {
+		await expect.poll(() => bar.evaluate((b) => b.getBoundingClientRect().height)).toBeLessThan(50);
+		expect(await bar.evaluate((b) => [...b.children].every((c) => c.getBoundingClientRect().right <= b.getBoundingClientRect().right + 1))).toBe(true);
+	};
+	const sort = page.getByRole("button", { name: /^Sort/ });
+	const search = page.getByRole("searchbox", { name: "Search tasks" });
+
+	await page.setViewportSize({ width: 1800, height: 720 });
+	await expect(bar.locator(".ts-sr-only")).toHaveCount(0);
+	await fits();
+	// Narrower: the panel buttons keep their icons, named in a tooltip.
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await expect(sort).toHaveAttribute("title", "Sort");
+	await expect(search).toBeVisible();
+	await fits();
+	// Then search is an icon too, opening the box when clicked (or with Ctrl+F).
+	await page.setViewportSize({ width: 1000, height: 720 });
+	await expect(search).toHaveCount(0);
+	await fits();
+	await page.getByRole("button", { name: "Search tasks" }).click();
+	await expect(search).toBeFocused();
+	await search.fill("faq");
+	await expect.poll(() => names(page)).toEqual(["Write the launch FAQ"]);
+	await search.fill("");
+	await page.getByRole("heading", { name: "Tasks", level: 1 }).click();
+	await expect(search).toHaveCount(0);
+	await page.keyboard.press("Control+f");
+	await expect(search).toBeFocused();
+	await page.keyboard.press("Escape");
+	await page.getByRole("heading", { name: "Tasks", level: 1 }).click();
+
+	// A phone: the panel buttons and Save are in a ⋯ menu, the layout switch in one of its own.
+	await page.setViewportSize({ width: 380, height: 720 });
+	await expect(sort).toHaveCount(0);
+	await fits();
+	await page.getByRole("button", { name: "View tools" }).click();
+	await page.getByRole("menuitem", { name: "Sort (1)" }).click();
+	await expect(page.getByRole("region", { name: "Sort" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("region", { name: "Sort" })).toHaveCount(0);
+	await page.getByRole("button", { name: "Layout" }).click();
+	await page.getByRole("menuitemradio", { name: "Board" }).click();
+	await expect(page.locator(".ts-bucket").first()).toBeVisible();
+	await fits();
+	// With the search box open there's still room for the rest.
+	await page.keyboard.press("Control+f");
+	await page.keyboard.type("faq");
+	await fits();
+	expect(errors).toEqual([]);
+});

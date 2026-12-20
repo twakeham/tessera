@@ -5307,3 +5307,68 @@ select.ts-input.ts-ld-sample {
 	width: 170px;
 }
 
+
+/* The view's heading and toolbar squeeze onto one line rather than wrapping (useSqueeze steps them down). */
+.ts-type-head,
+.ts-view-bar {
+	flex-wrap: nowrap;
+}
+
+.ts-type-head > *,
+.ts-view-bar > * {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
+.ts-type-head > h1 {
+	flex-shrink: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* A panel opened from the toolbar's ⋯ menu: it floats from the bar's end. */
+.ts-menu-wrap.is-bare {
+	display: contents;
+}
+
+/* Words kept for screen readers (and button names) but not shown. */
+.ts-sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
+/* A toolbar button down to its icon (and count): about square. */
+.ts-btn.is-compact {
+	gap: var(--size-4-1);
+	padding: 0 var(--size-4-2);
+}
+/* Opened from its icon in a squeezed toolbar, the search box takes what room there is. */
+.ts-view-bar > .ts-search.is-squeezed {
+	flex-shrink: 1;
+	min-width: 96px;
+}
+
+.ts-search.is-squeezed input {
+	width: 100%;
+	min-width: 0;
+}
+
+/* Without the sidebar (phones), toolbar panels can use the window's width. */
+@media (max-width: 720px) {
+	.ts-columns-panel,
+	.ts-columns-panel#ts-format-panel {
+		width: min(360px, calc(100vw - 2 * var(--size-4-6)));
+	}
+}
+/* The chosen item in a menu of choices (the squeezed toolbar's Layout). */
+.ts-menu-check {
+	margin-left: auto;
+	color: var(--text-accent);
+}

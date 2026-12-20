@@ -27,6 +27,7 @@ import { Toggle } from "../build/fieldControls";
 import { RecordTable } from "../table/RecordTable";
 import { useToast } from "../Toasts";
 import { useDismiss } from "../useDismiss";
+import { useSqueeze } from "../useSqueeze";
 import { CalcColumnDialog } from "./CalcColumnDialog";
 import { BoardOptions } from "./BoardOptions";
 import { BoardView } from "./BoardView";
@@ -152,6 +153,35 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 		if (col && (col.kind === "formula" || col.kind === "rollup")) setCalc({ kind: col.kind, column: col });
 	};
 
+	// The toolbar squeezes rather than wrapping, in steps: 1, the panel buttons lose their words; 2, search shrinks
+	// to its icon; 3, New and Modified shorten; 4, the panel buttons and Save go into a ⋯ menu.
+	const barRef = useRef<HTMLDivElement>(null);
+	const searchRef = useRef<HTMLInputElement>(null);
+	const [searchOpen, setSearchOpen] = useState(false);
+	const barContent = [layout, current?.id, searchOpen || !!search, selected.size > 0, state?.modified, !!search.trim(), conditionCount(vdef?.filters ?? { mode: "all", items: [] }), vdef?.sort.length, vdef?.group.length, vdef?.highlight.length].join("|");
+	const squeeze = useSqueeze(barRef, 4, barContent);
+	const headRef = useRef<HTMLElement>(null);
+	const headSqueeze = useSqueeze(headRef, 1, `${current?.id}|${layout}`);
+	// Ctrl+F goes to the view's search (opening it when it's shrunk to its icon).
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "f") return;
+			if ((e.target as HTMLElement | null)?.closest?.('dialog, [role="dialog"]')) return;
+			e.preventDefault();
+			setSearchOpen(true);
+			searchRef.current?.focus();
+			searchRef.current?.select();
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, []);
+	useEffect(() => {
+		if (searchOpen) searchRef.current?.focus();
+	}, [searchOpen]);
+	const searchShut = squeeze >= 2 && !searchOpen && !search;
+	// Squeezed right down with the search box open, New is just its +.
+	const newBare = squeeze >= 4 && !searchShut;
+
 	if (error) return <p className="ts-error ts-pad">{error.message}</p>;
 	if (!data || !def) return null;
 	if (typeKey && !type) return <p className="ts-muted ts-pad">This app has no “{typeKey}” type.</p>;
@@ -256,6 +286,25 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 		});
 	if (canDraft) saves.push({ label: "Save to the app as a new view…", icon: "copy-plus", run: () => setDialog({ kind: "save-app" }) });
 
+	// The panel buttons, as the ⋯ menu has them when the toolbar's squeezed right down.
+	const rulesOn = state.def.highlight.filter((r) => !r.off).length;
+	const counted = (label: string, n: number) => (n ? `${label} (${n})` : label);
+	const tools: Item[] = [
+		{
+			label: counted("Filter", conditions),
+			icon: "filter",
+			run: () => {
+				setFilterOpen((o) => !o);
+				setFocusNew(false);
+			},
+		},
+		{ label: counted("Sort", state.def.sort.length), icon: "arrow-down-up", run: () => setPanel("sort") },
+		{ label: counted("Group", state.def.group.length), icon: "layers", run: () => setPanel("group") },
+		...(layout !== "board" && layout !== "calendar" ? [{ label: "Columns", icon: "columns-3", run: () => setPanel("columns") }] : []),
+		{ label: counted("Format", rulesOn), icon: "paintbrush", run: () => setPanel("format") },
+		{ label: "View", icon: "sliders-horizontal", run: () => setPanel("view") },
+	];
+
 	const menuItems = (items: Item[], close: () => void) =>
 		items.map((it) => (
 			<button
@@ -275,7 +324,7 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 
 	return (
 		<div className={`ts-type${layout === "table" ? " is-table" : ""}`}>
-			<header className="ts-type-head">
+			<header className="ts-type-head" ref={headRef}>
 				{type ? (
 					<>
 						<Icon name={type.icon} size={20} color={type.color} />
@@ -293,9 +342,9 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					</>
 				)}
 				{layout === "table" && (
-					<label className="ts-grid-edit">
+					<label className="ts-grid-edit" title={headSqueeze ? "Edit in grid" : undefined}>
 						<Toggle label="Edit in grid" value={gridEdit} onChange={setGridEdit} />
-						<span aria-hidden>Edit in grid</span>
+						{!headSqueeze && <span aria-hidden>Edit in grid</span>}
 					</label>
 				)}
 			</header>
@@ -357,7 +406,30 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					</Menu>
 				</div>
 			)}
-			<div className="ts-view-bar">
+			<div className="ts-view-bar" ref={barRef}>
+				{squeeze >= 4 ? (
+					<Menu label="Layout" title={`Layout: ${LAYOUTS.find((l) => l.kind === layout)?.label}`} className="ts-btn is-compact" button={<Icon name={VIEW_KIND_ICON[layout]} size={15} />}>
+						{(close) =>
+							LAYOUTS.map((l) => (
+								<button
+									key={l.kind}
+									type="button"
+									role="menuitemradio"
+									aria-checked={layout === l.kind}
+									className="ts-menu-item"
+									onClick={() => {
+										close();
+										if (layout !== l.kind) state.change({ ...state.def, kind: l.kind });
+									}}
+								>
+									<Icon name={VIEW_KIND_ICON[l.kind]} />
+									<span>{l.label}</span>
+									{layout === l.kind && <Icon name="check" size={14} className="ts-menu-check" />}
+								</button>
+							))
+						}
+					</Menu>
+				) : (
 				<div className="ts-segmented ts-layout-switch" role="radiogroup" aria-label="Layout">
 					{LAYOUTS.map((l) => (
 						<button key={l.kind} type="button" role="radio" aria-checked={layout === l.kind} aria-label={l.label} title={l.label} className={layout === l.kind ? "is-on" : undefined} onClick={() => layout !== l.kind && state.change({ ...state.def, kind: l.kind })}>
@@ -365,33 +437,43 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 						</button>
 					))}
 				</div>
-				<label className="ts-search">
-					<Icon name="search" size={14} className="ts-faint" />
-					<input type="search" placeholder="Search" aria-label={`Search ${(type ? plural : current.name).toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} />
-				</label>
+				)}
+				{searchShut ? (
+					<button type="button" className="ts-btn is-compact" aria-label={`Search ${(type ? plural : current.name).toLowerCase()}`} title="Search (Ctrl+F)" onClick={() => setSearchOpen(true)}>
+						<Icon name="search" size={14} />
+					</button>
+				) : (
+					<label className={`ts-search${squeeze >= 2 ? " is-squeezed" : ""}`}>
+						<Icon name="search" size={14} className="ts-faint" />
+						<input ref={searchRef} type="search" placeholder="Search" aria-label={`Search ${(type ? plural : current.name).toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} onBlur={() => setSearchOpen(false)} />
+					</label>
+				)}
+				{squeeze < 4 && (
 				<button
 					type="button"
-					className={`ts-btn${filterOpen ? " is-active" : ""}`}
+					className={`ts-btn${squeeze ? " is-compact" : ""}${filterOpen ? " is-active" : ""}`}
 					aria-expanded={filterOpen}
 					aria-controls="ts-filter-panel"
-					title={broken.length ? `${broken.length === 1 ? "1 condition can't" : `${broken.length} conditions can't`} be used: open the filter to see why.` : undefined}
+					title={broken.length ? `${broken.length === 1 ? "1 condition can't" : `${broken.length} conditions can't`} be used: open the filter to see why.` : squeeze ? "Filter" : undefined}
 					onClick={() => {
 						setFilterOpen((o) => !o);
 						setFocusNew(false);
 					}}
 				>
 					<Icon name="filter" size={14} />
-					Filter{conditions > 0 && <span className="ts-btn-count">{conditions}</span>}
+					<span className={squeeze ? "ts-sr-only" : undefined}>Filter</span>
+					{conditions > 0 && <span className="ts-btn-count">{conditions}</span>}
 					{broken.length > 0 && <Icon name="triangle-alert" size={13} className="ts-warn-icon" />}
 				</button>
-				<FloatingPanel id="ts-sort-panel" label="Sort" icon="arrow-down-up" count={state.def.sort.length} open={panel === "sort"} onToggle={(on) => setPanel(on ? "sort" : null)}>
+				)}
+				<FloatingPanel id="ts-sort-panel" label="Sort" icon="arrow-down-up" count={state.def.sort.length} compact={squeeze >= 1} bare={squeeze >= 4} open={panel === "sort"} onToggle={(on) => setPanel(on ? "sort" : null)}>
 					<SortPanel def={state.def} columns={filterColumns} onDef={state.change} />
 				</FloatingPanel>
-				<FloatingPanel id="ts-group-panel" label="Group" icon="layers" count={state.def.group.length} open={panel === "group"} onToggle={(on) => setPanel(on ? "group" : null)}>
+				<FloatingPanel id="ts-group-panel" label="Group" icon="layers" count={state.def.group.length} compact={squeeze >= 1} bare={squeeze >= 4} open={panel === "group"} onToggle={(on) => setPanel(on ? "group" : null)}>
 					<GroupPanel def={state.def} columns={filterColumns} onDef={state.change} />
 				</FloatingPanel>
 				{layout !== "board" && layout !== "calendar" && (
-				<FloatingPanel id="ts-columns-panel" label="Columns" icon="columns-3" open={panel === "columns"} onToggle={(on) => setPanel(on ? "columns" : null)}>
+				<FloatingPanel id="ts-columns-panel" label="Columns" icon="columns-3" compact={squeeze >= 1} bare={squeeze >= 4} open={panel === "columns"} onToggle={(on) => setPanel(on ? "columns" : null)}>
 					<ColumnsPanel
 						def={state.def}
 						ctx={lookup}
@@ -407,7 +489,7 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					/>
 				</FloatingPanel>
 				)}
-				<FloatingPanel id="ts-format-panel" label="Format" icon="paintbrush" count={state.def.highlight.filter((r) => !r.off).length} open={panel === "format"} onToggle={(on) => setPanel(on ? "format" : null)}>
+				<FloatingPanel id="ts-format-panel" label="Format" icon="paintbrush" count={rulesOn} compact={squeeze >= 1} bare={squeeze >= 4} open={panel === "format"} onToggle={(on) => setPanel(on ? "format" : null)}>
 					<FormatPanel
 						def={state.def}
 						counts={result.highlightCounts}
@@ -425,7 +507,7 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 						}}
 					/>
 				</FloatingPanel>
-				<FloatingPanel id="ts-view-options" label="View" icon="sliders-horizontal" open={panel === "view"} onToggle={(on) => setPanel(on ? "view" : null)}>
+				<FloatingPanel id="ts-view-options" label="View" icon="sliders-horizontal" compact={squeeze >= 1} bare={squeeze >= 4} open={panel === "view"} onToggle={(on) => setPanel(on ? "view" : null)}>
 					{layout === "board" && shownDef ? (
 						<BoardOptions def={state.def} shown={shownDef} columns={filterColumns} data={data} onDef={state.change} />
 					) : layout === "calendar" && shownDef ? (
@@ -440,12 +522,23 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 					</span>
 				)}
 				{state.modified && (
-					<span className="ts-view-modified">
-						Modified
+					<span className="ts-view-modified" title={squeeze >= 3 ? "Modified: this view has changes of yours" : undefined}>
+						<span className={squeeze >= 3 ? "ts-sr-only" : undefined}>Modified</span>
 						<button type="button" className="ts-link-btn" onClick={state.reset}>
 							Reset
 						</button>
 					</span>
+				)}
+				{squeeze >= 4 && (
+					<Menu label="View tools" title="Filter, sort, group, columns, format, view and save" className="ts-btn is-compact" align="end" button={<Icon name="ellipsis" size={14} />}>
+						{(close) => (
+							<>
+								{menuItems(tools, close)}
+								{saves.length > 0 && <div className="ts-menu-sep" role="separator" />}
+								{menuItems(saves, close)}
+							</>
+						)}
+					</Menu>
 				)}
 				{selected.size > 0 && layout === "table" ? (
 				<div className="ts-type-tools ts-selection-bar" role="status">
@@ -458,18 +551,19 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 				</div>
 				) : (
 				<div className="ts-type-tools">
-					{saves.length > 0 && (
+					{saves.length > 0 && squeeze < 4 && (
 						<Menu label="Save view" className="ts-btn" align="end" button={<>Save <Icon name="chevron-down" size={14} /></>}>
 							{(close) => menuItems(saves, close)}
 						</Menu>
 					)}
 					{newTypes.length === 1 ? (
-						<button type="button" className="ts-btn is-primary" onClick={() => setCreating(newTypes[0])}>
+						<button type="button" className={`ts-btn is-primary${newBare ? " is-compact" : ""}`} title={newBare ? `New ${newTypes[0].name.toLowerCase()}` : undefined} onClick={() => setCreating(newTypes[0])}>
 							<Icon name="plus" size={14} />
-							New {newTypes[0].name.toLowerCase()}
+							<span className={newBare ? "ts-sr-only" : undefined}>New</span>
+							<span className={squeeze >= 3 ? "ts-sr-only" : undefined}> {newTypes[0].name.toLowerCase()}</span>
 						</button>
 					) : newTypes.length > 1 ? (
-						<Menu label="New record" className="ts-btn is-primary" align="end" button={<><Icon name="plus" size={14} /> New</>}>
+						<Menu label="New record" title={newBare ? "New" : undefined} className={`ts-btn is-primary${newBare ? " is-compact" : ""}`} align="end" button={<><Icon name="plus" size={14} />{!newBare && " New"}</>}>
 							{(close) => menuItems(newTypes.map((t) => ({ label: t.name, icon: t.icon, run: () => setCreating(t) })), close)}
 						</Menu>
 					) : null}
@@ -630,8 +724,11 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 	);
 }
 
-/** A toolbar button with a panel floating under it; a click elsewhere or Escape closes it. */
-function FloatingPanel({ id, label, icon, count = 0, open, onToggle, children }: { id: string; label: string; icon: string; count?: number; open: boolean; onToggle: (open: boolean) => void; children: ReactNode }) {
+/**
+ * A toolbar button with a panel floating under it; a click elsewhere or Escape closes it. `compact`: the button
+ * shows only its icon (and count); `bare`: no button (the toolbar's ⋯ menu opens it), the panel at the bar's end.
+ */
+function FloatingPanel({ id, label, icon, count = 0, compact, bare, open, onToggle, children }: { id: string; label: string; icon: string; count?: number; compact?: boolean; bare?: boolean; open: boolean; onToggle: (open: boolean) => void; children: ReactNode }) {
 	const ref = useRef<HTMLDivElement>(null);
 	const panelRef = useRef<HTMLElement>(null);
 	useDismiss(ref, () => open && onToggle(false));
@@ -644,14 +741,16 @@ function FloatingPanel({ id, label, icon, count = 0, open, onToggle, children }:
 		if (wrap && panel) setToLeft(wrap.left + panel.offsetWidth > window.innerWidth - 8);
 	}, [open]);
 	return (
-		<div className="ts-menu-wrap" ref={ref}>
-			<button type="button" className={`ts-btn${open ? " is-active" : ""}`} aria-expanded={open} aria-controls={id} onClick={() => onToggle(!open)}>
-				<Icon name={icon} size={14} />
-				{label}
-				{count > 0 && <span className="ts-btn-count">{count}</span>}
-			</button>
+		<div className={`ts-menu-wrap${bare ? " is-bare" : ""}`} ref={ref}>
+			{!bare && (
+				<button type="button" className={`ts-btn${compact ? " is-compact" : ""}${open ? " is-active" : ""}`} title={compact ? label : undefined} aria-expanded={open} aria-controls={id} onClick={() => onToggle(!open)}>
+					<Icon name={icon} size={14} />
+					<span className={compact ? "ts-sr-only" : undefined}>{label}</span>
+					{count > 0 && <span className="ts-btn-count">{count}</span>}
+				</button>
+			)}
 			{open && (
-				<section id={id} ref={panelRef} className={`ts-columns-panel${toLeft ? " is-end" : ""}`} aria-label={label}>
+				<section id={id} ref={panelRef} className={`ts-columns-panel${toLeft || bare ? " is-end" : ""}`} aria-label={label}>
 					{children}
 				</section>
 			)}

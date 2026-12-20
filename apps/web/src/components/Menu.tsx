@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
  * A button that opens a menu under it. The menu closes on Escape, a click outside, or choosing an item.
  * `children` gets a `close` function.
  */
-export function Menu({ label, button, className, align = "start", children }: { label: string; button: ReactNode; className?: string; align?: "start" | "end"; children: (close: () => void) => ReactNode }) {
+export function Menu({ label, button, className, title, align = "start", children }: { label: string; button: ReactNode; className?: string; title?: string; align?: "start" | "end"; children: (close: () => void) => ReactNode }) {
 	const [open, setOpen] = useState(false);
 	const ref = useRef<HTMLDivElement>(null);
 	useEffect(() => {
@@ -24,7 +24,7 @@ export function Menu({ label, button, className, align = "start", children }: { 
 	}, [open]);
 	return (
 		<div className="ts-menu-wrap" ref={ref}>
-			<button type="button" className={className} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+			<button type="button" className={className} aria-label={label} title={title} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
 				{button}
 			</button>
 			{open && (
