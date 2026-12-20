@@ -3,7 +3,7 @@
  * layout, possibly another type's or another vault's. A copy carries the definitions of the fields it places, so
  * fields the target type doesn't have can be added. Also the saved "My components".
  */
-import { canHold, childPath, isNoteItem, isWorkflowItem, LAYOUT_BUILTINS, listItems, nodeAt, nodeKeys, normaliseLayout, parentList, pathOfNode, placeableKeys, renameLayoutKey, fieldSlots, type FormLayout, type LayoutList, type LayoutNode, type LayoutPath, type LayoutTab } from "./formLayout";
+import { canHold, childPath, freshViewIds, isNoteItem, isWorkflowItem, LAYOUT_BUILTINS, listItems, nodeAt, nodeKeys, normaliseLayout, parentList, pathOfNode, placeableKeys, renameLayoutKey, fieldSlots, type FormLayout, type LayoutList, type LayoutNode, type LayoutPath, type LayoutTab } from "./formLayout";
 import { FIELD_KINDS, isValidKey, type EntityTypeDef, type FieldDef } from "./types";
 
 /** A copied item: one node or one tab, and the fields it places. */
@@ -160,7 +160,8 @@ export function placeNode(layout: FormLayout, list: LayoutList, index: number, n
 	const next = clone(layout);
 	const items = listItems(next, list);
 	const at = Math.max(0, Math.min(index, items.length));
-	items.splice(at, 0, clone(node));
+	// A view part keeps its id unless the layout has one by it already (a copy pasted back in).
+	items.splice(at, 0, freshViewIds([clone(node)], layout)[0]);
 	const placed = nodeAt(next, childPath(list, at))!;
 	dropSlots(next, moveKeys, () => pathOfNode(next, placed));
 	return { layout: next, path: pathOfNode(next, placed)! };
@@ -171,7 +172,7 @@ export function placeTab(layout: FormLayout, group: LayoutPath, index: number, t
 	const next = clone(layout);
 	const g = nodeAt(next, group);
 	if (g?.kind !== "tabs") return null;
-	const copy = clone(tab);
+	const copy = { ...clone(tab), items: freshViewIds(clone(tab.items), layout) };
 	g.tabs.splice(Math.max(0, Math.min(index, g.tabs.length)), 0, copy);
 	const groupPath = () => pathOfNode(next, g);
 	dropSlots(next, moveKeys, () => {
@@ -198,9 +199,13 @@ export function clipSummary(clip: LayoutClip, labelOf: (key: string) => string =
 						? `Tabs (${n.tabs.map((t) => t.caption).join(", ")})`
 						: n.kind === "field"
 							? `Field ${labelOf(n.key)}`
-							: n.kind === "heading"
-								? `Heading “${n.text}”`
-								: "Text";
+							: n.kind === "view"
+								? n.caption
+									? `View “${n.caption}”`
+									: "View"
+								: n.kind === "heading"
+									? `Heading “${n.text}”`
+									: "Text";
 	const keys = [...new Set(nodeKeys(clipNodes(clip)))];
 	if (n?.kind === "field" || !keys.length) return what;
 	const names = keys.map(labelOf);

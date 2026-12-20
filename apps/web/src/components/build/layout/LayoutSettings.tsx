@@ -370,6 +370,17 @@ export function LayoutSettings({ env }: { env: DesignerEnv }) {
 		);
 	}
 
+	if (selected.kind === "view") {
+		return (
+			<>
+				<h3 className="ts-ld-props-title">
+					<Icon name="table" size={16} /> {selected.caption || "View"}
+				</h3>
+				<div className="ts-ld-buttons">{removeBtn("Remove from layout")}</div>
+			</>
+		);
+	}
+
 	const t = selected;
 	return (
 		<>

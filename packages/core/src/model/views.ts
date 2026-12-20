@@ -2054,6 +2054,8 @@ export const OPERATORS: Record<ValueKind, { op: string; label: string; value: "n
  */
 export function dateValue(spec: unknown, ctx: Pick<ViewContext, "dates" | "today">): number | null {
 	if (spec === undefined || spec === null || spec === "") return null;
+	// A day number ("this record's" date, resolved).
+	if (typeof spec === "number") return Number.isInteger(spec) ? spec : null;
 	const s = String(spec).trim().toLowerCase();
 	if (s === "today") return ctx.today;
 	const m = /^([+-]?\d+)\s*([dwmy])$/.exec(s);
@@ -2211,8 +2213,8 @@ export const NEEDS_VALUE = "It needs a value.";
 
 /** In "links to any / none of" values: the note the view is shown on (the note embedding it, or the note it's in). */
 export const THIS_NOTE = "{this}";
-/** `conditionIssue` for a "this note" condition where the view isn't shown on a note (e.g. the view note opened on its own). */
-export const NO_THIS_NOTE = "It isn't shown on a note, so there's no “this note”.";
+/** `conditionIssue` for a "this record" condition where the view isn't shown on a record (on its own view screen, say). */
+export const NO_THIS_NOTE = "It isn't shown on a record, so there's no “this record”.";
 const THIS_OPS = new Set(["links-any", "links-none"]);
 
 /** Whether the definition's filters, highlight rules or roll-up columns' filters use "this note". */
@@ -2247,6 +2249,75 @@ export function thisNoteCondition(c: Condition, path: string | null): Condition 
 }
 
 /**
+ * "This record's …": a condition value standing for the record's own value in one of its columns ("{this:status}",
+ * "{this:f:milestone}"), so a view on a form can match what's on the record ("Milestone is any of this record's
+ * Milestones", "Due is after this record's Start").
+ */
+export const thisValue = (columnId: string) => `{this:${columnId}}`;
+/** The column a "this record's …" value is for (null: it isn't one). */
+export const thisValueColumn = (v: unknown): string | null => (typeof v === "string" ? (/^\{this:(.+)\}$/.exec(v)?.[1] ?? null) : null);
+/** What "this record's …" becomes when the record has nothing there: a value nothing has ("is any of" it matches nothing). */
+export const NO_VALUE = "{none}";
+const isThisToken = (v: unknown) => v === THIS_NOTE || thisValueColumn(v) !== null;
+/** Conditions whose value is a pair (either end of "is between"): a "this record's …" there stands for one value. */
+const PAIR_OPS = new Set(["between"]);
+
+function groupsOf(def: ViewDef): FilterGroup[] {
+	return [def.filters, ...(def.highlight ?? []).map((r) => r.when)];
+}
+const anyCondition = (g: FilterGroup, test: (c: Condition) => boolean): boolean => g.items.some((i) => (isGroup(i) ? anyCondition(i, test) : test(i)));
+
+/** Whether the definition's filters or highlight rules use "this record's …" values. */
+export const usesThisValues = (def: ViewDef): boolean => groupsOf(def).some((g) => anyCondition(g, (c) => asArray(c.value).some((v) => thisValueColumn(v) !== null)));
+
+/** Whether a view needs the record it's shown on: "this record", or "this record's …". */
+export const usesThisRecord = (def: ViewDef): boolean => usesThisNote(def) || usesThisValues(def);
+
+/** A record's values in a column, as condition values: link fields their records, lists their items, dates their day. */
+export function recordValues(row: ViewRow, columnId: string, ctx: ViewContext): unknown[] {
+	const col = resolveColumn(columnFromId(columnId), typeViewDef(row.type), ctx);
+	if (col.invalid) return [];
+	const v = cellOf(row, col, ctx).value;
+	if (v === null || v === undefined || v === "") return [];
+	if (col.kind === "links") return (v as LinkValue[]).map((l) => l.path ?? l.linktext).filter((x): x is string => !!x);
+	return Array.isArray(v) ? v : [v];
+}
+
+/**
+ * The definition as run on a record's form (`row`; null when it isn't on one): "this record" becomes the record (as
+ * `withThisNote`), and "this record's …" values in filters and highlight rules become its values there. Where it has
+ * none, the value is `NO_VALUE`, which matches nothing ("is none of" it matches everything). With no record they're
+ * dropped as "this record" is, and a condition left with nothing else is reported as ignored (`NO_THIS_NOTE`).
+ */
+export function withThisRecord(def: ViewDef, row: ViewRow | null, ctx: ViewContext): ViewDef {
+	const base = withThisNote(def, row?.path ?? null);
+	if (!usesThisValues(base)) return base;
+	const cond = (c: Condition): Condition => {
+		const pair = PAIR_OPS.has(c.op);
+		const one = (v: unknown): unknown[] => {
+			const id = thisValueColumn(v);
+			if (id === null) return [v];
+			if (!row) return [];
+			const vals = recordValues(row, id, ctx);
+			return pair || !Array.isArray(c.value) ? [vals.length ? vals[0] : NO_VALUE] : vals.length ? vals : [NO_VALUE];
+		};
+		if (!Array.isArray(c.value)) {
+			if (thisValueColumn(c.value) === null) return c;
+			const [v] = one(c.value);
+			return { ...c, value: v === undefined ? c.value : v };
+		}
+		if (!c.value.some((v) => thisValueColumn(v) !== null)) return c;
+		// A pair keeps its two places; a list drops what's empty, and duplicates.
+		if (pair) return { ...c, value: c.value.map((v) => (thisValueColumn(v) === null || !row ? v : one(v)[0])) };
+		const next = c.value.flatMap(one);
+		if (!next.length) return { ...c, value: c.value.filter(isThisToken) };
+		return { ...c, value: [...new Set(next.length > 1 ? next.filter((v) => v !== NO_VALUE) : next)] };
+	};
+	const group = (g: FilterGroup): FilterGroup => ({ ...g, items: g.items.map((i) => (isGroup(i) ? group(i) : cond(i))) });
+	return { ...base, filters: group(base.filters), ...(base.highlight ? { highlight: base.highlight.map((r) => ({ ...r, when: group(r.when) })) } : {}) };
+}
+
+/**
  * Why a condition is ignored: an unknown column, an operator the column doesn't support, a missing value, or (with
  * `ctx`) a number or date that can't be read. Ignored conditions don't filter anything.
  */
@@ -2257,7 +2328,9 @@ export function conditionIssue(cond: Condition, columns: Map<string, ResolvedCol
 	const op = OPERATORS[col.kind].find((o) => o.op === cond.op);
 	if (!op) return `“${cond.op}” doesn't apply to ${col.label}.`;
 	if (op.value === "none") return null;
-	if (op.value === "links" && listOf(cond.value).includes(THIS_NOTE)) return NO_THIS_NOTE;
+	// "This record" or "this record's …" still standing: the view isn't on a record. A record with nothing there is fine.
+	if (asArray(cond.value).some(isThisToken)) return NO_THIS_NOTE;
+	if (asArray(cond.value).includes(NO_VALUE)) return null;
 	if (op.value === "bool") return cond.value === true || cond.value === false || cond.value === "true" || cond.value === "false" ? null : NEEDS_VALUE;
 	if (blank(cond.value)) return NEEDS_VALUE;
 	if (op.value === "number" && toNumber(cond.value) === null) return `“${String(cond.value)}” isn't a number.`;

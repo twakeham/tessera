@@ -39,9 +39,12 @@ import {
 	serializeView,
 	shareCell,
 	THIS_NOTE,
+	thisValue,
 	unknownSources,
 	usesThisNote,
+	usesThisRecord,
 	withThisNote,
+	withThisRecord,
 	type ColumnDef,
 	type Condition,
 	type FilterGroup,
@@ -729,6 +732,35 @@ describe("this note", () => {
 		expect(ignored.map((i) => i.issue)).toEqual([NO_THIS_NOTE]);
 		// Mixed with real notes, only the placeholder goes.
 		expect(off.highlight?.[0].when.items[0]).toEqual({ field: "owner", op: "links-none", value: ["Ada"] });
+	});
+});
+
+describe("this record's values", () => {
+	const projects = (cond: Condition) => view({ types: ["project"], filters: { all: [cond] } });
+	const on = (cond: Condition, name: string | null) => runView(withThisRecord(projects(cond), name ? byName.get(name)! : null, ctx), ROWS, ctx).rows.map((r) => r.row.name);
+
+	it("become the record's links, status and dates", () => {
+		// Projects owned by someone on Apollo's team.
+		expect(on({ field: "owner", op: "links-any", value: [thisValue("team")] }, "Apollo")).toEqual(["Apollo", "Lander"]);
+		expect(on({ field: "status", op: "any-of", value: [thisValue("status")] }, "Lander")).toEqual(["Lander"]);
+		expect(on({ field: "due", op: "after", value: thisValue("due") }, "Lander")).toEqual(["Apollo"]);
+		// Mixed with other values, and with "this record".
+		const both = withThisRecord(projects({ field: "owner", op: "links-any", value: [thisValue("owner"), "Grace.md", THIS_NOTE] }), byName.get("Apollo")!, ctx);
+		expect(both.filters.items[0]).toEqual({ field: "owner", op: "links-any", value: ["Ada.md", "Grace.md", "Apollo.md"] });
+		expect(usesThisRecord(projects({ field: "due", op: "after", value: thisValue("due") }))).toBe(true);
+	});
+
+	it("match nothing when the record has nothing there", () => {
+		expect(on({ field: "owner", op: "links-any", value: [thisValue("team")] }, "Project 2")).toEqual([]);
+		expect(on({ field: "owner", op: "links-none", value: [thisValue("team")] }, "Project 2")).toHaveLength(4);
+		expect(on({ field: "due", op: "after", value: thisValue("due") }, "Project 2")).toEqual([]);
+	});
+
+	it("are ignored, and reported, where there's no record", () => {
+		const def = withThisRecord(projects({ field: "due", op: "after", value: thisValue("due") }), null, ctx);
+		const r = runView(def, ROWS, ctx);
+		expect(r.rows).toHaveLength(4);
+		expect(ignoredConditions(def.filters, r.known, ctx).map((i) => i.issue)).toEqual([NO_THIS_NOTE]);
 	});
 });
 

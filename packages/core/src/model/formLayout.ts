@@ -1,5 +1,6 @@
+import { readViewDef } from "./appViews";
 import { COMMON_KEYS, isFormType, type EntityTypeDef } from "./types";
-import { columnFromId, fieldColumn } from "./views";
+import { columnFromId, fieldColumn, type ViewDef } from "./views";
 
 /**
  * A type's custom form layout: frames (captioned boxes), columns, tab groups, headings, text and field slots, used by
@@ -98,7 +99,29 @@ export interface LayoutTabs {
 	tabs: LayoutTab[];
 }
 
-export type LayoutNode = LayoutField | LayoutColumns | LayoutText | LayoutFrame | LayoutTabs;
+/** How tall a view part gets, in rows (about), before it scrolls. */
+export const VIEW_HEIGHTS = { short: 6, medium: 12, tall: 24 } as const;
+export type ViewHeight = keyof typeof VIEW_HEIGHTS;
+
+/**
+ * A view of records on the form (wherever a frame can go): its own definition, kept in the layout, usually filtered by
+ * the record it's on ("Project is any of: this record"). Not in the create dialog.
+ */
+export interface LayoutView {
+	kind: "view";
+	/** unique in the type's layout: someone's changes to the view, and their own version, are kept by it */
+	id: string;
+	caption?: string;
+	def: ViewDef;
+	/** how tall it gets before it scrolls (default medium) */
+	height?: Exclude<ViewHeight, "medium">;
+	/** false: no toolbar (the view, with New) */
+	toolbar?: false;
+	/** shown only when this holds */
+	when?: LayoutWhen;
+}
+
+export type LayoutNode = LayoutField | LayoutColumns | LayoutText | LayoutFrame | LayoutTabs | LayoutView;
 
 /** Where a list of nodes is, which decides what it can hold. */
 export type LayoutPlace = "root" | "tab" | "frame" | "outer-column" | "inner-column";
@@ -142,6 +165,7 @@ export function allowedIn(place: LayoutPlace, node: LayoutNode): boolean {
 		case "tabs":
 			return place === "root";
 		case "frame":
+		case "view":
 			return place === "root" || place === "tab" || place === "outer-column";
 		case "columns":
 			return place === "root" || place === "tab" || (place === "frame" && node.columns.every((c) => c.every((e) => e.kind === "field")));
@@ -257,8 +281,60 @@ function readNode(raw: unknown, place: LayoutPlace): LayoutNode[] {
 				}));
 			return tabs.length ? [{ kind: "tabs", tabs }] : [];
 		}
+		case "view": {
+			const def = readViewDef(raw.def);
+			if (!def || !text(raw.id).trim() || place === "frame" || place === "inner-column") return [];
+			const view: LayoutView = {
+				kind: "view",
+				id: text(raw.id).trim(),
+				...(text(raw.caption).trim() ? { caption: text(raw.caption).trim() } : {}),
+				def,
+				...(raw.height === "short" || raw.height === "tall" ? { height: raw.height } : {}),
+				...(raw.toolbar === false ? { toolbar: false as const } : {}),
+				...withWhen(raw.when),
+			};
+			return [view];
+		}
 	}
 	return [];
+}
+
+/** Ids of the view parts in some nodes. */
+function viewIds(nodes: LayoutNode[], out = new Set<string>()): Set<string> {
+	for (const n of nodes) {
+		if (n.kind === "view") out.add(n.id);
+		else if (n.kind === "frame") viewIds(n.items, out);
+		else if (n.kind === "columns") n.columns.forEach((c) => viewIds(c, out));
+		else if (n.kind === "tabs") n.tabs.forEach((t) => viewIds(t.items, out));
+	}
+	return out;
+}
+
+const freeViewId = (taken: Set<string>) => {
+	let n = 1;
+	while (taken.has(`view${n}`)) n++;
+	return `view${n}`;
+};
+
+/** A new view part's id, unique in the layout: "view1", "view2"… */
+export const newViewId = (layout: FormLayout | null | undefined): string => freeViewId(viewIds(layout?.items ?? []));
+
+/** Nodes (pasted or copied in) with any view part whose id is taken in `layout` given a new one. */
+export function freshViewIds(nodes: LayoutNode[], layout: FormLayout): LayoutNode[] {
+	const taken = viewIds(layout.items);
+	const fix = (list: LayoutNode[]): LayoutNode[] =>
+		list.map((n) => {
+			if (n.kind === "view") {
+				const id = taken.has(n.id) ? freeViewId(taken) : n.id;
+				taken.add(id);
+				return id === n.id ? n : { ...n, id };
+			}
+			if (n.kind === "frame") return { ...n, items: fix(n.items) };
+			if (n.kind === "columns") return { ...n, columns: n.columns.map(fix) };
+			if (n.kind === "tabs") return { ...n, tabs: n.tabs.map((t) => ({ ...t, items: fix(t.items) })) };
+			return n;
+		});
+	return fix(nodes);
 }
 
 /** A layout from settings or an imported type, tidied: unknown parts dropped, nesting and column counts enforced. */
@@ -415,6 +491,8 @@ export function renameLayoutKey(layout: FormLayout, from: string, to: string | n
 					return n.when ? { ...n, when: fix(n.when) } : n;
 				case "frame":
 					return { ...n, ...(n.when ? { when: fix(n.when) } : {}), items: walk(n.items) };
+				case "view":
+					return n.when ? { ...n, when: fix(n.when) } : n;
 				case "columns":
 					return { ...n, columns: n.columns.map(walk) };
 				case "tabs":
@@ -430,7 +508,7 @@ export function renameLayoutKey(layout: FormLayout, from: string, to: string | n
 export function layoutWhens(layout: FormLayout): LayoutWhen[] {
 	const out: LayoutWhen[] = [];
 	walkLayout(layout, (n) => {
-		if ((n.kind === "field" || n.kind === "frame") && n.when) out.push(n.when);
+		if ((n.kind === "field" || n.kind === "frame" || n.kind === "view") && n.when) out.push(n.when);
 		if (n.kind === "tabs") for (const t of n.tabs) if (t.when) out.push(t.when);
 	});
 	return out;

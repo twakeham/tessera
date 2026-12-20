@@ -96,6 +96,7 @@ export function whenIssues(layout: FormLayout, type: EntityTypeDef, groups: Grou
 	const visit = (nodes: LayoutNode[]) =>
 		nodes.forEach((n) => {
 			if (n.kind === "field") check(n.when, `the ${n.key} slot`);
+			else if (n.kind === "view") check(n.when, n.caption ? `the “${n.caption}” view` : "a view");
 			else if (n.kind === "frame") {
 				check(n.when, n.caption ? `the “${n.caption}” frame` : "a frame");
 				visit(n.items);
