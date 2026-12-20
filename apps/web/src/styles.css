@@ -5372,3 +5372,9 @@ select.ts-input.ts-ld-sample {
 	margin-left: auto;
 	color: var(--text-accent);
 }
+/* A big table draws only the rows in sight: spacers stand in for the rest. */
+.ts-table .ts-spacer td {
+	padding: 0;
+	border: 0;
+	background: none;
+}

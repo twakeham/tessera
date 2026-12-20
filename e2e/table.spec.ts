@@ -212,3 +212,35 @@ test("rows are ticked one at a time, as a range with Shift, by group or all at o
 	expect(errors).toEqual([]);
 });
 
+
+test("a big table draws only the rows in sight; scrolled to the end, its last row is there to edit", async ({ page }) => {
+	test.slow();
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Tasks");
+	const app = new URL(page.url()).pathname.split("/")[2];
+	await page.evaluate(async (app) => {
+		const make = (i: number) =>
+			fetch(`/api/apps/${app}/records`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "task", name: `Zz bulk task ${String(i).padStart(4, "0")}`, fields: {} }) });
+		for (let i = 0; i < 1000; i += 50) await Promise.all(Array.from({ length: 50 }, (_, j) => make(i + j)));
+	}, app);
+	await page.reload();
+	await expect(page.getByRole("link", { name: /^Tasks 1011$/ })).toBeVisible();
+	await expect(rowOf(page, "Accessibility review")).toBeVisible();
+	expect(await page.locator(".ts-table tbody tr[data-id]").count()).toBeLessThan(80);
+
+	// Scrolled to the end: the last rows are drawn (and the first aren't), and edit as any other.
+	await page.locator(".ts-table-wrap").evaluate((w) => (w.scrollTop = w.scrollHeight));
+	await expect(rowOf(page, "Zz bulk task 0999")).toBeVisible();
+	await expect(rowOf(page, "Accessibility review")).toHaveCount(0);
+	expect(await page.locator(".ts-table tbody tr[data-id]").count()).toBeLessThan(80);
+	await editInGrid(page);
+	await cellOf(page, "Zz bulk task 0999", "estimate").click();
+	await page.getByRole("textbox", { name: "Estimate (h)" }).fill("5");
+	await page.getByRole("textbox", { name: "Estimate (h)" }).press("Enter");
+	await expect(cellOf(page, "Zz bulk task 0999", "estimate")).toHaveText("5");
+
+	// Ticking everything ticks every row, drawn or not.
+	await page.getByRole("checkbox", { name: "Select all rows" }).check();
+	await expect(page.locator(".ts-selection-bar")).toContainText("1011 selected");
+	expect(errors).toEqual([]);
+});

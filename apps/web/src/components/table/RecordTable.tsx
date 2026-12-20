@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { cellFilter } from "@tessera/core/viewFilters";
 import { columnWidths, defaultColumnWidth, fillsWindow, freezeUpTo, hideColumn, moveColumn, toggleIn } from "@tessera/core/viewColumns";
 import { summarize, summaryOptions } from "@tessera/core/summary";
@@ -21,6 +22,12 @@ const COLUMN_DRAG = "application/x-tessera-table-column";
 const ACTIONS_W = 36;
 /** The checkbox column's width. */
 const SELECT_W = 32;
+/** Past this many rows (and group headings), a table draws only those in sight (and a margin around them). */
+const VIRTUAL_FROM = 300;
+/** A row's height before it's measured (px). */
+const ROW_ESTIMATE = 37;
+/** What lets a drawn row be measured, when only some are drawn. */
+type RowMeasure = { "data-index": number; ref: (el: Element | null) => void };
 /** Sets a checkbox's "some, not all" state (only settable from script). */
 const mixed = (on: boolean) => (el: HTMLInputElement | null) => {
 	if (el) el.indeterminate = on;
@@ -72,6 +79,10 @@ function ResizeHandle({ label, onResize, onDone, onFit }: { label: string; onRes
 		/>
 	);
 }
+
+/** What reads as a row in a table's body: a group's heading, a record, or the heading of those outside the filter. */
+type Entry = { kind: "head"; g: ResultGroup } | { kind: "row"; r: ResultRow; outside?: boolean } | { kind: "outside" };
+const keyOf = (e: Entry) => (e.kind === "row" ? e.r.row.path : e.kind === "head" ? `g:${e.g.key}` : "outside");
 
 /**
  * A view's records as a table: its columns, sorting and grouping, edited in place. `result` is the view run (filtered
@@ -331,6 +342,30 @@ export function RecordTable({
 		);
 	};
 
+	// Every line of the body in order: group headings and rows, then those outside the filter under their heading.
+	const entries = useMemo((): Entry[] => (outside.length ? [...items, { kind: "outside" }, ...outside.map((r) => ({ kind: "row" as const, r, outside: true }))] : items), [items, outside]);
+	// A big table draws only what's in sight, measuring rows as they're drawn; the body starts under the header.
+	const big = entries.length > VIRTUAL_FROM;
+	const bodyRef = useRef<HTMLTableSectionElement>(null);
+	const [scrollMargin, setScrollMargin] = useState(0);
+	useLayoutEffect(() => {
+		const m = bodyRef.current?.offsetTop ?? 0;
+		if (m !== scrollMargin) setScrollMargin(m);
+	});
+	const editIndex = useMemo(() => (editing ? entries.findIndex((e) => e.kind === "row" && e.r.row.path === editing.row) : -1), [entries, editing]);
+	const virtual = useVirtualizer({
+		count: big ? entries.length : 0,
+		getScrollElement: () => wrapRef.current,
+		estimateSize: () => ROW_ESTIMATE,
+		overscan: 10,
+		scrollMargin,
+		getItemKey: (i) => keyOf(entries[i]),
+		rangeExtractor: (range) => {
+			const out = defaultRangeExtractor(range);
+			return editIndex >= 0 && !out.includes(editIndex) ? [...out, editIndex].sort((a, b) => a - b) : out;
+		},
+	});
+
 	// Ticking rows: the rows in the order shown, to tick a range from the last one clicked (Shift).
 	const shownOrder = useMemo(() => [...items.flatMap((it) => (it.kind === "row" ? [it.r.row.path] : [])), ...outside.map((r) => r.row.path)], [items, outside]);
 	const allShown = useMemo(() => [...result.rows, ...outside].map((r) => r.row.path), [result, outside]);
@@ -367,11 +402,11 @@ export function RecordTable({
 	// Under groups, a row's first column steps in one level past its deepest heading, as the headings do.
 	const rowIndent: CSSProperties | undefined = result.groups && def.group.length ? { paddingLeft: `calc(var(--size-4-2) + ${def.group.length * 16}px)` } : undefined;
 
-	const renderRow = (r: ResultRow, isOutside = false) => {
+	const renderRow = (r: ResultRow, isOutside = false, measure?: RowMeasure) => {
 		const { row, cells } = r;
 		const on = selected.has(row.path);
 		return (
-			<tr key={row.path} data-id={row.path} className={[isOutside ? "is-outside" : "", on ? "is-selected" : ""].filter(Boolean).join(" ") || undefined}>
+			<tr key={row.path} data-id={row.path} className={[isOutside ? "is-outside" : "", on ? "is-selected" : ""].filter(Boolean).join(" ") || undefined} {...measure}>
 				<td className="ts-select-cell">
 					<input
 						type="checkbox"
@@ -474,6 +509,87 @@ export function RecordTable({
 
 	const width = result.columns.length + 2;
 	const head = ticked(allShown);
+
+	const renderHead = (g: ResultGroup, measure?: RowMeasure) => {
+		const open = !collapsed.has(g.key);
+		const heading = (
+			<button type="button" className="ts-group-toggle" aria-expanded={open} onClick={() => toggleGroup(g.key)}>
+				<Icon name={open ? "chevron-down" : "chevron-right"} size={13} />
+				{def.groupFieldNames !== false && <span className="ts-faint">{result.known.get(g.by)?.label ?? g.by}: </span>}
+				<span>{g.label || "(none)"}</span>
+				<span className="ts-group-count">{g.rows.length}</span>
+			</button>
+		);
+		const indent = { paddingLeft: `calc(var(--size-4-2) + ${g.level * 16}px)` };
+		return (
+			<tr key={`g:${g.key}`} className="ts-group-row" data-level={g.level} {...measure}>
+				{groupBox(g)}
+				{headSummaries ? (
+					<>
+						<th scope="rowgroup" className={frozenAt(0).className} style={{ ...frozenAt(0).style, ...indent }}>
+							{heading}
+						</th>
+						{result.columns.slice(1).map((col, ci) => {
+							const fz = frozenAt(ci + 1);
+							return (
+								<td key={col.id} data-col={col.id} className={`ts-group-sum ${fz.className}${col.kind === "number" ? " is-number" : ""}`} style={fz.style}>
+									{summaryOf(g.rows, col)}
+								</td>
+							);
+						})}
+						<td />
+					</>
+				) : (
+					<th scope="rowgroup" colSpan={width - 1} style={indent}>
+						{/* The heading spans the row: its title sticks where it starts (with Name frozen), as a frozen cell would. */}
+						{frozen > 0 ? (
+							<span className="ts-group-stick" style={{ left: `calc(${SELECT_W}px + var(--size-4-2) + ${g.level * 16}px)` }}>
+								{heading}
+							</span>
+						) : (
+							heading
+						)}
+					</th>
+				)}
+			</tr>
+		);
+	};
+	const renderEntry = (e: Entry, measure?: RowMeasure) =>
+		e.kind === "row" ? (
+			renderRow(e.r, e.outside, measure)
+		) : e.kind === "head" ? (
+			renderHead(e.g, measure)
+		) : (
+			<tr key="outside" className="ts-group-row is-outside" {...measure}>
+				<td className="ts-select-cell" />
+				<th scope="rowgroup" colSpan={width - 1}>
+					<Icon name="filter-x" size={13} /> Outside this view's filter
+					<span className="ts-group-count">shown until you leave the page</span>
+				</th>
+			</tr>
+		);
+	/** Room for the rows not drawn (index: where it is, for its key). */
+	const spacer = (m: RowMeasure, height: number) => (
+		<tr key={`gap:${m["data-index"]}`} className="ts-spacer" aria-hidden>
+			<td colSpan={width} style={{ height }} />
+		</tr>
+	);
+
+	// What's drawn: every row, or in a big table those in sight (and the one being edited, so its editor stays),
+	// with spacers standing in for the rest. A negative index is a spacer that tall.
+	const vitems = big ? virtual.getVirtualItems() : null;
+	const drawn: { index: number; measure: RowMeasure }[] = [];
+	if (!vitems) entries.forEach((_, index) => drawn.push({ index, measure: { "data-index": index, ref: () => {} } }));
+	else {
+		let end = scrollMargin;
+		for (const v of vitems) {
+			if (v.start > end) drawn.push({ index: -(v.start - end), measure: { "data-index": v.index, ref: () => {} } });
+			drawn.push({ index: v.index, measure: { "data-index": v.index, ref: virtual.measureElement } });
+			end = v.end;
+		}
+		const rest = virtual.getTotalSize() + scrollMargin - end;
+		if (rest > 0) drawn.push({ index: -rest, measure: { "data-index": entries.length, ref: () => {} } });
+	}
 	return (
 		<div className="ts-table-wrap" ref={wrapRef}>
 			<table className={`ts-table${def.density ? ` is-${def.density}` : ""}`} style={{ width: tableWidth }}>
@@ -574,65 +690,8 @@ export function RecordTable({
 						<th className="ts-th-actions" aria-label="Actions" />
 					</tr>
 				</thead>
-				<tbody>
-					{items.map((it) => {
-						if (it.kind === "row") return renderRow(it.r);
-						const g = it.g;
-						const open = !collapsed.has(g.key);
-						const heading = (
-							<button type="button" className="ts-group-toggle" aria-expanded={open} onClick={() => toggleGroup(g.key)}>
-								<Icon name={open ? "chevron-down" : "chevron-right"} size={13} />
-								{def.groupFieldNames !== false && <span className="ts-faint">{result.known.get(g.by)?.label ?? g.by}: </span>}
-								<span>{g.label || "(none)"}</span>
-								<span className="ts-group-count">{g.rows.length}</span>
-							</button>
-						);
-						const indent = { paddingLeft: `calc(var(--size-4-2) + ${g.level * 16}px)` };
-						return (
-							<tr key={`g:${g.key}`} className="ts-group-row" data-level={g.level}>
-								{groupBox(g)}
-								{headSummaries ? (
-									<>
-										<th scope="rowgroup" className={frozenAt(0).className} style={{ ...frozenAt(0).style, ...indent }}>
-											{heading}
-										</th>
-										{result.columns.slice(1).map((col, ci) => {
-											const fz = frozenAt(ci + 1);
-											return (
-												<td key={col.id} data-col={col.id} className={`ts-group-sum ${fz.className}${col.kind === "number" ? " is-number" : ""}`} style={fz.style}>
-													{summaryOf(g.rows, col)}
-												</td>
-											);
-										})}
-										<td />
-									</>
-								) : (
-									<th scope="rowgroup" colSpan={width - 1} style={indent}>
-										{/* The heading spans the row: its title sticks where it starts (with Name frozen), as a frozen cell would. */}
-										{frozen > 0 ? (
-											<span className="ts-group-stick" style={{ left: `calc(${SELECT_W}px + var(--size-4-2) + ${g.level * 16}px)` }}>
-												{heading}
-											</span>
-										) : (
-											heading
-										)}
-									</th>
-								)}
-							</tr>
-						);
-					})}
-					{outside.length > 0 && (
-						<>
-							<tr className="ts-group-row is-outside">
-								<td className="ts-select-cell" />
-								<th scope="rowgroup" colSpan={width - 1}>
-									<Icon name="filter-x" size={13} /> Outside this view's filter
-									<span className="ts-group-count">shown until you leave the page</span>
-								</th>
-							</tr>
-							{outside.map((r) => renderRow(r, true))}
-						</>
-					)}
+				<tbody ref={bodyRef}>
+					{drawn.map(({ index, measure }) => (index < 0 ? spacer(measure, -index) : renderEntry(entries[index], big ? measure : undefined)))}
 				</tbody>
 				<tfoot>
 					{result.rows.length > 0 && (
