@@ -14,9 +14,10 @@ import dayjs from "dayjs";
 import advancedFormat from "dayjs/plugin/advancedFormat";
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import utc from "dayjs/plugin/utc";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { api, recordsQuery, type AppDetail, type RecordOut } from "./api";
 import { DRAFT_HEADER, draftSaved, useEditing, useWorkingApp } from "./draft";
+import { beforeOf, changesOf, entriesOf, forget, historyOf, inTurn, labelOf, labelsText, remember, revert, valueOf, type ChangeStep, type Step } from "./recordHistory";
 import { useToast } from "../components/Toasts";
 
 dayjs.extend(utc);
@@ -140,13 +141,14 @@ const applyChanges = (r: RecordOut, c: RecordChanges): RecordOut => ({
 
 /**
  * Changing, adding and deleting an app's records. Changes show at once and are put back if the server turns them
- * down (with its message); deleting offers Undo.
+ * down (with its message); deleting offers Undo. Outside Edit app, each is a step `undo` and `redo` go through.
  */
 export function useRecordActions(appId: string) {
 	const queryClient = useQueryClient();
 	const toast = useToast();
 	const { app } = useWorkingApp(appId);
-	const headers = useEditing(appId) ? { [DRAFT_HEADER]: "1" } : undefined;
+	const editing = useEditing(appId);
+	const headers = editing ? { [DRAFT_HEADER]: "1" } : undefined;
 	const key = recordsQuery(appId).queryKey;
 	const mutationKey = ["records", appId, "write"];
 	const settle = () => {
@@ -166,12 +168,19 @@ export function useRecordActions(appId: string) {
 
 	const update = useMutation({
 		mutationKey,
-		mutationFn: async ({ id, changes }: { id: string; changes: RecordChanges }) => {
+		mutationFn: async ({ id, changes }: { id: string; changes: RecordChanges; step?: ChangeStep }) => {
 			if (headers) await draftSaved(appId);
 			return api<RecordOut>(`/api/records/${id}`, { method: "PATCH", json: changes, headers });
 		},
 		onMutate: ({ id, changes }) => snapshot((list) => list.map((r) => (r.id === id ? applyChanges(r, changes) : r))),
-		onError: rollBack,
+		// What the server kept (it may tidy a value) is what undoing looks for.
+		onSuccess: (rec, { step }) => {
+			if (step) step.after = changesOf(entriesOf(step.after).map(([k]) => [k, valueOf(rec, k)]));
+		},
+		onError: (e, v, c) => {
+			if (v.step) forget(appId, v.step);
+			rollBack(e, v, c);
+		},
 		onSettled: settle,
 	});
 
@@ -194,7 +203,10 @@ export function useRecordActions(appId: string) {
 			const status = values?.status !== undefined ? values.status : blank?.status;
 			return api<RecordOut>(`/api/apps/${appId}/records`, { method: "POST", headers, json: { type: typeKey, name, ...(status !== undefined ? { status } : {}), ...(values?.tags?.length ? { tags: values.tags } : {}), fields } });
 		},
-		onSuccess: (rec) => queryClient.setQueryData(key, (list) => (list ? [...list, rec] : [rec])),
+		onSuccess: (rec) => {
+			queryClient.setQueryData(key, (list) => (list ? [...list, rec] : [rec]));
+			if (!editing) remember(appId, { kind: "create", id: rec.id, name: rec.name });
+		},
 		onError: (e) => toast.show({ message: e.message, tone: "error" }),
 		onSettled: settle,
 	});
@@ -207,18 +219,108 @@ export function useRecordActions(appId: string) {
 		onSettled: settle,
 	});
 
+	/** `step`: the delete's own step, for its toast's Undo; `quiet`: no toast (undoing or redoing). */
 	const remove = useMutation({
 		mutationKey,
-		mutationFn: (rec: Pick<RecordOut, "id" | "name">) => api<void>(`/api/records/${rec.id}`, { method: "DELETE" }),
-		onMutate: (rec) => snapshot((list) => list.filter((r) => r.id !== rec.id)),
-		onSuccess: (_v, rec) => toast.show({ message: `Deleted “${rec.name}”.`, action: { label: "Undo", run: () => restore.mutate(rec.id) } }),
-		onError: rollBack,
+		mutationFn: ({ rec }: { rec: Pick<RecordOut, "id" | "name">; step?: Step; quiet?: boolean }) => api<void>(`/api/records/${rec.id}`, { method: "DELETE" }),
+		onMutate: ({ rec }) => snapshot((list) => list.filter((r) => r.id !== rec.id)),
+		onSuccess: (_v, { rec, step, quiet }) => {
+			if (!quiet) toast.show({ message: `Deleted “${rec.name}”.`, action: { label: "Undo", run: () => (step ? go("undo", step) : restore.mutate(rec.id)) } });
+		},
+		onError: (e, v, c) => {
+			if (v.step) forget(appId, v.step);
+			rollBack(e, v, c);
+		},
 		onSettled: settle,
 	});
 
-	return {
-		update: (id: string, changes: RecordChanges) => update.mutate({ id, changes }),
-		create: (typeKey: string, name: string, values?: NewValues) => create.mutateAsync({ typeKey, name, values }),
-		remove: (rec: Pick<RecordOut, "id" | "name">) => remove.mutate(rec),
+	/**
+	 * Undo the last step (or redo the last undone one), or `which` (a toast's). A value changed since isn't put back;
+	 * the toast says so, and offers the opposite.
+	 */
+	const go = (dir: "undo" | "redo", which?: Step) => {
+		if (editing) return;
+		const h = historyOf(appId);
+		const from = dir === "undo" ? h.past : h.future;
+		const s = which ?? from[from.length - 1];
+		const at = s ? from.lastIndexOf(s) : -1;
+		if (!s || at < 0) {
+			if (!which) toast.show({ message: dir === "undo" ? "Nothing to undo." : "Nothing to redo." });
+			return;
+		}
+		from.splice(at, 1);
+		(dir === "undo" ? h.future : h.past).push(s);
+		inTurn(appId, async () => {
+			// What the server has now (someone may have changed it), unless a change of ours is still on its way.
+			if (!queryClient.isMutating({ mutationKey })) await queryClient.fetchQuery({ ...recordsQuery(appId), staleTime: 0 }).catch(() => {});
+			const rec = (queryClient.getQueryData(key) ?? []).find((r) => r.id === s.id);
+			const name = `“${rec?.name ?? s.name}”`;
+			const done = dir === "undo" ? "Undid" : "Redid";
+			const again = { label: dir === "undo" ? "Redo" : "Undo", run: () => go(dir === "undo" ? "redo" : "undo", s) };
+			const failed = (why: string) => toast.show({ message: `Couldn't ${dir}: ${why}`, tone: "error" });
+			if (s.kind === "change") {
+				if (!rec) return failed(`${name} has been deleted.`);
+				const [f, t] = dir === "undo" ? [s.after, s.before] : [s.before, s.after];
+				const { changes, kept, changed } = revert(rec, f, t);
+				const labels = (keys: string[]) => labelsText(keys.map((k) => labelOf(app?.definition, rec, k)));
+				const since = changed.length ? `${labels(changed)} of ${name} ${changed.length === 1 ? "was" : "were"} changed since` : "";
+				if (!changes) return failed(`${since}.`);
+				toast.show({ message: `${done}: ${labels(kept)} of ${name}.${since ? ` (${since}.)` : ""}`, action: again });
+				return void (await update.mutateAsync({ id: s.id, changes }).catch(() => {}));
+			}
+			const adding = s.kind === "create";
+			// Undoing an add, or redoing a delete, deletes; the others bring the record back.
+			if (adding === (dir === "undo")) {
+				if (!rec) return failed(`${name} has already been deleted.`);
+				toast.show({ message: `${done}: ${adding ? "adding" : "deleting"} ${name}.`, action: again });
+				await remove.mutateAsync({ rec, quiet: true }).catch(() => {});
+			} else {
+				toast.show({ message: `${done}: ${adding ? "adding" : "deleting"} ${name}.`, action: again });
+				await restore.mutateAsync(s.id).catch(() => {});
+			}
+		});
 	};
+
+	return {
+		update: (id: string, changes: RecordChanges) => {
+			const rec = queryClient.getQueryData(key)?.find((r) => r.id === id);
+			const before = rec ? beforeOf(rec, changes) : null;
+			const step: ChangeStep | undefined = rec && before && !editing && revert(rec, changes, before).changed.length ? { kind: "change", id, name: rec.name, before, after: changes } : undefined;
+			if (step) remember(appId, step);
+			update.mutate({ id, changes, step });
+		},
+		create: (typeKey: string, name: string, values?: NewValues) => create.mutateAsync({ typeKey, name, values }),
+		remove: (rec: Pick<RecordOut, "id" | "name">) => {
+			const step: Step | undefined = editing ? undefined : { kind: "delete", id: rec.id, name: rec.name };
+			if (step) remember(appId, step);
+			remove.mutate({ rec, step });
+		},
+		undo: () => go("undo"),
+		redo: () => go("redo"),
+	};
+}
+
+/** Whether a key goes to a box you type in (which has its own undo); ticks and buttons don't count. */
+const typingIn = (el: EventTarget | null) =>
+	el instanceof HTMLElement && (!!el.closest("textarea, select, [contenteditable]") || (el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "reset", "range", "color"].includes(el.type)));
+
+/** Ctrl+Z undoes your last change to the app's records, Ctrl+Shift+Z or Ctrl+Y redoes; not in Edit app (the draft's). */
+export function useRecordUndoKeys(appId: string) {
+	const actions = useRecordActions(appId);
+	const editing = useEditing(appId);
+	const latest = useRef(actions);
+	latest.current = actions;
+	useEffect(() => {
+		if (editing) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented || typingIn(e.target)) return;
+			const k = e.key.toLowerCase();
+			if (k === "z" && !e.shiftKey) latest.current.undo();
+			else if ((k === "z" && e.shiftKey) || k === "y") latest.current.redo();
+			else return;
+			e.preventDefault();
+		};
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, [editing]);
 }

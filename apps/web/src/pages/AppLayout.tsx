@@ -8,6 +8,7 @@ import { Icon } from "../components/Icon";
 import { TopBar } from "../components/TopBar";
 import { recordsQuery, typesByGroup } from "../lib/api";
 import { useDraft, useEditing, useWorkingApp } from "../lib/draft";
+import { useRecordUndoKeys } from "../lib/records";
 import { listedViews, tabsOf, useMyViews, type ShownView } from "../lib/views";
 
 const route = getRouteApi("/authed/a/$app");
@@ -28,6 +29,7 @@ export function AppLayout() {
 	const navigate = useNavigate();
 	const records = useQuery(recordsQuery(appId));
 	const my = useMyViews(appId);
+	useRecordUndoKeys(appId);
 	const collapsedKey = `tessera:nav-collapsed:${appId}`;
 	const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem(collapsedKey) ?? "[]") as string[]));
 	const toggle = (key: string) =>

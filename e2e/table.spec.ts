@@ -101,6 +101,61 @@ test("columns sort, search narrows, and records are added and deleted with undo"
 	expect(errors).toEqual([]);
 });
 
+test("Ctrl+Z undoes changes to records and Ctrl+Shift+Z redoes them, leaving values changed since alone", async ({ page, context }) => {
+	const errors = watchErrors(page);
+	await freshApp(page, "Project delivery", "Tasks");
+	const task = "Write the launch FAQ";
+	const status = cellOf(page, task, "status");
+	const estimate = cellOf(page, task, "estimate");
+	const toast = (text: string) => page.locator(".ts-toast", { hasText: text });
+	await editInGrid(page);
+	await status.click();
+	await page.getByRole("combobox", { name: "Status" }).selectOption("done");
+	await expect(status).toHaveText("done");
+	await estimate.click();
+	await page.getByRole("textbox", { name: "Estimate (h)" }).fill("7.5");
+	await page.getByRole("textbox", { name: "Estimate (h)" }).press("Enter");
+	await expect(estimate).toHaveText("7.5");
+
+	// Back a step at a time, saying what it did; then forward again.
+	await page.keyboard.press("Control+z");
+	await expect(estimate).toHaveText("3");
+	await expect(toast(`Undid: Estimate (h) of “${task}”.`)).toBeVisible();
+	await page.keyboard.press("Control+z");
+	await expect(status).toHaveText("todo");
+	await page.keyboard.press("Control+Shift+z");
+	await expect(status).toHaveText("done");
+	// A toast's button does the opposite.
+	await toast(`Redid: Status of “${task}”.`).getByRole("button", { name: "Undo" }).click();
+	await expect(status).toHaveText("todo");
+	await page.keyboard.press("Control+y");
+	await expect(status).toHaveText("done");
+
+	// Deleting is a step: undone, the record's back; redone, gone again.
+	await rowOf(page, task).getByRole("button", { name: `Actions for ${task}` }).click();
+	await page.getByRole("menuitem", { name: "Delete" }).click();
+	await expect(rowOf(page, task)).toHaveCount(0);
+	await page.keyboard.press("Control+z");
+	await expect(status).toHaveText("done");
+	await expect(toast(`Undid: deleting “${task}”.`)).toBeVisible();
+
+	// Someone else changes the status; undoing ours leaves theirs.
+	const other = await context.newPage();
+	await other.goto(page.url());
+	await editInGrid(other);
+	await cellOf(other, task, "status").click();
+	await other.getByRole("combobox", { name: "Status" }).selectOption("in-progress");
+	await expect(cellOf(other, task, "status")).toHaveText("in-progress");
+	await other.close();
+	await page.keyboard.press("Control+z");
+	await expect(toast(`Couldn't undo: Status of “${task}” was changed since.`)).toBeVisible();
+	await expect(status).toHaveText("in-progress");
+	// The step's used up; the delete cleared what could be redone, so that's all.
+	await page.keyboard.press("Control+z");
+	await expect(toast("Nothing to undo.")).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
 test("rows are ticked one at a time, as a range with Shift, by group or all at once", async ({ page }) => {
 	const errors = watchErrors(page);
 	await freshApp(page, "Project delivery", "Tasks");
