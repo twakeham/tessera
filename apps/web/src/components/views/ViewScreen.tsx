@@ -264,7 +264,7 @@ export function ViewScreen({ appId, typeKey, viewId }: { appId: string; typeKey?
 		));
 
 	return (
-		<div className="ts-type">
+		<div className={`ts-type${layout === "table" ? " is-table" : ""}`}>
 			<header className="ts-type-head">
 				{type ? (
 					<>

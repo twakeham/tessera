@@ -5,7 +5,7 @@ import { asArray, parseLabelledEntry, parseLink } from "@tessera/core/links";
 import { addLink, removeLink } from "@tessera/core/relations";
 import { isListValued, statusesFor, typeMatchesTarget, type FieldDef } from "@tessera/core/types";
 import type { ViewRow } from "@tessera/core/views";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { AppData } from "../../lib/records";
 import { Icon } from "../Icon";
 import { useDismiss } from "../useDismiss";
@@ -207,11 +207,42 @@ function Dropdown({ label, value, options, onCommit, onCancel }: { label: string
 	);
 }
 
+/**
+ * Places a popover under its cell (above when there's no room below), fixed to the window, so a table that scrolls
+ * in its own box doesn't cut it off. It follows the cell as things scroll.
+ */
+function useAnchored(ref: RefObject<HTMLElement | null>) {
+	useLayoutEffect(() => {
+		const el = ref.current;
+		const cell = el?.parentElement;
+		if (!el || !cell) return;
+		const place = () => {
+			const a = cell.getBoundingClientRect();
+			const h = el.offsetHeight;
+			const below = a.bottom + 2 + h <= window.innerHeight - 8 || a.top - 2 - h < 8;
+			el.style.position = "fixed";
+			el.style.top = `${below ? a.bottom + 2 : a.top - 2 - h}px`;
+			el.style.left = `${Math.max(8, Math.min(a.left, window.innerWidth - el.offsetWidth - 8))}px`;
+		};
+		place();
+		const ro = new ResizeObserver(place);
+		ro.observe(el);
+		window.addEventListener("scroll", place, true);
+		window.addEventListener("resize", place);
+		return () => {
+			ro.disconnect();
+			window.removeEventListener("scroll", place, true);
+			window.removeEventListener("resize", place);
+		};
+	}, [ref]);
+}
+
 /** Several of a list: ticking writes straight away; it stays open until you click away or press Escape. */
 function Checklist({ label, field, value, onChange, onClose }: { label: string; field: FieldDef; value: string[]; onChange: (v: string[]) => void; onClose: () => void }) {
 	const ref = useRef<HTMLDivElement>(null);
 	const [chosen, setChosen] = useState(value);
 	useDismiss(ref, onClose);
+	useAnchored(ref);
 	const toggle = (o: string) => {
 		const next = chosen.includes(o) ? chosen.filter((x) => x !== o) : (field.options ?? []).filter((x) => x === o || chosen.includes(x));
 		setChosen(next);
@@ -248,6 +279,7 @@ function RelationPicker({ label, field, row, data, value, onChange, onClose }: {
 	const [current, setCurrent] = useState(value);
 	const [query, setQuery] = useState("");
 	useDismiss(ref, onClose);
+	useAnchored(ref);
 	const list = isListValued(field);
 	const labelled = !!field.labelled;
 	const linked = linkedIds(current, labelled);

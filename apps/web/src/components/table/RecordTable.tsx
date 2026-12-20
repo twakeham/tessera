@@ -226,19 +226,8 @@ export function RecordTable({
 		for (let i = 1; i < frozen; i++) next.push(next[i - 1] + (cells[i]?.getBoundingClientRect().width ?? 0));
 		setLefts((old) => (old.length === next.length && old.every((x, i) => x === next[i]) ? old : next));
 	});
-	// Sticking where they start (past the page's margin), not at the scrolling area's edge, so they don't move.
 	const frozenAt = (i: number): { className: string; style?: CSSProperties } =>
-		i < frozen ? { className: `is-frozen${i === frozen - 1 ? " is-frozen-last" : ""}`, style: { left: `calc(var(--ts-stick) + ${lefts[i] ?? 0}px)` } } : { className: "" };
-	// Scrolled sideways: the strip left of the stuck columns is covered, so cells don't show through it.
-	const [scrolledX, setScrolledX] = useState(false);
-	useEffect(() => {
-		const scroller = wrapRef.current?.closest(".ts-app-main");
-		if (!scroller) return;
-		const onScroll = () => setScrolledX(scroller.scrollLeft > 0);
-		onScroll();
-		scroller.addEventListener("scroll", onScroll, { passive: true });
-		return () => scroller.removeEventListener("scroll", onScroll);
-	}, []);
+		i < frozen ? { className: `is-frozen${i === frozen - 1 ? " is-frozen-last" : ""}`, style: { left: lefts[i] ?? 0 } } : { className: "" };
 	const wrapLines = def.wrapLines ?? WRAP_LINES_DEFAULT;
 
 	const [formatting, setFormatting] = useState<ResolvedColumn | null>(null);
@@ -472,7 +461,7 @@ export function RecordTable({
 	const width = result.columns.length + 2;
 	const head = ticked(allShown);
 	return (
-		<div className={`ts-table-wrap${scrolledX ? " is-scrolled-x" : ""}`} ref={wrapRef}>
+		<div className="ts-table-wrap" ref={wrapRef}>
 			<table className={`ts-table${def.density ? ` is-${def.density}` : ""}`} style={{ width: tableWidth }}>
 				<colgroup>
 					<col style={{ width: SELECT_W }} />
@@ -710,7 +699,7 @@ function NewRow({ type, columns, onCreate, onDone }: { type: EntityTypeDef; colu
 	return (
 		<tr className="ts-new-row">
 			<td className="ts-select-cell" />
-			<td className="is-name is-editing">
+			<td className="is-name is-editing is-frozen" style={{ left: SELECT_W }}>
 				<input
 					className="ts-cell-input"
 					aria-label={`New ${type.name.toLowerCase()}'s name`}

@@ -604,10 +604,40 @@ textarea {
 	border-radius: var(--radius-m);
 }
 
+/*
+ * A table scrolls inside its own box, as wide and tall as the window leaves it (with the page's margin below), so
+ * its border, header, checkboxes, frozen columns and footer stay put while its cells scroll.
+ */
+.ts-type.is-table {
+	height: 100%;
+}
+
+.ts-type.is-table .ts-table-wrap {
+	position: sticky;
+	left: var(--size-4-6);
+	flex: 0 1 auto;
+	min-height: 0;
+	max-width: calc(100vw - 232px - 2 * var(--size-4-6));
+	margin-bottom: calc(var(--size-4-6) - var(--size-4-4));
+	overflow: auto;
+}
+
+/* Its footer (the summaries, "Add ? by name") stays at the box's foot, as its header stays at the top. */
+.ts-type.is-table .ts-table tfoot {
+	position: sticky;
+	bottom: 0;
+	z-index: 2;
+}
+
+@media (max-width: 720px) {
+	.ts-type.is-table .ts-table-wrap {
+		max-width: calc(100vw - 2 * var(--size-4-6));
+	}
+}
+
+
 /* Every column has a width (set on its <col>); the table is as wide as its columns. */
 .ts-table {
-	/* Where the checkbox and frozen columns stick: where they start, past the page's margin and the table's border. */
-	--ts-stick: calc(var(--size-4-6) + 1px);
 	table-layout: fixed;
 	border-collapse: separate;
 	border-spacing: 0;
@@ -5049,7 +5079,7 @@ select.ts-input.ts-ld-sample {
 .ts-table th.ts-select-cell,
 .ts-table td.ts-select-cell {
 	position: sticky;
-	left: var(--ts-stick);
+	left: 0;
 	z-index: 1;
 	width: 32px;
 	padding: 0;
@@ -5061,12 +5091,6 @@ select.ts-input.ts-ld-sample {
 	z-index: 3;
 }
 
-/* Scrolled sideways: the checkbox column draws the table's left edge, and covers the margin left of it. */
-.ts-table-wrap.is-scrolled-x .ts-select-cell {
-	box-shadow:
-		-1px 0 0 var(--background-modifier-border),
-		calc(-1 * var(--ts-stick)) 0 0 var(--background-primary);
-}
 
 /* Group rows get padding (on hover too); not their checkbox cell, which would shift. */
 .ts-table tbody tr.ts-group-row td.ts-select-cell,
@@ -5094,3 +5118,9 @@ select.ts-input.ts-ld-sample {
 	color: var(--text-normal);
 }
 
+/* The table's "Add ? by name" stays at the left while the table scrolls sideways. */
+.ts-table .ts-quick-add-btn {
+	position: sticky;
+	left: 0;
+	width: max-content;
+}

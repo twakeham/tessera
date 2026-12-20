@@ -243,6 +243,7 @@ test("columns are shown, hidden, moved, resized, frozen, wrapped and formatted, 
 	const start = await widthsOf();
 	expect(start.assignee).toBe(200);
 	const edge = page.getByRole("separator", { name: "Resize Assignee" });
+	await edge.scrollIntoViewIfNeeded();
 	const box = (await edge.boundingBox())!;
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 	await page.mouse.down();
