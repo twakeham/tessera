@@ -4173,10 +4173,11 @@ select.ts-input.ts-ld-sample {
 	white-space: nowrap;
 }
 
-/* As tall as a row (its padding follows the row height setting), with lines above and below. */
-.ts-table .ts-summary-row td {
-	padding-right: var(--size-4-3);
-	padding-left: var(--size-4-3);
+/* As tall as the header row (whatever the row height setting), with lines above and below. */
+.ts-table .ts-summary-row td,
+.ts-table.is-compact .ts-summary-row td,
+.ts-table.is-comfortable .ts-summary-row td {
+	padding: 0 var(--size-4-3);
 	border-top: 1px solid var(--background-modifier-border);
 	border-bottom: 1px solid var(--background-modifier-border);
 	background: var(--background-secondary);
@@ -4186,8 +4187,8 @@ select.ts-input.ts-ld-sample {
 .ts-summary-btn {
 	display: inline-flex;
 	align-items: center;
-	/* A chip's height, less the row's second border line: the row ends up as tall as one with chips. */
-	min-height: 21.4px;
+	/* The header's 34px, less this row's second border line. */
+	min-height: 33px;
 	padding: 0;
 	border: 0;
 	background: none;
