@@ -5181,7 +5181,7 @@ select.ts-input.ts-ld-sample {
 }
 
 /* The Format panel's rules (a wider panel than the others), and the rule dialog */
-.ts-columns-panel#ts-format-panel {
+.ts-columns-panel.is-wide {
 	width: min(480px, calc(100vw - 232px - 2 * var(--size-4-6)));
 }
 
@@ -5363,7 +5363,7 @@ select.ts-input.ts-ld-sample {
 /* Without the sidebar (phones), toolbar panels can use the window's width. */
 @media (max-width: 720px) {
 	.ts-columns-panel,
-	.ts-columns-panel#ts-format-panel {
+	.ts-columns-panel.is-wide {
 		width: min(360px, calc(100vw - 2 * var(--size-4-6)));
 	}
 }
