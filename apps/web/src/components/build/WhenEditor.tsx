@@ -8,9 +8,9 @@ import { todayDays, whenColumns } from "@tessera/core/formConditions";
 import { whenParts, type LayoutCondition, type LayoutWhen } from "@tessera/core/formLayout";
 import { asArray } from "@tessera/core/links";
 import { typeMatchesTarget, type EntityTypeDef, type GroupDef } from "@tessera/core/types";
-import { conditionIssue, dateValue, NEEDS_VALUE, OPERATORS, THIS_NOTE, type Condition, type ResolvedColumn } from "@tessera/core/views";
+import { conditionIssue, dateValue, NEEDS_VALUE, NO_THIS_NOTE, OPERATORS, THIS_NOTE, thisValue, thisValueColumn, type Condition, type ResolvedColumn, type ValueKind } from "@tessera/core/views";
 import { isoDateAdapter, type DateAdapter } from "@tessera/core/dates";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { AppData } from "../../lib/records";
 import { Icon } from "../Icon";
 import { useDismiss } from "../useDismiss";
@@ -88,7 +88,8 @@ export function WhenEditor({
 /**
  * One condition: a field (grouped under headings when `columns` have them), a test that suits it, and a value.
  * `label` names it for screen readers ("Condition 2"); `typeKeys`: the types whose records' values are offered (null:
- * any); `thisRecord`: links can be to "this record" (in a roll-up's filter, the record it's on).
+ * any); `thisRecord`: links can be to "this record" (in a roll-up's filter, the record it's on); `host`: the columns of
+ * the record a view is shown on (a form's), whose values can be used ("this record's Start").
  */
 export function ConditionRow({
 	label,
@@ -99,6 +100,7 @@ export function ConditionRow({
 	data,
 	dates,
 	thisRecord,
+	host,
 	autoFocus,
 	onChange,
 }: {
@@ -110,6 +112,7 @@ export function ConditionRow({
 	data?: AppData;
 	dates: { dates: DateAdapter; today: number };
 	thisRecord?: boolean;
+	host?: ResolvedColumn[];
 	autoFocus?: boolean;
 	onChange: (c: Condition | null) => void;
 }) {
@@ -118,7 +121,9 @@ export function ConditionRow({
 	const op = ops.find((o) => o.op === cond.op);
 	// In a roll-up, "this record" is always there.
 	const checked = thisRecord && Array.isArray(cond.value) ? { ...cond, value: cond.value.map((v) => (v === THIS_NOTE ? "{record}" : v)) } : cond;
-	const issue = conditionIssue(checked, byId, dates);
+	const found = conditionIssue(checked, byId, dates);
+	// On a form, so is the record its values come from.
+	const issue = host && found === NO_THIS_NOTE ? null : found;
 	const incomplete = issue === NEEDS_VALUE;
 	const grouped = columns.map((c) => ("col" in c ? c : { col: c, group: "" }));
 	const headings = [...new Set(grouped.map((c) => c.group))];
@@ -165,7 +170,7 @@ export function ConditionRow({
 					))}
 				</select>
 			)}
-			{col && op && <ValueInput kind={op.value} col={col} label={`${label}: value`} value={cond.value} typeKeys={typeKeys} data={data} dates={dates} thisRecord={thisRecord} autoFocus={autoFocus} onChange={(v) => onChange({ ...cond, value: v })} />}
+			{col && op && <ValueInput kind={op.value} col={col} label={`${label}: value`} value={cond.value} typeKeys={typeKeys} data={data} dates={dates} thisRecord={thisRecord} host={host} autoFocus={autoFocus} onChange={(v) => onChange({ ...cond, value: v })} />}
 			<button type="button" className="ts-icon-btn" aria-label={`Remove ${label.charAt(0).toLowerCase()}${label.slice(1)}`} onClick={() => onChange(null)}>
 				<Icon name="x" size={14} />
 			</button>
@@ -185,6 +190,41 @@ const asNumber = (s: string): unknown => {
 };
 const text = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 
+/** The kinds of the record's columns whose values suit a value of this kind. */
+const SUITS: Partial<Record<OpValue, ValueKind[]>> = { text: ["text", "choice"], number: ["number"], date: ["date"], choices: ["choice", "multi"], links: ["links"] };
+/** The host record's columns whose values a condition of this kind can use. */
+const ownOptions = (kind: OpValue, host: ResolvedColumn[] | undefined) => (host ?? []).filter((h) => SUITS[kind]?.includes(h.kind));
+const ownLabel = (id: string, host: ResolvedColumn[] | undefined) => `This record's ${host?.find((h) => h.id === id)?.label ?? id}`;
+
+/** A "this record's …" value standing in for a typed one: a chip, removed to type a value again. */
+function OwnChip({ id, host, onRemove }: { id: string; host?: ResolvedColumn[]; onRemove: () => void }) {
+	const name = ownLabel(id, host);
+	return (
+		<span className="ts-chip">
+			<Icon name="locate" size={13} />
+			<span className="ts-chip-name">{name}</span>
+			<button type="button" className="ts-chip-remove" aria-label={`Remove ${name}`} onClick={onRemove}>
+				<Icon name="x" size={12} />
+			</button>
+		</span>
+	);
+}
+
+/** A menu of the record's own values to use (none when there are none that suit). */
+function OwnPicker({ label, options, onPick }: { label: string; options: ResolvedColumn[]; onPick: (id: string) => void }) {
+	if (!options.length) return null;
+	return (
+		<select className="ts-input is-narrow ts-when-own" aria-label={`${label}: this record's`} value="" onChange={(e) => e.target.value && onPick(e.target.value)}>
+			<option value="">This record's…</option>
+			{options.map((h) => (
+				<option key={h.id} value={h.id}>
+					{h.label}
+				</option>
+			))}
+		</select>
+	);
+}
+
 function ValueInput({
 	kind,
 	col,
@@ -194,6 +234,7 @@ function ValueInput({
 	data,
 	dates,
 	thisRecord,
+	host,
 	autoFocus,
 	onChange,
 }: {
@@ -205,16 +246,30 @@ function ValueInput({
 	data?: AppData;
 	dates: { dates: DateAdapter; today: number };
 	thisRecord?: boolean;
+	host?: ResolvedColumn[];
 	autoFocus?: boolean;
 	onChange: (v: unknown) => void;
 }) {
+	const own = ownOptions(kind, host);
+	// One value (text, a number, a date) that's the record's own: shown as such.
+	const ownId = thisValueColumn(value);
+	if (ownId !== null && (kind === "text" || kind === "number" || kind === "date")) return <OwnChip id={ownId} host={host} onRemove={() => onChange(undefined)} />;
+	const scalar = (input: ReactNode) =>
+		own.length ? (
+			<span className="ts-inline">
+				{input}
+				<OwnPicker label={label} options={own} onPick={(id) => onChange(thisValue(id))} />
+			</span>
+		) : (
+			input
+		);
 	switch (kind) {
 		case "none":
 			return null;
 		case "text":
-			return <input className="ts-input" aria-label={label} value={text(value)} placeholder="Text" autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} />;
+			return scalar(<input className="ts-input" aria-label={label} value={text(value)} placeholder="Text" autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} />);
 		case "number":
-			return <input className="ts-input is-number" inputMode="decimal" aria-label={label} value={text(value)} autoFocus={autoFocus} onChange={(e) => onChange(asNumber(e.target.value))} />;
+			return scalar(<input className="ts-input is-number" inputMode="decimal" aria-label={label} value={text(value)} autoFocus={autoFocus} onChange={(e) => onChange(asNumber(e.target.value))} />);
 		case "numrange": {
 			const [a, b] = Array.isArray(value) ? value : [value, undefined];
 			return (
@@ -226,7 +281,7 @@ function ValueInput({
 			);
 		}
 		case "date":
-			return <DateInput label={label} value={value} dates={dates} autoFocus={autoFocus} onChange={onChange} />;
+			return scalar(<DateInput label={label} value={value} dates={dates} autoFocus={autoFocus} onChange={onChange} />);
 		case "range": {
 			const [a, b] = Array.isArray(value) ? value : [value, undefined];
 			return (
@@ -246,9 +301,9 @@ function ValueInput({
 				</select>
 			);
 		case "choices":
-			return <ChoiceValues label={label} col={col} value={value} typeKeys={typeKeys} data={data} autoFocus={autoFocus} onChange={onChange} />;
+			return <ChoiceValues label={label} col={col} value={value} typeKeys={typeKeys} data={data} own={own} host={host} autoFocus={autoFocus} onChange={onChange} />;
 		case "links":
-			return <LinkValues label={label} col={col} value={value} data={data} thisRecord={thisRecord} autoFocus={autoFocus} onChange={onChange} />;
+			return <LinkValues label={label} col={col} value={value} data={data} thisRecord={thisRecord} own={own} host={host} autoFocus={autoFocus} onChange={onChange} />;
 	}
 	return null;
 }
@@ -265,8 +320,8 @@ function DateInput({ label, value, dates, autoFocus, onChange }: { label: string
 	);
 }
 
-/** Options to tick: a choice field's, the statuses, or (lists and tags) the values records of `typeKeys` (null: any) have. */
-function ChoiceValues({ label, col, value, typeKeys, data, autoFocus, onChange }: { label: string; col: ResolvedColumn; value: unknown; typeKeys: string[] | null; data?: AppData; autoFocus?: boolean; onChange: (v: string[]) => void }) {
+/** Options to tick: a choice field's, the statuses, or (lists and tags) the values records of `typeKeys` (null: any) have; and the record's own (`own`). */
+function ChoiceValues({ label, col, value, typeKeys, data, own = [], host, autoFocus, onChange }: { label: string; col: ResolvedColumn; value: unknown; typeKeys: string[] | null; data?: AppData; own?: ResolvedColumn[]; host?: ResolvedColumn[]; autoFocus?: boolean; onChange: (v: string[]) => void }) {
 	const chosen = asArray(value).map(String);
 	const keys = typeKeys?.join("|");
 	const options = useMemo(() => {
@@ -279,10 +334,15 @@ function ChoiceValues({ label, col, value, typeKeys, data, autoFocus, onChange }
 	const status = col.def.kind === "builtin" && col.def.key === "status";
 	const types = (data?.ctx.types ?? []).filter((t) => !typeKeys || typeKeys.includes(t.key));
 	const tint = (o: string) => (status ? statusColorAmong(o, types, data?.ctx.groups ?? []) : choiceColor(col.field, o));
-	const all = [...options, ...chosen.filter((c) => !options.includes(c))];
+	const all = [...options, ...chosen.filter((c) => !options.includes(c) && thisValueColumn(c) === null)];
 	return (
 		<span className="ts-when-options" role="group" aria-label={label}>
-			{all.length === 0 && <span className="ts-faint">No values yet.</span>}
+			{all.length === 0 && !own.length && <span className="ts-faint">No values yet.</span>}
+			{chosen
+				.filter((c) => thisValueColumn(c) !== null)
+				.map((c) => (
+					<OwnChip key={c} id={thisValueColumn(c)!} host={host} onRemove={() => onChange(chosen.filter((x) => x !== c))} />
+				))}
 			{all.map((o, i) => {
 				const on = chosen.includes(o);
 				const c = tint(o);
@@ -293,12 +353,13 @@ function ChoiceValues({ label, col, value, typeKeys, data, autoFocus, onChange }
 					</button>
 				);
 			})}
+			<OwnPicker label={label} options={own.filter((h) => !chosen.includes(thisValue(h.id)))} onPick={(id) => onChange([...chosen, thisValue(id)])} />
 		</span>
 	);
 }
 
-/** Records to link to: chips, and a search over the records the field can link to. */
-function LinkValues({ label, col, value, data, thisRecord, autoFocus, onChange }: { label: string; col: ResolvedColumn; value: unknown; data?: AppData; thisRecord?: boolean; autoFocus?: boolean; onChange: (v: string[]) => void }) {
+/** Records to link to: chips, and a search over the records the field can link to (and, on a form, the record's own links). */
+function LinkValues({ label, col, value, data, thisRecord, own = [], host, autoFocus, onChange }: { label: string; col: ResolvedColumn; value: unknown; data?: AppData; thisRecord?: boolean; own?: ResolvedColumn[]; host?: ResolvedColumn[]; autoFocus?: boolean; onChange: (v: string[]) => void }) {
 	const ids = asArray(value).map(String);
 	const [query, setQuery] = useState("");
 	const [open, setOpen] = useState(false);
@@ -315,6 +376,8 @@ function LinkValues({ label, col, value, data, thisRecord, autoFocus, onChange }
 	return (
 		<span className="ts-when-links" ref={ref}>
 			{ids.map((id) => {
+				const ownId = thisValueColumn(id);
+				if (ownId !== null) return <OwnChip key={id} id={ownId} host={host} onRemove={() => onChange(ids.filter((x) => x !== id))} />;
 				if (id === THIS_NOTE)
 					return (
 						<span key={id} className="ts-chip">
@@ -355,6 +418,25 @@ function LinkValues({ label, col, value, data, thisRecord, autoFocus, onChange }
 								<span className="ts-picker-name">This record</span>
 							</button>
 						)}
+						{!query.trim() &&
+							own
+								.filter((h) => !ids.includes(thisValue(h.id)))
+								.map((h) => (
+									<button
+										key={h.id}
+										type="button"
+										role="option"
+										aria-selected={false}
+										className="ts-popover-item"
+										onClick={() => {
+											onChange([...ids, thisValue(h.id)]);
+											setQuery("");
+										}}
+									>
+										<Icon name="locate" size={14} />
+										<span className="ts-picker-name">{ownLabel(h.id, host)}</span>
+									</button>
+								))}
 						{matches.map((r) => (
 							<button
 								key={r.path}

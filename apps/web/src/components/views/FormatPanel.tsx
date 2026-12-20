@@ -171,6 +171,7 @@ export function RuleDialog({
 	shown,
 	typeKeys,
 	data,
+	host,
 	onChange,
 	onSave,
 	onClose,
@@ -185,6 +186,8 @@ export function RuleDialog({
 	shown: ResolvedColumn[];
 	typeKeys: string[];
 	data: AppData;
+	/** a view on a form: the columns of the record it's on ("this record", "this record's …") */
+	host?: ResolvedColumn[];
 	onChange: (r: HighlightRule) => void;
 	onSave: () => void;
 	onClose: () => void;
@@ -347,6 +350,8 @@ export function RuleDialog({
 						columns={columns}
 						typeKeys={typeKeys}
 						data={data}
+						thisRecord={!!host}
+						host={host}
 						empty={kind === "highlight" ? "No conditions: every row." : "No conditions: every row with a value."}
 						onChange={(when) => onChange({ ...rule, when })}
 					/>

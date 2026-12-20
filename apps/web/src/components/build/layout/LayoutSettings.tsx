@@ -1,9 +1,10 @@
 /**
  * The Layout tab's settings for what's selected: a frame (caption, icon, colour, style, collapsing), a tab group or
- * tab, columns (how many, how wide), a field's slot (label, placeholder, help, height, read-only), a heading or text;
- * with nothing selected, the layout's own. Frames, tabs and slots can show only when conditions hold.
+ * tab, columns (how many, how wide), a field's slot (label, placeholder, help, height, read-only), a view (what it
+ * shows, its height and toolbar), a heading or text; with nothing selected, the layout's own. Frames, tabs, views and
+ * slots can show only when conditions hold.
  */
-import { MAX_COLUMNS, MIN_COLUMNS, setColumnCount, slotLabel, isNoteItem, READ_ONLY_ITEMS, ungroupFrame, type FormLayout, type LabelPosition, type LayoutColumns, type LayoutField, type LayoutFrame, type LayoutNode, type LayoutPath, type LayoutTab, type LayoutWhen } from "@tessera/core/formLayout";
+import { MAX_COLUMNS, MIN_COLUMNS, setColumnCount, slotLabel, isNoteItem, READ_ONLY_ITEMS, ungroupFrame, type FormLayout, type LabelPosition, type LayoutColumns, type LayoutField, type LayoutFrame, type LayoutNode, type LayoutPath, type LayoutTab, type LayoutView, type LayoutWhen } from "@tessera/core/formLayout";
 import type { EntityTypeDef, FieldDef } from "@tessera/core/types";
 import type { ReactNode } from "react";
 import { Icon } from "../../Icon";
@@ -37,6 +38,12 @@ export interface DesignerEnv {
 	fieldOf: (k: string) => FieldDef | undefined;
 	whenEditor: (w: LayoutWhen | undefined, set: (w: LayoutWhen | undefined, tag: string) => void, tag: string) => ReactNode;
 	onEditField: (key: string) => void;
+	/** a View part in words: what it shows and its filter */
+	viewText: (part: LayoutView) => string;
+	/** open the dialog that sets a View part up */
+	setUpView: (path: LayoutPath) => void;
+	/** choose what a View part shows again (linked records, a copy, blank) */
+	startViewAgain: (path: LayoutPath) => void;
 }
 
 /** A labelled setting in the panel (stacked: the panel is narrow). */
@@ -371,11 +378,42 @@ export function LayoutSettings({ env }: { env: DesignerEnv }) {
 	}
 
 	if (selected.kind === "view") {
+		const v = selected;
+		const setView = (patch: Partial<LayoutView>, tag?: string) => change(path, (n) => ({ ...(n as LayoutView), ...patch }), tag);
 		return (
 			<>
 				<h3 className="ts-ld-props-title">
-					<Icon name="table" size={16} /> {selected.caption || "View"}
+					<Icon name="table" size={16} /> {v.caption || "View"}
 				</h3>
+				<Row label="Caption">
+					<LocalText value={v.caption ?? ""} placeholder="No caption" label="Caption" onChange={(t) => setView({ caption: t.trim() ? t : undefined }, `caption:${pk(path)}`)} />
+				</Row>
+				<Row label="Shows" note="“This record” is the record the page is on.">
+					<p className="ts-ld-view-shows">{env.viewText(v)}</p>
+					<div className="ts-inline">
+						<button type="button" className="ts-btn is-small is-primary" onClick={() => env.setUpView(path)}>
+							<Icon name="sliders-horizontal" size={14} /> Set up the view…
+						</button>
+						<button type="button" className="ts-btn is-small" onClick={() => env.startViewAgain(path)}>
+							<Icon name="list-restart" size={14} /> Start again…
+						</button>
+					</div>
+				</Row>
+				<Row label="Height" note="It fits its records up to this, then scrolls.">
+					<Segmented
+						label="Height"
+						value={v.height ?? "medium"}
+						options={[
+							{ value: "short", label: "Short" },
+							{ value: "medium", label: "Medium" },
+							{ value: "tall", label: "Tall" },
+						]}
+						onChange={(h) => setView({ height: h === "medium" ? undefined : (h as "short" | "tall") })}
+					/>
+				</Row>
+				<SwitchRow label="Toolbar" value={v.toolbar !== false} onChange={(on) => setView({ toolbar: on ? undefined : false })} />
+				{v.toolbar === false && <p className="ts-ld-note">Without it, the view shows with just New: people can't search, filter, sort or group it.</p>}
+				<When>{env.whenEditor(v.when, (w, tag) => setView({ when: w }, tag), `when:${pk(path)}`)}</When>
 				<div className="ts-ld-buttons">{removeBtn("Remove from layout")}</div>
 			</>
 		);

@@ -19,6 +19,7 @@ export function FilterEditor({
 	typeKeys,
 	data,
 	thisRecord,
+	host,
 	focusLast,
 	empty = "No conditions: every record shows.",
 	onChange,
@@ -28,8 +29,10 @@ export function FilterEditor({
 	/** the types whose records' values are offered (null: any) */
 	typeKeys: string[] | null;
 	data?: AppData;
-	/** links can be to "this record" (a roll-up's filter) */
+	/** links can be to "this record" (a roll-up's filter, or a view on a form) */
 	thisRecord?: boolean;
+	/** a view on a form: the columns of the record it's on, whose values conditions can use ("this record's Start") */
+	host?: ResolvedColumn[];
 	/** put the cursor in the last condition's value (it was just added) */
 	focusLast?: boolean;
 	empty?: string;
@@ -45,7 +48,7 @@ export function FilterEditor({
 	let condNo = 0;
 
 	const row = (c: Condition, label: string, onRow: (n: Condition | null) => void, focus: boolean) => (
-		<ConditionRow key={label} label={label} cond={c} columns={columns} byId={byId} typeKeys={typeKeys} data={data} dates={dates} thisRecord={thisRecord} autoFocus={focus} onChange={onRow} />
+		<ConditionRow key={label} label={label} cond={c} columns={columns} byId={byId} typeKeys={typeKeys} data={data} dates={dates} thisRecord={thisRecord} host={host} autoFocus={focus} onChange={onRow} />
 	);
 	const modeSelect = (g: FilterGroup, label: string, set: (m: "all" | "any") => void) => (
 		<select className="ts-input is-narrow" aria-label={label} value={g.mode} onChange={(e) => set(e.target.value as "all" | "any")}>
@@ -87,7 +90,7 @@ export function FilterEditor({
 							if (isGroup(x))
 								return (
 									<div key={`d${j}`} className="ts-filter-deep">
-										<span>({filterText(x, byId)})</span>
+										<span>({filterText(x, byId, (id) => host?.find((h) => h.id === id)?.label ?? id)})</span>
 										<button type="button" className="ts-icon-btn" aria-label={`Remove group ${g}, nested group`} onClick={() => setInner(inner.filter((_, k) => k !== j))}>
 											<Icon name="x" size={14} />
 										</button>

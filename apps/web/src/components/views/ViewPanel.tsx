@@ -15,7 +15,7 @@ import type { EntityTypeDef } from "@tessera/core/types";
 import { statusesFor, storedFields } from "@tessera/core/types";
 import { putColumn } from "@tessera/core/viewColumns";
 import { addToFilter, blankCondition, conditionCount, viewFilterColumns } from "@tessera/core/viewFilters";
-import { ignoredConditions, NEEDS_VALUE, prefillFromFilters, runView, sourceTypes, VIEW_KIND_ICON, withThisRecord, type ColumnDef, type FilterGroup, type HighlightKind, type HighlightRule, type ViewDef, type ViewRow } from "@tessera/core/views";
+import { emptyView, ignoredConditions, NEEDS_VALUE, NO_THIS_NOTE, prefillFromFilters, runView, sourceTypes, VIEW_KIND_ICON, withThisRecord, type ColumnDef, type FilterGroup, type HighlightKind, type HighlightRule, type ViewDef, type ViewRow } from "@tessera/core/views";
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { copiedText, copyTable, downloadCsv } from "../../lib/exportView";
 import { useRecordActions, type AppData, type NewValues } from "../../lib/records";
@@ -91,6 +91,7 @@ export function ViewPanel({
 	fileNames,
 	preferType,
 	host,
+	hostType: hostTypeProp,
 	saves = [],
 	more,
 	gridEdit: gridEditProp,
@@ -111,6 +112,8 @@ export function ViewPanel({
 	preferType?: EntityTypeDef;
 	/** the record it's shown on: "this record" (and "this record's …") in its conditions become it */
 	host?: ViewRow;
+	/** the type of record it's shown on (a form's): its values can be used in conditions; `host`'s when there is one */
+	hostType?: EntityTypeDef;
 	/** the Save menu's items */
 	saves?: MenuItem[];
 	/** a ⋯ menu at the toolbar's end with these items, Reset and Export as CSV (a View part on a form) */
@@ -168,6 +171,9 @@ export function ViewPanel({
 		return missing.length ? runView({ ...runDef, filters: { mode: "all", items: [] }, group: [], only: missing }, data.rows, data.ctx, search).rows : [];
 	}, [result, runDef, data, kept, search]);
 	const filterColumns = useMemo(() => viewFilterColumns(vdef, lookup), [vdef, lookup]);
+	// On a form: the record's columns, whose values conditions can use.
+	const hostType = host?.type ?? hostTypeProp;
+	const hostColumns = useMemo(() => (hostType ? viewFilterColumns(emptyView([hostType.key]), lookup).map((c) => c.col) : undefined), [hostType, lookup]);
 
 	// Rows ticked in the table (for actions on several at once). Cleared on another view or layout; rows the view
 	// no longer shows drop out; Escape clears it.
@@ -269,7 +275,7 @@ export function ViewPanel({
 	const typeKeys = sources.map((t) => t.key);
 	const conditions = conditionCount(state.def.filters);
 	const ignored = ignoredConditions(hosted.filters, result.known, data.ctx);
-	const broken = ignored.filter((x) => x.issue !== NEEDS_VALUE);
+	const broken = ignored.filter((x) => x.issue !== NEEDS_VALUE && !(hostType && x.issue === NO_THIS_NOTE));
 	const narrowed = conditions > ignored.length || !!search.trim();
 	/** What the filter pins (status, a choice, one link, this record…) for a new record of type `t`, so it shows here. */
 	const prefillFor = (t: EntityTypeDef): NewValues => {
@@ -513,7 +519,7 @@ export function ViewPanel({
 			)}
 			{filterOpen && (
 				<section id={`${pre}filter-panel`} className="ts-filter-panel" aria-label="Filter">
-					<FilterEditor filter={state.def.filters} columns={filterColumns} typeKeys={typeKeys} data={data} focusLast={focusNew} empty="No conditions: every record shows." onChange={setFilters} />
+					<FilterEditor filter={state.def.filters} columns={filterColumns} typeKeys={typeKeys} data={data} thisRecord={!!hostColumns} host={hostColumns} focusLast={focusNew} empty="No conditions: every record shows." onChange={setFilters} />
 				</section>
 			)}
 			{layout === "calendar" ? (
@@ -577,6 +583,7 @@ export function ViewPanel({
 					shown={result.columns}
 					typeKeys={typeKeys}
 					data={data}
+					host={hostColumns}
 					onChange={(rule) => setRuleEdit({ ...ruleEdit, rule })}
 					onSave={() => {
 						if (previewRules) state.change({ ...state.def, highlight: previewRules });

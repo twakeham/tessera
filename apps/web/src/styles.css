@@ -5378,3 +5378,162 @@ select.ts-input.ts-ld-sample {
 	border: 0;
 	background: none;
 }
+/* A View part on a record's form: a slim toolbar over its records, as tall as its rows up to the part's height
+   (--ts-embed-rows), then scrolling inside its box with its header and footer in place. */
+.ts-form-view {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+	min-width: 0;
+	margin: var(--size-4-2) 0 var(--size-4-4);
+}
+
+.ts-form-view-caption {
+	margin: 0;
+	font-size: var(--font-ui-medium);
+}
+
+.ts-form-view-wait {
+	height: calc(var(--ts-embed-rows) * 37px + 80px);
+}
+
+.ts-form-view-mine {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-embed {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	--ts-embed-max: calc(var(--ts-embed-rows) * 37px + 3 * 37px);
+}
+
+.ts-embed .ts-view-bar,
+.ts-embed .ts-filter-panel,
+.ts-embed .ts-view-note,
+.ts-embed .ts-cal {
+	position: static;
+	max-width: 100%;
+}
+
+.ts-embed .ts-view-bar {
+	margin-bottom: var(--size-4-2);
+}
+
+.ts-embed .ts-view-bar.is-bare {
+	justify-content: flex-end;
+}
+
+/* (Also inside a table view's page, as a record dialog opened from it is, whose own table fills the window.) */
+.ts-embed .ts-table-wrap,
+.ts-type.is-table .ts-embed .ts-table-wrap {
+	position: static;
+	max-width: 100%;
+	max-height: var(--ts-embed-max);
+	margin-bottom: 0;
+	overflow: auto;
+}
+
+.ts-embed .ts-table tfoot {
+	position: sticky;
+	bottom: 0;
+	z-index: 2;
+}
+
+.ts-embed .ts-board,
+.ts-embed .ts-cal {
+	width: auto;
+	max-height: calc(var(--ts-embed-max) + 120px);
+	margin-bottom: 0;
+	overflow: auto;
+}
+
+/* "Edit in grid" in a view's own toolbar (not the page heading's). */
+.ts-grid-edit.is-inline {
+	margin-left: 0;
+}
+/* The designer's View part dialogs: what a new one shows, and setting one up. */
+.ts-dialog.is-wide {
+	width: min(1100px, calc(100vw - 48px));
+}
+
+.ts-vp-choices {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3);
+	margin-top: var(--size-4-3);
+}
+
+.ts-vp-group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.ts-vp-group legend {
+	margin-bottom: var(--size-4-1);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+}
+
+.ts-vp-choice {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	cursor: pointer;
+}
+
+.ts-vp-choice select {
+	flex: 1;
+	min-width: 0;
+}
+
+.ts-vp-embed {
+	margin-top: var(--size-4-3);
+	--ts-embed-rows: 10;
+}
+
+/* A View part on the designer's canvas. */
+.ts-ld-view-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	padding: var(--size-4-2);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.ts-ld-view-cols {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.ts-ld-view-cols span {
+	padding: 1px 6px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+}
+/* A View part (or anything wide) on a form stays in the form's column, scrolling inside its own box, rather than
+   widening the column over the links beside it. */
+.ts-record-body > *,
+.ts-form,
+.ts-form-col,
+.ts-frame,
+.ts-tab-panel {
+	min-width: 0;
+}
+
+.ts-form-view,
+.ts-embed {
+	max-width: 100%;
+}

@@ -20,6 +20,7 @@ import {
 	moveBy,
 	moveNode,
 	moveTab,
+	newViewId,
 	nodeAt,
 	normaliseLayout,
 	parentList,
@@ -43,12 +44,14 @@ import {
 	type LayoutPath,
 	type LayoutTab,
 	type LayoutTabs,
+	type LayoutView,
 } from "@tessera/core/formLayout";
 import { conditionProblems, todayDays, whenText, type WhenContext } from "@tessera/core/formConditions";
 import { isoDateAdapter } from "@tessera/core/dates";
 import { clipNodes, clipOfNode, clipOfTab, clipSummary, clipText, placeNode, placeTab, planPaste, preparePaste, readClip, type LayoutClip, type PastePlan, type SavedComponent } from "@tessera/core/layoutClipboard";
 import { COMMON_KEYS, type EntityTypeDef, type FieldDef } from "@tessera/core/types";
-import { fieldColumn, type ViewRow } from "@tessera/core/views";
+import { columnFromId, fieldColumn, filterText, resolveColumn, sourceTypes, VIEW_KIND_ICON, type ViewRow } from "@tessera/core/views";
+import { viewFilterColumns } from "@tessera/core/viewFilters";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent as PointerEvent_, type ReactNode } from "react";
 import type { Draft } from "../../../lib/draft";
 import { issuesOf } from "../../../lib/draft";
@@ -65,6 +68,7 @@ import { WhenEditor } from "../WhenEditor";
 import { ABOUT, BUILTIN_INFO, COMPONENTS, isWithin, pk, plural, PROPERTIES, TABS_ICON, type TabRef } from "./common";
 import { ComponentDialog, PasteDialog } from "./ClipDialogs";
 import { LayoutSettings, type DesignerEnv } from "./LayoutSettings";
+import { NewViewDialog, ViewPartEditor } from "./ViewPartDialogs";
 
 const EMPTY: FormLayout = { items: [] };
 
@@ -729,6 +733,21 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 	// ---- sample record
 	const samples = useMemo(() => (data?.rows ?? []).filter((r) => r.type.key === type.key).sort((a, b) => a.name.localeCompare(b.name)), [data, type.key]);
 	const sample: ViewRow | undefined = samples.find((r) => r.path === sampleId) ?? samples[0];
+	// A View part being started (a new one, or `path` again) or set up.
+	const [viewStart, setViewStart] = useState<{ path?: LayoutPath } | null>(null);
+	const [viewEdit, setViewEdit] = useState<LayoutPath | null>(null);
+	const viewEditNode = viewEdit ? nodeAt(base, viewEdit) : null;
+	const viewEditing = viewEdit && viewEditNode?.kind === "view" ? { path: viewEdit, part: viewEditNode } : null;
+	/** A View part in words: what it shows, and its filter ("Notes · Project links to any of this record"). */
+	const viewText = (part: LayoutView): string => {
+		const shown = sourceTypes(part.def, def.types).map((t) => t.plural || t.name);
+		const cols = new Map(viewFilterColumns(part.def, { types: def.types, groups: def.groups }).map((c) => [c.col.id, c.col]));
+		const filter = filterText(part.def.filters, cols, (id) => {
+			const c = columnFromId(id);
+			return labelOf(c.kind === "field" ? c.key : id);
+		});
+		return [shown.join(", ") || "Any record", filter].filter(Boolean).join(" · ");
+	};
 	const sampleCells = useMemo(() => (sample && data ? recordCells(sample, data) : null), [sample, data]);
 	const sampleText = (k: string): string => {
 		if (!sample) return "";
@@ -827,6 +846,30 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 						{more(path, n.kind === "heading" ? "Heading" : "Text")}
 					</div>
 				);
+			case "view": {
+				const cols = n.def.columns.map((c) => resolveColumn(c, n.def, { types: def.types, groups: def.groups }).label);
+				return (
+					<section key={key} {...nodeProps(path, n, "ts-ld-frame ts-ld-view", n.caption ? `View ${n.caption}` : "View", at)}>
+						<div className="ts-ld-head" onPointerDown={grab}>
+							<Icon name="grip-vertical" size={14} className="ts-ld-grip" />
+							<Icon name={VIEW_KIND_ICON[n.def.kind]} size={14} />
+							<span className="ts-ld-caption">{n.caption || <span className="ts-faint">View</span>}</span>
+							{whenBadge(n.when)}
+							{more(path, n.caption || "View")}
+						</div>
+						<div className="ts-ld-view-body">
+							<span>{viewText(n)}</span>
+							{n.def.kind === "table" && (
+								<span className="ts-ld-view-cols" aria-hidden>
+									{cols.map((c, i) => (
+										<span key={i}>{c}</span>
+									))}
+								</span>
+							)}
+						</div>
+					</section>
+				);
+			}
 			case "columns": {
 				const inner = placeOf(base, { at: path, slot: 0 }) === "inner-column";
 				return (
@@ -1002,6 +1045,9 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 		fieldOf,
 		whenEditor,
 		onEditField,
+		viewText,
+		setUpView: (p) => setViewEdit(p),
+		startViewAgain: (p) => setViewStart({ path: p }),
 	};
 	const typeIssues = issuesOf(draft.design)
 		.filter((i) => i.at === `type:${type.key}:form:layout`)
@@ -1058,6 +1104,10 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 							<span className="ts-ld-pal-label">{c.label}</span>
 						</button>
 					))}
+					<button type="button" className="ts-ld-pal-item is-component" data-component="view" title="Records shown as a table, board or calendar, such as those linked to the record. Click to choose what it shows." aria-label="Add view" disabled={!data} onClick={() => setViewStart({})}>
+						<Icon name="table" size={14} />
+						<span className="ts-ld-pal-label">View</span>
+					</button>
 				</section>
 				<section className="ts-ld-pal-section" aria-label="Saved components">
 					<h3>Saved</h3>
@@ -1180,6 +1230,22 @@ export function LayoutDesigner({ type, typeIndex, draft, data, onEditField }: { 
 			{popup.menu}
 			{pasting && <PasteDialog summary={pasting.summary} typeName={type.plural || type.name || "this type"} plan={pasting.plan} labelOf={labelOf} onPaste={pasting.run} onClose={() => setPasting(null)} />}
 			{naming && <ComponentDialog title={naming.title} init={naming.init} summary={naming.summary} onSave={naming.save} onClose={() => setNaming(null)} />}
+			{viewStart && data && (
+				<NewViewDialog
+					type={type}
+					data={data}
+					again={!!viewStart.path}
+					onClose={() => setViewStart(null)}
+					onPick={(vdef, caption) => {
+						const path = viewStart.path;
+						if (path) change(path, (n) => ({ ...(n as LayoutView), def: vdef }));
+						else add({ kind: "view", id: newViewId(base), caption, def: vdef });
+					}}
+				/>
+			)}
+			{viewEditing && data && (
+				<ViewPartEditor part={viewEditing.part} type={type} sample={sample} data={data} onDef={(vdef) => change(viewEditing.path, (n) => ({ ...(n as LayoutView), def: vdef }), `view:${pk(viewEditing.path)}`)} onClose={() => setViewEdit(null)} />
+			)}
 		</div>
 	);
 }

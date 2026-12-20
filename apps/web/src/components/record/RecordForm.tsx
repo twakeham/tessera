@@ -8,6 +8,7 @@ import type { AppData } from "../../lib/records";
 import { Icon } from "../Icon";
 import { CellEditor } from "../table/CellEditor";
 import { CellView, editTarget } from "../table/CellView";
+import { FormView } from "./FormView";
 
 /** What every part of a record's form needs. */
 export interface FormEnv {
@@ -90,6 +91,9 @@ function Node({ node, env }: { node: LayoutNode; env: FormEnv }) {
 			return env.visible(node.when) && inCreate(node, env) ? <Frame frame={node} env={env} /> : null;
 		case "tabs":
 			return <Tabs node={node} env={env} />;
+		case "view":
+			// Not in the create dialog: a new record has nothing linked to it yet.
+			return env.create || !env.visible(node.when) ? null : <FormView part={node} row={env.row} data={env.data} preview={env.readOnly} />;
 	}
 }
 

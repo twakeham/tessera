@@ -1021,17 +1021,23 @@ export function rollupFilterColumns(linked: EntityTypeDef[], ctx: Pick<ViewConte
 	return [...grouped(a.fields, "Fields"), ...grouped([columnFromId("name"), ...a.builtins], "Built-in"), ...grouped(a.incoming, "Incoming links")];
 }
 
-/** A filter group in words, e.g. "Status is any of done and (Due is before today or Priority is any of High)". */
-export function filterText(g: FilterGroup, columns: Map<string, ResolvedColumn>): string {
+/**
+ * A filter group in words, e.g. "Status is any of done and (Due is before today or Priority is any of High)".
+ * `thisLabel`: what a column of the record it's on is called ("this record's Start"; default its id).
+ */
+export function filterText(g: FilterGroup, columns: Map<string, ResolvedColumn>, thisLabel: (columnId: string) => string = (id) => id): string {
 	const words = (v: unknown, col?: ResolvedColumn) =>
 		asArray(v)
 			.map((x) => String(x))
 			.filter((x) => x !== "")
-			.map((x) => (x === THIS_NOTE ? "this record" : col?.kind === "links" ? basename(x) : x))
+			.map((x) => {
+				const own = thisValueColumn(x);
+				return x === THIS_NOTE ? "this record" : own !== null ? `this record's ${thisLabel(own)}` : col?.kind === "links" ? basename(x) : x;
+			})
 			.join(", ");
 	return g.items
 		.map((i) => {
-			if (isGroup(i)) return `(${filterText(i, columns)})`;
+			if (isGroup(i)) return `(${filterText(i, columns, thisLabel)})`;
 			const col = columns.get(i.field);
 			const op = col ? OPERATORS[col.kind].find((o) => o.op === i.op) : undefined;
 			const value = op && op.value !== "none" ? words(i.value, col) : "";
