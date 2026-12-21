@@ -42,11 +42,14 @@ pnpm --filter @tessera/server auth:schema   # regenerate auth-schema.ts after ch
 ## Checks
 
 ```sh
-pnpm check        # everything below, in order: run it after every change
+pnpm test:changed # what's changed since the last commit: run it after each change (see below)
+pnpm check        # everything below, in order: after large changes, and before pushing
 pnpm typecheck    # TypeScript in every package
 pnpm test         # vitest across every package (tests use an in-memory database)
 pnpm build        # production build of the web app
 pnpm e2e          # Playwright end-to-end tests against the build (run `pnpm build` first)
 ```
+
+`pnpm test:changed` typechecks the packages with changes, runs the unit tests that import a changed file (`vitest related`), and builds and runs the end-to-end specs for the areas that changed (the map is in [scripts/test-changed.mjs](scripts/test-changed.mjs): keep it in step when adding specs). It runs everything instead when the change is broad: build or dependency setup, more than 30 files, or most specs picked anyway. `--since origin/main` adds what's committed but not pushed; `--all` forces everything; `--dry` says what it would run.
 
 The end-to-end tests start their own server on a fresh in-memory database (port 3100) and the built web app (`vite preview` on port 4173), so they can run alongside `pnpm dev`. They use the installed Microsoft Edge, so no browser download is needed; set `PW_CHANNEL` to use another (for example `chrome`).

@@ -14,7 +14,8 @@
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"e2e": "playwright test",
-		"check": "pnpm typecheck && pnpm test && pnpm build && pnpm e2e"
+		"check": "pnpm typecheck && pnpm test && pnpm build && pnpm e2e",
+		"test:changed": "node scripts/test-changed.mjs"
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.66.0",
