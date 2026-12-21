@@ -31,12 +31,14 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
 
 export interface Me {
 	user: { id: string; name: string; email: string };
-	workspaces: { id: string; name: string; role: string }[];
+	workspaces: { id: string; name: string; slug: string; role: string }[];
 }
 
 export interface AppSummary {
 	id: string;
 	name: string;
+	/** its web address in the workspace */
+	slug: string;
 	icon: string;
 	color: string | null;
 	pack: string | null;
@@ -55,6 +57,11 @@ export interface Pack {
 export interface AppDetail {
 	id: string;
 	workspaceId: string;
+	/** the workspace's web address, and the app's in it */
+	workspaceSlug: string;
+	slug: string;
+	/** its types' and views' slugs from before they were renamed: slug → type key or view id */
+	aliases: { types: Record<string, string>; views: Record<string, string> };
 	name: string;
 	icon: string;
 	color: string | null;
@@ -70,6 +77,8 @@ export interface AppDetail {
 
 export interface RecordOut {
 	id: string;
+	/** fixed when it's made: the end of its web address */
+	code: string;
 	type: string;
 	name: string;
 	status: string | null;

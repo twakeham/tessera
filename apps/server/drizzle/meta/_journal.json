@@ -29,6 +29,13 @@
       "when": 1797661581695,
       "tag": "0003_personal_views",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797805964281,
+      "tag": "0004_readable_urls",
+      "breakpoints": true
     }
   ]
 }

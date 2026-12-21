@@ -3,6 +3,7 @@ import { betterAuth } from "better-auth";
 import type { Db } from "./db";
 import * as schema from "./db/schema";
 import { newId } from "./ids";
+import { workspaceSlug } from "./slugs";
 
 export interface AuthOptions {
 	/** signs sessions; set BETTER_AUTH_SECRET in production */
@@ -35,7 +36,8 @@ export function createAuth(db: Db, opts: AuthOptions) {
 				create: {
 					after: async (u) => {
 						const id = newId("ws");
-						await db.insert(schema.workspace).values({ id, name: workspaceName(u.name) });
+						const name = workspaceName(u.name);
+						await db.insert(schema.workspace).values({ id, name, slug: await workspaceSlug(db, name) });
 						await db.insert(schema.member).values({ workspaceId: id, userId: u.id, role: "owner" });
 					},
 				},

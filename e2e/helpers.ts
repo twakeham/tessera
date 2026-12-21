@@ -38,3 +38,9 @@ export async function openRecordPage(page: Page, name: string) {
 	await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 }
 
+
+/** The app's id, from the page's readable address ("/<workspace>/<app>/…"). */
+export async function appIdOf(page: Page): Promise<string> {
+	const [ws, app] = new URL(page.url()).pathname.split("/").slice(1);
+	return page.evaluate(async ([ws, app]) => ((await (await fetch(`/api/resolve?ws=${ws}&app=${app}`)).json()) as { app: { id: string } }).app.id, [ws, app]);
+}

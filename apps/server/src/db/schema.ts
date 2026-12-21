@@ -1,16 +1,22 @@
-import { doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
 
 export * from "./auth-schema";
 
 /** A team's space: its members, apps and data. */
-export const workspace = pgTable("workspace", {
-	id: text("id").primaryKey(),
-	name: text("name").notNull(),
-	/** WorkspacePrefs (currency, date format, financial year, week start) */
-	prefs: jsonb("prefs").notNull().default({}),
-	createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+export const workspace = pgTable(
+	"workspace",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		/** its web address ("/acme"); set when it's made (and for older ones, when the server starts) */
+		slug: text("slug"),
+		/** WorkspacePrefs (currency, date format, financial year, week start) */
+		prefs: jsonb("prefs").notNull().default({}),
+		createdAt: timestamp("created_at").defaultNow().notNull(),
+	},
+	(t) => [uniqueIndex("workspace_slug_idx").on(t.slug)],
+);
 
 /** Who belongs to a workspace, and as what ("owner" for now). */
 export const member = pgTable(
@@ -42,6 +48,8 @@ export const app = pgTable(
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
 		name: text("name").notNull(),
+		/** its web address within the workspace ("/acme/project-delivery") */
+		slug: text("slug"),
 		icon: text("icon").notNull(),
 		color: text("color"),
 		/** the pack it was installed from, if any */
@@ -59,7 +67,7 @@ export const app = pgTable(
 			.$onUpdate(() => new Date())
 			.notNull(),
 	},
-	(t) => [index("app_workspace_idx").on(t.workspaceId)],
+	(t) => [index("app_workspace_idx").on(t.workspaceId), uniqueIndex("app_workspace_slug_idx").on(t.workspaceId, t.slug)],
 );
 
 /** A published version of an app's design, kept when a newer one replaces it (for history and, later, rolling back). */
@@ -97,6 +105,8 @@ export const record = pgTable(
 			.references(() => app.id, { onDelete: "cascade" }),
 		type: text("type").notNull(),
 		name: text("name").notNull(),
+		/** a short code, unique in its app and fixed when it's made: the end of its web address ("…-7k2p") */
+		code: text("code"),
 		status: text("status"),
 		tags: text("tags").array().notNull().default([]),
 		/** position among its siblings, for types with a parent */
@@ -111,7 +121,24 @@ export const record = pgTable(
 		updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
 		deletedAt: timestamp("deleted_at"),
 	},
-	(t) => [index("record_app_type_idx").on(t.appId, t.type), index("record_workspace_idx").on(t.workspaceId)],
+	(t) => [index("record_app_type_idx").on(t.appId, t.type), index("record_workspace_idx").on(t.workspaceId), uniqueIndex("record_app_code_idx").on(t.appId, t.code)],
+);
+
+/**
+ * Web addresses something used to have, so old links keep working: a workspace's or app's earlier slugs (`kind`
+ * "workspace", `scope` ""; "app", the workspace), and a type's or view's from before it was renamed ("type" / "view",
+ * the app). `target` is what it was: the workspace's or app's id, the type's key or the view's id.
+ */
+export const oldSlug = pgTable(
+	"old_slug",
+	{
+		kind: text("kind").notNull(),
+		scope: text("scope").notNull(),
+		slug: text("slug").notNull(),
+		target: text("target").notNull(),
+		createdAt: timestamp("created_at").defaultNow().notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.kind, t.scope, t.slug] })],
 );
 
 /**

@@ -11,7 +11,7 @@ test("a type's views are tabs; tweaks are kept with Reset, and Save as my view m
 
 	// The pack's view: its own columns (roll-ups too), filter and sort, at its own address.
 	await tabs.getByRole("link", { name: "Project portfolio" }).click();
-	await expect(page).toHaveURL(/\/v\/project_portfolio$/);
+	await expect(page).toHaveURL(/\/projects\/project-portfolio$/);
 	await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
 	await expect(page.getByRole("columnheader", { name: "Open risks" })).toBeVisible();
 	const byDue = await names(page);
@@ -37,7 +37,7 @@ test("a type's views are tabs; tweaks are kept with Reset, and Save as my view m
 	const dialog = page.getByRole("dialog", { name: "Save as my view" });
 	await dialog.getByRole("textbox", { name: "View name" }).fill("Portfolio by name");
 	await dialog.getByRole("button", { name: "Save" }).click();
-	await expect(page).toHaveURL(/\/v\/pv_[0-9a-z]+$/);
+	await expect(page).toHaveURL(/\/projects\/my\/[a-z0-9-]+$/);
 	await expect(tabs.getByRole("link")).toHaveText(["All projects", "Project portfolio", "Portfolio by name"]);
 	await expect(tabs.getByTitle("Your own view")).toHaveCount(1);
 	await expect(page.getByRole("navigation", { name: "Project delivery types" }).getByRole("link", { name: "Portfolio by name" })).toBeVisible();
@@ -58,7 +58,7 @@ test("a type's views are tabs; tweaks are kept with Reset, and Save as my view m
 	await expect(tabs.getByRole("link", { name: "My portfolio" })).toBeVisible();
 	await page.getByRole("button", { name: "My portfolio view actions" }).click();
 	await page.getByRole("menuitem", { name: "Delete" }).click();
-	await expect(page).toHaveURL(/\/t\/project$/);
+	await expect(page).toHaveURL(/\/project-delivery\/projects$/);
 	await expect(tabs.getByRole("link")).toHaveText(["All projects", "Project portfolio"]);
 	await page.getByRole("button", { name: "Undo" }).click();
 	await expect(tabs.getByRole("link")).toHaveText(["All projects", "Project portfolio", "My portfolio"]);
@@ -84,7 +84,7 @@ test("builders add the app's views in the draft, save tweaks into them, choose a
 	await page.getByRole("menuitem", { name: "New view for everyone" }).click();
 	await page.getByRole("dialog", { name: "New view for everyone" }).getByRole("textbox", { name: "View name" }).fill("By due date");
 	await page.getByRole("dialog", { name: "New view for everyone" }).getByRole("button", { name: "Create" }).click();
-	await expect(page).toHaveURL(/\/v\/by_due_date$/);
+	await expect(page).toHaveURL(/\/tasks\/by-due-date$/);
 	await expect(tabs.getByRole("link")).toHaveText(["All tasks", "Task board", "By due date"]);
 	await expect(bar).toContainText("Editing draft · 1 change");
 
@@ -99,7 +99,7 @@ test("builders add the app's views in the draft, save tweaks into them, choose a
 	// Tasks' default: the type's address shows it first, in place of All tasks.
 	await page.getByRole("button", { name: "By due date view actions" }).click();
 	await page.getByRole("menuitem", { name: "Make it tasks' default" }).click();
-	await expect(page).toHaveURL(/\/t\/task$/);
+	await expect(page).toHaveURL(/\/project-delivery\/tasks$/);
 	await expect(tabs.getByRole("link")).toHaveText(["By due date", "Task board"]);
 
 	await bar.getByRole("button", { name: "Publish" }).click();
@@ -526,7 +526,7 @@ test("clicking a board card opens its record in a dialog, edited there or opened
 	// Open as a page.
 	await bucket("todo").getByRole("article", { name: "Write the launch notes" }).click();
 	await page.getByRole("dialog", { name: "Write the launch notes" }).getByRole("button", { name: "Open as a page" }).click();
-	await expect(page).toHaveURL(/\/r\/rec_/);
+	await expect(page).toHaveURL(/\/tasks\/write-the-launch-notes-[0-9a-z]{4,}$/);
 	await expect(page.getByRole("heading", { level: 1, name: "Write the launch notes" })).toBeVisible();
 	await expect(page.getByRole("button", { name: "Estimate (h): 6" })).toBeVisible();
 	expect(errors).toEqual([]);

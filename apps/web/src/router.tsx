@@ -1,6 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { createRootRouteWithContext, createRoute, createRouter, Link, Outlet, redirect } from "@tanstack/react-router";
-import { ApiError, appQuery, meQuery } from "./lib/api";
+import { createRootRouteWithContext, createRoute, createRouter, Link, notFound, Outlet, redirect } from "@tanstack/react-router";
+import { appRoute as routeInApp } from "@tessera/core/urls";
+import { addressRewrite, urlData } from "./lib/address";
+import { api, ApiError, appQuery, appsQuery, meQuery, recordsQuery } from "./lib/api";
+import { myViewsQuery } from "./lib/views";
 import { AppLayout, EmptyApp } from "./pages/AppLayout";
 import { AppSettingsPage } from "./pages/build/AppSettingsPage";
 import { GroupPage } from "./pages/build/GroupPage";
@@ -48,7 +51,7 @@ const authedRoute = createRoute({
 		try {
 			return { me: await context.queryClient.ensureQueryData(meQuery) };
 		} catch (e) {
-			if (e instanceof ApiError && e.status === 401) throw redirect({ to: "/sign-in", search: location.href === "/" ? {} : { next: location.href } });
+			if (e instanceof ApiError && e.status === 401) throw redirect({ to: "/sign-in", search: location.href === "/" ? {} : { next: location.publicHref.startsWith("/go/") ? location.publicHref.slice(3) : location.publicHref } });
 			throw e;
 		}
 	},
@@ -66,6 +69,36 @@ const indexRoute = createRoute({
 });
 
 const workspaceRoute = createRoute({ getParentRoute: () => authedRoute, path: "/w/$ws", component: WorkspaceHome });
+
+/**
+ * A readable address the router hasn't made itself (typed, bookmarked, from a link elsewhere): the workspace and app
+ * by their slugs (now or before), then what's in the app by its type, view or record, and on to that route.
+ */
+const goRoute = createRoute({
+	getParentRoute: () => authedRoute,
+	path: "/go/$",
+	beforeLoad: async ({ context, params }) => {
+		const [wsSlug, appSlug, ...rest] = (params._splat ?? "").split("/").filter(Boolean);
+		if (!wsSlug) throw redirect({ to: "/", replace: true });
+		const qc = context.queryClient;
+		const known = context.me.workspaces.find((w) => w.slug === wsSlug);
+		let ws = known?.id;
+		let appId: string | undefined;
+		if (!ws || appSlug) {
+			const found = await api<{ workspace: { id: string }; app?: { id: string } }>(`/api/resolve?ws=${encodeURIComponent(wsSlug)}${appSlug ? `&app=${encodeURIComponent(appSlug)}` : ""}`).catch(() => null);
+			if (!found) throw notFound();
+			ws = found.workspace.id;
+			appId = found.app?.id;
+		}
+		if (!appSlug) throw redirect({ to: "/w/$ws", params: { ws }, replace: true });
+		if (!appId) throw notFound();
+		await Promise.all([qc.ensureQueryData(appQuery(appId)), qc.ensureQueryData(recordsQuery(appId)), qc.ensureQueryData(myViewsQuery(appId)), qc.ensureQueryData(appsQuery(ws))]);
+		const app = urlData(qc).apps.find((a) => a.id === appId);
+		const route = app && routeInApp(app, rest);
+		if (!route) throw notFound();
+		throw redirect({ href: route, replace: true });
+	},
+});
 
 const appRoute = createRoute({
 	getParentRoute: () => authedRoute,
@@ -112,11 +145,13 @@ const routeTree = rootRoute.addChildren([
 	authedRoute.addChildren([
 		indexRoute,
 		workspaceRoute,
+		goRoute,
 		appRoute.addChildren([appIndexRoute, typeRoute, viewRoute, recordRoute, appSettingsRoute, groupSettingsRoute, typeGeneralRoute, typeFieldsRoute, typeRelationshipsRoute, typeDisplayRoute, typeLayoutRoute]),
 	]),
 ]);
 
-export const createAppRouter = (queryClient: QueryClient) => createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent", defaultPreloadStaleTime: 0 });
+export const createAppRouter = (queryClient: QueryClient) =>
+	createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent", defaultPreloadStaleTime: 0, rewrite: addressRewrite(queryClient) });
 
 declare module "@tanstack/react-router" {
 	interface Register {

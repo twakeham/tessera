@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as schema from "./db/schema";
+import { fillSlugs } from "./slugs";
 
 export type Db = ReturnType<typeof drizzle<typeof schema>>;
 
@@ -46,5 +47,7 @@ export async function openDb(dataDir?: string): Promise<{ db: Db; close: () => P
 	}
 	const db = drizzle(client, { schema });
 	await migrate(db, { migrationsFolder: MIGRATIONS });
+	// Workspaces, apps and records from before web addresses were readable get their slugs and codes.
+	await fillSlugs(db);
 	return { db, close: () => client.close() };
 }

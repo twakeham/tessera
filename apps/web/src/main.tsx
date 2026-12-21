@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ToastProvider } from "./components/Toasts";
 import { ApiError } from "./lib/api";
+import { keepAddressCurrent } from "./lib/address";
 import { createAppRouter } from "./router";
 import "./theme.css";
 import "./styles.css";
@@ -22,6 +23,7 @@ const queryClient = new QueryClient({
 	},
 });
 const router = createAppRouter(queryClient);
+keepAddressCurrent(router, queryClient);
 
 createRoot(document.getElementById("root")!).render(
 	<StrictMode>

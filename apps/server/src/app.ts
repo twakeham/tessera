@@ -3,14 +3,16 @@ import { readAppViews, readTweaks, readViewDef, type AppView } from "@tessera/co
 import { readClipObject, type LayoutClip } from "@tessera/core/layoutClipboard";
 import { installPack, type TypePack } from "@tessera/core/packs";
 import { GALLERY } from "@tessera/core/gallery";
+import { retiredSlugs, slugProblem } from "@tessera/core/urls";
 import { statusesFor, storedFields, type EntityTypeDef } from "@tessera/core/types";
 import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import type { Auth } from "./auth";
 import type { Db } from "./db";
-import { app as appTable, appVersion, layoutComponent, member, personalView, record, user as userTable, viewTweaks, workspace } from "./db/schema";
+import { app as appTable, appVersion, layoutComponent, member, oldSlug, personalView, record, user as userTable, viewTweaks, workspace } from "./db/schema";
 import { exampleRecords, resolveRefs } from "./examples";
 import { newId } from "./ids";
+import { appSlug, newRecordCode, recordCodes, slugFree } from "./slugs";
 import { valuesProblem } from "./validate";
 
 export type { AppDefinition } from "@tessera/core/appDesign";
@@ -47,6 +49,7 @@ type RecordRow = typeof record.$inferSelect;
 /** A record as the API sends it. */
 const recordOut = (r: RecordRow) => ({
 	id: r.id,
+	code: r.code ?? r.id.slice(4),
 	type: r.type,
 	name: r.name,
 	status: r.status,
@@ -73,12 +76,13 @@ export async function installPackApp(db: Db, workspaceId: string, userId: string
 	const id = newId("app");
 	const name = pack.name ?? "New app";
 	const icon = pack.icon ?? "box";
-	await db.insert(appTable).values({ id, workspaceId, name, icon, pack: pack.id ?? null, definition });
+	await db.insert(appTable).values({ id, workspaceId, name, slug: await appSlug(db, workspaceId, name), icon, pack: pack.id ?? null, definition });
 	const examples = exampleRecords(pack.id ?? "").filter((e) => definition.types.some((t) => t.key === e.type));
 	const ids = new Map(examples.map((e) => [e.ref, newId("rec")]));
+	const codes = recordCodes([...ids.values()]);
 	if (examples.length)
 		await db.insert(record).values(
-			examples.map((e) => ({ id: ids.get(e.ref)!, workspaceId, appId: id, type: e.type, name: e.name, status: e.status ?? null, fields: resolveRefs(e.fields ?? {}, ids), createdBy: userId, updatedBy: userId })),
+			examples.map((e) => ({ id: ids.get(e.ref)!, code: codes.get(ids.get(e.ref)!)!, workspaceId, appId: id, type: e.type, name: e.name, status: e.status ?? null, fields: resolveRefs(e.fields ?? {}, ids), createdBy: userId, updatedBy: userId })),
 		);
 	return { id, name, icon, records: examples.length };
 }
@@ -177,7 +181,7 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 	api.get("/api/me", async (c) => {
 		const user = c.get("user");
 		const rows = await db
-			.select({ id: workspace.id, name: workspace.name, role: member.role })
+			.select({ id: workspace.id, name: workspace.name, slug: workspace.slug, role: member.role })
 			.from(member)
 			.innerJoin(workspace, eq(member.workspaceId, workspace.id))
 			.where(eq(member.userId, user.id))
@@ -341,7 +345,7 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 	api.get("/api/workspaces/:ws/apps", async (c) => {
 		const ws = c.req.param("ws");
 		if (!(await roleIn(ws, c.get("user").id))) return bad(c, "No such workspace.", 404);
-		const apps = await db.select({ id: appTable.id, name: appTable.name, icon: appTable.icon, color: appTable.color, pack: appTable.pack }).from(appTable).where(eq(appTable.workspaceId, ws)).orderBy(asc(appTable.createdAt));
+		const apps = await db.select({ id: appTable.id, name: appTable.name, slug: appTable.slug, icon: appTable.icon, color: appTable.color, pack: appTable.pack }).from(appTable).where(eq(appTable.workspaceId, ws)).orderBy(asc(appTable.createdAt));
 		const counts = await db
 			.select({ appId: record.appId, n: count() })
 			.from(record)
@@ -365,18 +369,75 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 	/** An app as the API sends it: what's published, and for builders the draft (with who last changed it). */
 	const appOut = async (a: NonNullable<Awaited<ReturnType<typeof appFor>>>) => {
 		const by = a.canBuild && a.draft && a.draftUpdatedBy ? (await db.select({ name: userTable.name }).from(userTable).where(eq(userTable.id, a.draftUpdatedBy)))[0]?.name : undefined;
+		const ws = (await db.select({ slug: workspace.slug }).from(workspace).where(eq(workspace.id, a.workspaceId)))[0];
+		// Its types' and views' old slugs, so addresses from before they were renamed still lead to them.
+		const old = await db.select({ kind: oldSlug.kind, slug: oldSlug.slug, target: oldSlug.target }).from(oldSlug).where(and(eq(oldSlug.scope, a.id), inArray(oldSlug.kind, ["type", "view"])));
+		const aliases = { types: {} as Record<string, string>, views: {} as Record<string, string> };
+		for (const o of old) (o.kind === "type" ? aliases.types : aliases.views)[o.slug] = o.target;
 		return {
 			id: a.id,
 			workspaceId: a.workspaceId,
+			workspaceSlug: ws?.slug ?? a.workspaceId,
 			name: a.name,
+			slug: a.slug ?? a.id,
 			icon: a.icon,
 			color: a.color,
 			definition: a.definition,
 			version: a.version,
 			canBuild: a.canBuild,
+			aliases,
 			...(a.canBuild ? { draft: a.draft ? { design: a.draft, revision: a.draftRevision, updatedAt: a.draftUpdatedAt?.toISOString() ?? null, updatedBy: by ?? null } : null, draftRevision: a.draftRevision } : {}),
 		};
 	};
+
+	// Which workspace (and app) a web address names, by their slugs now or before (`ws`, and `app` if given).
+	api.get("/api/resolve", async (c) => {
+		const user = c.get("user");
+		const wsSlug = c.req.query("ws") ?? "";
+		const appSlugQ = c.req.query("app");
+		const byOld = async (kind: string, scope: string, slug: string) => (await db.select({ t: oldSlug.target }).from(oldSlug).where(and(eq(oldSlug.kind, kind), eq(oldSlug.scope, scope), eq(oldSlug.slug, slug))))[0]?.t;
+		const ws = (await db.select({ id: workspace.id, slug: workspace.slug }).from(workspace).where(eq(workspace.slug, wsSlug)))[0] ?? (await (async () => {
+			const id = await byOld("workspace", "", wsSlug);
+			return id ? (await db.select({ id: workspace.id, slug: workspace.slug }).from(workspace).where(eq(workspace.id, id)))[0] : undefined;
+		})());
+		if (!ws || !(await roleIn(ws.id, user.id))) return bad(c, "No such workspace.", 404);
+		if (appSlugQ === undefined) return c.json({ workspace: ws });
+		const a = (await db.select({ id: appTable.id, slug: appTable.slug }).from(appTable).where(and(eq(appTable.workspaceId, ws.id), eq(appTable.slug, appSlugQ))))[0] ?? (await (async () => {
+			const id = await byOld("app", ws.id, appSlugQ);
+			return id ? (await db.select({ id: appTable.id, slug: appTable.slug }).from(appTable).where(eq(appTable.id, id)))[0] : undefined;
+		})());
+		if (!a) return bad(c, "No such app.", 404);
+		return c.json({ workspace: ws, app: a });
+	});
+
+	// Change a workspace's or an app's web address; the old one keeps leading to it.
+	const setSlug = async (c: Context<Env>, kind: "workspace" | "app", scope: string, id: string, current: string | null) => {
+		const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+		const slug = typeof body.slug === "string" ? body.slug.trim() : "";
+		const problem = slugProblem(slug, kind === "workspace");
+		if (problem) return bad(c, problem);
+		if (slug === current) return c.json({ slug });
+		if (!(await slugFree(db, kind, scope, slug, id))) return bad(c, `“${slug}” is taken: choose another.`);
+		await db.transaction(async (tx) => {
+			if (current) await tx.insert(oldSlug).values({ kind, scope, slug: current, target: id }).onConflictDoUpdate({ target: [oldSlug.kind, oldSlug.scope, oldSlug.slug], set: { target: id } });
+			await tx.delete(oldSlug).where(and(eq(oldSlug.kind, kind), eq(oldSlug.scope, scope), eq(oldSlug.slug, slug)));
+			if (kind === "workspace") await tx.update(workspace).set({ slug }).where(eq(workspace.id, id));
+			else await tx.update(appTable).set({ slug }).where(eq(appTable.id, id));
+		});
+		return c.json({ slug });
+	};
+	api.patch("/api/apps/:app/slug", async (c) => {
+		const found = await builderApp(c);
+		if (found.error) return found.error;
+		return setSlug(c, "app", found.app.workspaceId, found.app.id, found.app.slug);
+	});
+	api.patch("/api/workspaces/:ws/slug", async (c) => {
+		const ws = (await db.select().from(workspace).where(eq(workspace.id, c.req.param("ws"))))[0];
+		const role = ws ? await roleIn(ws.id, c.get("user").id) : null;
+		if (!ws || !role) return bad(c, "No such workspace.", 404);
+		if (!BUILDER_ROLES.has(role)) return bad(c, "Only the workspace's owners and admins can change its web address.", 403);
+		return setSlug(c, "workspace", "", ws.id, ws.slug);
+	});
 
 	api.get("/api/apps/:app", async (c) => {
 		const a = await appFor(c.req.param("app"), c.get("user").id);
@@ -444,6 +505,10 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 			if (!row) return null;
 			await tx.insert(appVersion).values({ appId: a.id, version: a.version, name: a.name, icon: a.icon, color: a.color, definition: a.definition, replacedBy: user.id });
 			if (removed.length) await tx.update(record).set({ deletedAt: new Date(), updatedBy: user.id }).where(and(eq(record.appId, a.id), inArray(record.type, removed), isNull(record.deletedAt)));
+			// Renamed types and views: their old addresses keep leading to them.
+			const retired = retiredSlugs(a.definition, design.definition);
+			const olds = [...Object.entries(retired.types).map(([slug, target]) => ({ kind: "type", slug, target })), ...Object.entries(retired.views).map(([slug, target]) => ({ kind: "view", slug, target }))];
+			for (const o of olds) await tx.insert(oldSlug).values({ ...o, scope: a.id }).onConflictDoUpdate({ target: [oldSlug.kind, oldSlug.scope, oldSlug.slug], set: { target: o.target } });
 			return row;
 		});
 		if (!published) return staleDraft(c);
@@ -471,10 +536,12 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }): Hono<Env> {
 		const status = v.status !== undefined ? v.status : (statusesFor(type, def.groups)[0] ?? null);
 		const problem = await checkValues(def, a.id, type, { status: null, tags: [], fields: {} }, { ...v, status });
 		if (problem) return bad(c, problem);
+		const id = newId("rec");
 		const [row] = await db
 			.insert(record)
 			.values({
-				id: newId("rec"),
+				id,
+				code: await newRecordCode(db, a.id, id),
 				workspaceId: a.workspaceId,
 				appId: a.id,
 				type: type.key,

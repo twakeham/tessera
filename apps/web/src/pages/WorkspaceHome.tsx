@@ -3,6 +3,7 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { Icon } from "../components/Icon";
 import { TopBar } from "../components/TopBar";
+import { WebAddress } from "../components/WebAddress";
 import { api, appsQuery, meQuery, packsQuery, type AppSummary } from "../lib/api";
 
 const route = getRouteApi("/authed/w/$ws");
@@ -36,6 +37,12 @@ export function WorkspaceHome() {
 					</button>
 				</div>
 				{apps.data?.length === 0 && <p className="ts-muted">No apps yet. Start one from a template with New app.</p>}
+				{workspace && (workspace.role === "owner" || workspace.role === "admin") && (
+					<details className="ts-ws-settings">
+						<summary>Workspace settings</summary>
+						<WebAddress prefix={`${window.location.host}/`} value={workspace.slug} endpoint={`/api/workspaces/${ws}/slug`} workspace />
+					</details>
+				)}
 			</main>
 			<NewAppDialog ref={dialog} workspaceId={ws} />
 		</div>

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import { cellOf, editInGrid, freshApp, rowOf, watchErrors } from "./helpers";
+import { appIdOf, cellOf, editInGrid, freshApp, rowOf, watchErrors } from "./helpers";
 
 test("cells are edited in place, checked, and saved", async ({ page }) => {
 	const errors = watchErrors(page);
@@ -218,7 +218,7 @@ test("a big table draws only the rows in sight; scrolled to the end, its last ro
 	test.slow();
 	const errors = watchErrors(page);
 	await freshApp(page, "Project delivery", "Tasks");
-	const app = new URL(page.url()).pathname.split("/")[2];
+	const app = await appIdOf(page);
 	await page.evaluate(async (app) => {
 		const make = (i: number) =>
 			fetch(`/api/apps/${app}/records`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "task", name: `Zz bulk task ${String(i).padStart(4, "0")}`, fields: {} }) });

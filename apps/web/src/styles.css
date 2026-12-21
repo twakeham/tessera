@@ -5537,3 +5537,25 @@ select.ts-input.ts-ld-sample {
 .ts-embed {
 	max-width: 100%;
 }
+/* A workspace's or app's web address: its fixed start, then the part that can change. */
+.ts-web-address {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.ts-web-address .ts-input {
+	width: min(280px, 100%);
+}
+
+.ts-ws-settings {
+	margin-top: var(--size-4-8);
+	max-width: 640px;
+}
+
+.ts-ws-settings summary {
+	margin-bottom: var(--size-4-3);
+	color: var(--text-muted);
+	cursor: pointer;
+}

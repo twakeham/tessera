@@ -6,7 +6,7 @@ test("a record opens on its own page, is edited there, and shows its links both 
 	await freshApp(page, "Project delivery", "Tasks");
 
 	await openRecordPage(page, "Load test the API");
-	await expect(page).toHaveURL(/\/r\/rec_/);
+	await expect(page).toHaveURL(/\/project-delivery\/tasks\/load-test-the-api-[0-9a-z]{4,}$/);
 	await expect(page.getByRole("heading", { name: "Load test the API", level: 1 })).toBeVisible();
 	const recordUrl = page.url();
 

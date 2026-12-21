@@ -181,6 +181,48 @@ describe("the API", () => {
 		expect((await bo.get(url)).body).toMatchObject({ name: "Delivery", draft: null });
 	});
 
+	it("gives workspaces, apps and records web addresses that keep working when they change", async () => {
+		const cy = await signUp("cy@example.com", "Cy Twombly");
+		const cy2 = await signUp("cy2@example.com", "Cy Young");
+		const ws = (await cy.get("/api/me")).body.workspaces[0];
+		expect(ws.slug).toBe("cys-workspace");
+		expect((await cy2.get("/api/me")).body.workspaces[0].slug).toBe("cys-workspace-2");
+		const appId = (await cy.post(`/api/workspaces/${ws.id}/apps`, { pack: "project-delivery" })).body.id;
+		const second = (await cy.post(`/api/workspaces/${ws.id}/apps`, { pack: "project-delivery" })).body.id;
+		const detail = (await cy.get(`/api/apps/${appId}`)).body;
+		expect(detail).toMatchObject({ slug: "project-delivery", workspaceSlug: "cys-workspace", aliases: { types: {}, views: {} } });
+		expect((await cy.get(`/api/apps/${second}`)).body.slug).toBe("project-delivery-2");
+		// Records have short codes, unique in their app; new ones too.
+		const records = (await cy.get(`/api/apps/${appId}/records`)).body as { id: string; code: string }[];
+		expect(new Set(records.map((r) => r.code)).size).toBe(records.length);
+		expect(records.every((r) => r.id.slice(4).startsWith(r.code))).toBe(true);
+		const made = await cy.post(`/api/apps/${appId}/records`, { type: "person", name: "Ann" });
+		expect(made.body.code).toMatch(/^[0-9a-z]{4,12}$/);
+
+		// Found by slug; someone else's workspace isn't.
+		expect((await cy.get(`/api/resolve?ws=cys-workspace&app=project-delivery`)).body).toEqual({ workspace: { id: ws.id, slug: "cys-workspace" }, app: { id: appId, slug: "project-delivery" } });
+		expect((await cy2.get(`/api/resolve?ws=cys-workspace`)).status).toBe(404);
+
+		// A new address: checked, and the old one still leads there.
+		expect((await cy.patch(`/api/apps/${appId}/slug`, { slug: "Bad Slug" })).status).toBe(400);
+		expect((await cy.patch(`/api/apps/${appId}/slug`, { slug: "project-delivery-2" })).body.error).toMatch(/taken/);
+		expect((await cy.patch(`/api/apps/${appId}/slug`, { slug: "delivery" })).body).toEqual({ slug: "delivery" });
+		expect((await cy.get(`/api/resolve?ws=cys-workspace&app=project-delivery`)).body.app).toEqual({ id: appId, slug: "delivery" });
+		expect((await cy.patch(`/api/workspaces/${ws.id}/slug`, { slug: "api" })).body.error).toMatch(/used by Tessera/);
+		expect((await cy.patch(`/api/workspaces/${ws.id}/slug`, { slug: "cy" })).body).toEqual({ slug: "cy" });
+		expect((await cy.get(`/api/resolve?ws=cys-workspace`)).body.workspace).toEqual({ id: ws.id, slug: "cy" });
+		// Its old slug isn't free for others.
+		const other = (await cy2.get("/api/me")).body.workspaces[0].id;
+		expect((await cy2.patch(`/api/workspaces/${other}/slug`, { slug: "cys-workspace" })).body.error).toMatch(/taken/);
+
+		// A type renamed and published: its old address is kept.
+		const design = { name: detail.name, icon: detail.icon, color: detail.color, definition: structuredClone(detail.definition) };
+		design.definition.types.find((t: { key: string }) => t.key === "task").plural = "Jobs";
+		await cy.put(`/api/apps/${appId}/draft`, { design, revision: 0 });
+		await cy.post(`/api/apps/${appId}/publish`, { revision: 1 });
+		expect((await cy.get(`/api/apps/${appId}`)).body.aliases.types).toEqual({ tasks: "task" });
+	});
+
 	it("lets only owners and admins change an app's design", async () => {
 		const owner = await signUp("lead@example.com", "Lead");
 		const ws = (await owner.get("/api/me")).body.workspaces[0].id;

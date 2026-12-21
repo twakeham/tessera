@@ -25,12 +25,12 @@ test("a builder edits the app's settings and groups in a draft, then publishes i
 
 	// A new group: its key follows its name until it's published; a blank name is a problem.
 	await page.getByRole("button", { name: "Add group" }).click();
-	await expect(page).toHaveURL(/\/edit\/g\/new_group$/);
+	await expect(page).toHaveURL(/\/edit\/groups\/new_group$/);
 	await page.getByRole("textbox", { name: "Name" }).fill("");
 	await expect(bar.getByRole("button", { name: "1 problem" })).toBeVisible();
 	await page.getByRole("textbox", { name: "Name" }).pressSequentially("Admin");
 	await expect(page.getByRole("textbox", { name: "Name" })).toBeFocused();
-	await expect(page).toHaveURL(/\/edit\/g\/admin$/);
+	await expect(page).toHaveURL(/\/edit\/groups\/admin$/);
 	await expect(page.getByText("Key: admin. It follows the name until the group is published.")).toBeVisible();
 	await expect(bar.getByRole("button", { name: /problem/ })).toHaveCount(0);
 	await expect(bar).toContainText("Editing draft · 3 changes");
@@ -73,11 +73,11 @@ test("a builder adds, arranges and deletes types, and gives a type its own statu
 
 	// A new type: its key and plural follow its name.
 	await sidebar.getByRole("button", { name: "Add a type to Governance" }).click();
-	await expect(page).toHaveURL(/\/edit\/t\/new_type$/);
+	await expect(page).toHaveURL(/\/edit\/new-types$/);
 	await page.getByRole("textbox", { name: "Name", exact: true }).fill("");
 	await page.getByRole("textbox", { name: "Name", exact: true }).pressSequentially("Issue");
 	await expect(page.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
-	await expect(page).toHaveURL(/\/edit\/t\/issue$/);
+	await expect(page).toHaveURL(/\/edit\/issues$/);
 	await expect(page.getByRole("textbox", { name: "Plural" })).toHaveValue("Issues");
 	await expect(sidebar.getByRole("link", { name: /^Issues 0$/ })).toBeVisible();
 
@@ -264,7 +264,7 @@ test("a builder adds a relationship, which shows on both types and links records
 	await dialog.getByRole("button", { name: "Add relationship" }).click();
 
 	// It opens on the new field; the Relationships tabs of both types show it.
-	await expect(page).toHaveURL(/\/edit\/t\/risk\/fields\?field=affects/);
+	await expect(page).toHaveURL(/\/edit\/risks\/fields\?field=affects/);
 	await expect(page.locator(".ts-field-detail h2")).toHaveText("Affects");
 	await page.getByRole("navigation", { name: "Type settings" }).getByRole("link", { name: "Relationships" }).click();
 	await expect(page.getByRole("region", { name: "Links from Risks" })).toContainText("Affects");
